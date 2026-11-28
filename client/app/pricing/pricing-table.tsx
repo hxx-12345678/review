@@ -274,16 +274,16 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
         {isUSD ? (
           <>
             <p>
-              * <strong>Transparent U.S. Pricing:</strong> Billed in USD ($) with Visa, Mastercard, or American Express via Razorpay international billing. Annual billing provides 2 free months on every tier.
+              * <strong>Transparent U.S. Pricing:</strong> Billed in USD ($) with major credit and debit cards (Visa, Mastercard, American Express). Annual billing provides 2 free months on every tier.
             </p>
             <p>
-              * <strong>Automated SMS &amp; WhatsApp:</strong> Post-dine review requests require restaurant owner verification and carrier A2P 10DLC compliance. Meta WhatsApp rates apply for optional WhatsApp delivery.
+              * <strong>Automated Review Requests:</strong> QR code and link collection are ready immediately. Automated post-service SMS and WhatsApp messaging follow carrier A2P 10DLC and Meta Business verification standards.
             </p>
             <p>
-              * <strong>No Review Gating &amp; FTC Compliant:</strong> Every guest receives the exact same direct Google review routing regardless of star rating or feedback sentiment.
+              * <strong>FTC &amp; Google Compliant Architecture:</strong> Designed with zero review gating. Every customer receives the direct Google review path regardless of rating, with private operational feedback collected alongside.
             </p>
             <p>
-              * <strong>Click-to-Cancel:</strong> Cancel your subscription anytime directly from your billing dashboard in a single click without calling support.
+              * <strong>Click-to-Cancel:</strong> Cancel your subscription anytime directly from your billing settings in one click with zero contracts or cancellation fees.
             </p>
           </>
         ) : (

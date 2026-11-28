@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckCheck, MoreVertical, Phone, Video } from "lucide-react"
+import { CheckCheck, Download, FileText, Image as ImageIcon, MoreVertical, Phone, Video } from "lucide-react"
 
 interface Props {
   businessName: string
@@ -10,6 +10,10 @@ interface Props {
   variables?: string[]
   buttonText?: string | null
   buttonUrl?: string | null
+  headerType?: "TEXT" | "IMAGE" | "DOCUMENT"
+  headerMediaUrl?: string | null
+  headerDocumentFilename?: string | null
+  buttons?: Array<{ text: string; icon?: string; url?: string }>
 }
 
 export function WhatsAppPhonePreview({
@@ -20,6 +24,10 @@ export function WhatsAppPhonePreview({
   variables = [],
   buttonText,
   buttonUrl,
+  headerType = "TEXT",
+  headerMediaUrl,
+  headerDocumentFilename,
+  buttons,
 }: Props) {
   // Render body text replacing {{1}}, {{2}} with corresponding variable or placeholder
   const renderedBody = (bodyText || "").replace(/\{\{(\d+)\}\}/g, (match, indexStr) => {
@@ -30,6 +38,18 @@ export function WhatsAppPhonePreview({
 
   // Format current time for preview (e.g., 10:45 AM)
   const timeString = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+
+  // Determine effective header type
+  const isDocument =
+    headerType === "DOCUMENT" ||
+    (headerText && /document|pdf|invoice|prescription|report|receipt/i.test(headerText))
+  const isImage =
+    headerType === "IMAGE" ||
+    (headerText && /image|photo|banner|diwali|festival|offer/i.test(headerText) && !headerText.includes("🪔") && !headerText.includes("🎊"))
+
+  const effectiveDocName =
+    headerDocumentFilename ||
+    (headerText && !headerText.startsWith("[") ? `${headerText.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf` : "Document.pdf")
 
   return (
     <div className="w-full max-w-[340px] mx-auto rounded-[38px] border-[6px] border-slate-800 bg-slate-900 shadow-2xl overflow-hidden text-slate-800">
@@ -66,7 +86,7 @@ export function WhatsAppPhonePreview({
 
       {/* WhatsApp Chat Area */}
       <div
-        className="p-3 min-h-[360px] flex flex-col justify-end bg-[#EFEAE2] dark:bg-[#0B141A] relative"
+        className="p-3 min-h-[380px] flex flex-col justify-end bg-[#EFEAE2] dark:bg-[#0B141A] relative"
         style={{
           backgroundImage: "radial-gradient(#00000008 1px, transparent 1px)",
           backgroundSize: "12px 12px",
@@ -80,9 +100,50 @@ export function WhatsAppPhonePreview({
         </div>
 
         {/* Message Bubble (Outgoing from Business) */}
-        <div className="self-end max-w-[88%] bg-[#D9FDD3] dark:bg-[#005C4B] rounded-2xl rounded-tr-xs p-2.5 shadow-sm border border-emerald-900/5 relative text-slate-900 dark:text-slate-50 transition-all">
-          {/* Header */}
-          {headerText && (
+        <div className="self-end max-w-[90%] bg-[#D9FDD3] dark:bg-[#005C4B] rounded-2xl rounded-tr-xs p-2.5 shadow-sm border border-emerald-900/5 relative text-slate-900 dark:text-slate-50 transition-all">
+          {/* Document Header Attachment */}
+          {isDocument && (
+            <div className="mb-2 rounded-xl bg-white/80 dark:bg-black/20 p-2.5 border border-emerald-900/10 dark:border-white/10 flex items-center gap-2.5 shadow-xs">
+              <div className="size-9 rounded-lg bg-red-600 text-white flex flex-col items-center justify-center shrink-0 shadow-xs">
+                <FileText className="size-4" />
+                <span className="text-[7px] font-black uppercase tracking-tight -mt-0.5">PDF</span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold truncate text-slate-900 dark:text-white leading-tight">
+                  {effectiveDocName}
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-300 mt-0.5">
+                  1 page · 142 kB · PDF document
+                </p>
+              </div>
+              <div className="size-6 rounded-full bg-emerald-100 dark:bg-emerald-900/50 flex items-center justify-center shrink-0 text-emerald-800 dark:text-emerald-200">
+                <Download className="size-3" />
+              </div>
+            </div>
+          )}
+
+          {/* Image Header Banner */}
+          {isImage && (
+            <div className="mb-2 rounded-xl overflow-hidden border border-emerald-900/10 dark:border-white/10 shadow-xs bg-slate-100 dark:bg-slate-800">
+              {headerMediaUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={headerMediaUrl}
+                  alt="WhatsApp Banner Preview"
+                  className="w-full h-32 object-cover"
+                />
+              ) : (
+                <div className="w-full h-28 bg-gradient-to-tr from-emerald-600 via-teal-500 to-amber-400 flex flex-col items-center justify-center text-white p-2 text-center">
+                  <ImageIcon className="size-5 mb-1 opacity-90" />
+                  <p className="text-xs font-bold leading-tight">High-Res Image Banner</p>
+                  <p className="text-[9px] opacity-80 mt-0.5">Delivered atop the message</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Text Header */}
+          {!isDocument && !isImage && headerText && (
             <p className="font-semibold text-xs text-slate-900 dark:text-white mb-1 leading-snug">
               {headerText}
             </p>
@@ -94,7 +155,7 @@ export function WhatsAppPhonePreview({
           </div>
 
           {/* Footer & Timestamp */}
-          <div className="mt-1 flex items-end justify-between gap-2 pt-0.5 text-[10px]">
+          <div className="mt-1.5 flex items-end justify-between gap-2 pt-0.5 text-[10px]">
             {footerText ? (
               <p className="text-[10px] text-slate-500 dark:text-slate-400 italic truncate max-w-[170px]">
                 {footerText}
@@ -107,14 +168,26 @@ export function WhatsAppPhonePreview({
             </div>
           </div>
 
-          {/* Action button if review link or CTA exists */}
-          {(buttonText || buttonUrl) && (
+          {/* Action buttons (CTAs) */}
+          {buttons && buttons.length > 0 ? (
+            <div className="mt-2 pt-2 border-t border-emerald-900/10 dark:border-white/10 space-y-1.5">
+              {buttons.map((btn, idx) => (
+                <div
+                  key={idx}
+                  className="w-full py-1 text-center bg-white/70 dark:bg-black/20 rounded-lg text-[11px] font-semibold text-[#00A884] dark:text-[#25D366] border border-emerald-900/5 hover:bg-white transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+                >
+                  <span>{btn.icon || "🔗"}</span>
+                  <span>{btn.text}</span>
+                </div>
+              ))}
+            </div>
+          ) : (buttonText || buttonUrl) ? (
             <div className="mt-2 pt-2 border-t border-emerald-900/10 dark:border-white/10 text-center">
-              <span className="inline-flex items-center justify-center gap-1 text-[11px] font-medium text-[#00A884] dark:text-[#25D366]">
-                🔗 {buttonText || "Open Link"}
+              <span className="inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-[#00A884] dark:text-[#25D366]">
+                ⭐ {buttonText || "Open Link"}
               </span>
             </div>
-          )}
+          ) : null}
         </div>
 
         {/* Security / Encryption disclaimer */}

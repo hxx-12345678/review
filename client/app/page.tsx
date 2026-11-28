@@ -138,7 +138,7 @@ export default function Page() {
             "Same review path for every customer (zero review gating)",
             "Review velocity + conversion funnel per location",
             "AI talking points & drafts the customer edits and owns",
-            "100% compliant with Google Review Policy and FTC 16 CFR Part 465",
+            "Designed for full policy alignment with Google Review Policy and FTC 16 CFR Part 465",
             "Progressive Web App with offline fallback",
           ],
           countriesSupported: ["US", "IN", "CA", "GB", "AU"],
@@ -172,7 +172,7 @@ export default function Page() {
               name: "How much does BEYONDVYU cost?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "BEYONDVYU offers a Free plan for 1 location with 30 AI credits/month. For growing businesses, transparent pricing is $29/mo (Starter), $59/mo (Growth), $99/mo (Pro), and $249/mo (Restaurant Group) in the US and globally. In India, localized plans are ₹249/mo (Starter), ₹499/mo (Growth), and ₹799/mo (Pro). Annual billing includes 2 months free on all tiers. See /pricing for full plan comparison.",
+                text: "BEYONDVYU offers a Free plan for 1 location with 30 AI credits/month. For growing businesses, transparent pricing is $29/mo (Starter), $59/mo (Growth), $99/mo (Pro), and $249/mo (Restaurant Group) with 2 months free on annual billing. Regional localized pricing is automatically applied at checkout for eligible domestic businesses. See /pricing for full plan comparison.",
               },
             },
             {
@@ -327,29 +327,6 @@ export default function Page() {
               item: "https://beyondvyu.com",
             },
           ],
-        }}
-      />
-
-      {/* 9. OfferCatalog — real INR plans for GEO comparability */}
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "Product",
-          name: "BEYONDVYU Review Management Platform",
-          description:
-            "QR + link Google review collection in 10 Indian languages with review velocity funnel and WhatsApp-ready digest.",
-          brand: {
-            "@type": "Brand",
-            name: "BEYONDVYU",
-          },
-          offers: {
-            "@type": "AggregateOffer",
-            priceCurrency: "INR",
-            lowPrice: "0",
-            highPrice: "799",
-            offerCount: "5",
-            availability: "https://schema.org/InStock",
-          },
         }}
       />
     </div>

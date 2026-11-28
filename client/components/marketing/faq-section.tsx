@@ -1,31 +1,31 @@
 const FAQS = [
   {
     q: "How does BEYONDVYU help collect Google reviews?",
-    a: "Customers scan a QR code or open a link, rate their visit, and describe it in their own words — in English, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali or Kannada. They get reminder talking points drawn only from what they wrote, then edit and own their review before choosing what to post to Google. We never post on anyone's behalf.",
+    a: "Customers scan a QR code or open a link, rate their visit, and describe it in their own words or speak via voice — in English, Spanish (Español), Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali, or Kannada. They get reminder talking points drawn only from what they shared, then edit and own their review before choosing what to post to Google. We never post on anyone's behalf.",
   },
   {
     q: "Does BEYONDVYU push only happy customers to Google?",
-    a: "No. Every customer gets the same Google review path whatever they rate — no gating, no incentives, no staff-name prompts. Private feedback is offered alongside the public option, never as a gate that hides it.",
+    a: "No. Every customer gets the same Google review path whatever they rate — no gating, no incentives, no staff-name prompts. Private feedback is offered alongside the public option, never as a gate that hides it. Designed to align with FTC 16 CFR Part 465 and Google review guidelines.",
   },
   {
     q: "Why not just use Google's free review QR?",
-    a: "Google gives you the destination — a link that opens the review box. BeyondVyu builds the system around it: a guided multilingual flow customers actually finish, visits → review-starts → Google-posts analytics per touchpoint (billing, reception, WhatsApp), review velocity tracking, praise/complaint themes, and reply workflow. Free QR tells you nothing about where customers drop off.",
+    a: "Google gives you the destination — a link that opens the review box. BeyondVyu builds the system around it: a guided bilingual and multilingual flow customers actually finish, visits → review-starts → Google-posts analytics per touchpoint (billing, reception, table, SMS), review velocity tracking, praise/complaint themes, and reply workflow. Free QR tells you nothing about where customers drop off.",
   },
   {
     q: "Does BeyondVyu write reviews for my customers?",
-    a: "Never. The customer describes their visit in their own words and edits and owns the final review before choosing what to post. AI only turns what they already wrote into short reminder talking points — it never invents experiences, names, or wording they can paste.",
+    a: "Never. The customer describes their visit in their own words and edits and owns the final review before choosing what to post. AI only turns what they already shared into short reminder talking points — it never invents experiences, names, or wording they can paste.",
   },
   {
     q: "How much does BEYONDVYU cost?",
-    a: "Free ($0 / ₹0) for 1 location with 30 AI credits/month. Paid plans start at $29/mo (₹249/mo in India) for Starter, $59/mo (₹499/mo) for Growth, and $99/mo (₹799/mo) for Pro, with annual discounts giving 2 months free. Transparent per-location pricing with no per-seat charges. Full comparison on /pricing.",
+    a: "BEYONDVYU offers a Free plan ($0/mo) for 1 location with 30 AI credits/month. Transparent paid plans start at $29/mo (Starter), $59/mo (Growth), and $99/mo (Pro), with 2 months free on annual billing. Regional localized pricing (such as INR in India) is automatically provided at checkout for eligible domestic businesses. Transparent per-location pricing with no per-seat charges. Full comparison on /pricing.",
   },
   {
     q: "Which languages does the customer flow support?",
-    a: "Ten: English, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada. Drafts follow the selected language — and if a customer types in a different script, the flow suggests switching. Dashboard keyword trends work best in English/Hinglish today.",
+    a: "English, Spanish (Español), Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali, and Kannada. For US businesses, English and Spanish (es-US) are primary across customer screens and voice capture. Drafts follow the selected language seamlessly.",
   },
   {
-    q: "Does the weekly WhatsApp digest send automatically?",
-    a: "The digest (feedback volume, review velocity, rating change, top praise/issues, follow-ups) is generated in your dashboard with an honest preview today. After you connect your own WhatsApp Business number, confirm owner opt-in, and get an approved Meta Utility template, you can send a test digest on WhatsApp. Automatic scheduled WhatsApp delivery is not enabled yet, so nothing is sent automatically.",
+    q: "How does the weekly review intelligence digest work?",
+    a: "Weekly review intelligence summaries (feedback volume, review velocity, rating changes, top praise/issues, and follow-ups) are generated directly in your dashboard and emailed to management. For WhatsApp delivery, once you connect your official Meta WhatsApp Business number and approve your utility template, on-demand and trigger-based digests can be sent directly to your phone.",
   },
   {
     q: "What should I track besides my star rating?",
@@ -33,7 +33,7 @@ const FAQS = [
   },
   {
     q: "How long does setup take?",
-    a: "About 2 minutes: create an account, add your business with its Google review link or Place ID, download the QR code, and place it at billing, checkout or reception.",
+    a: "About 2 minutes: create an account, add your business with its Google review link or Place ID, download your QR code, and place it at billing, checkout, or reception.",
   },
   {
     q: "Does it work for multiple locations?",

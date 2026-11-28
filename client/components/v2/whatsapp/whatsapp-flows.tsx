@@ -137,6 +137,8 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>("send")
   const [connecting, setConnecting] = useState(false)
+  const [sendTemplateId, setSendTemplateId] = useState<string | undefined>()
+  const [sendContactId, setSendContactId] = useState<string | undefined>()
 
   const pendingCodeRef = useRef<string | null>(null)
   const pendingDataRef = useRef<{
@@ -282,6 +284,10 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
     templateId: string
     variables: string[]
     headerVariables: string[]
+    mediaId?: string
+    mediaType?: "DOCUMENT" | "IMAGE"
+    mediaUrl?: string
+    documentFilename?: string
   }) {
     await api.v2.whatsapp.send({
       businessId,
@@ -291,6 +297,10 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
       templateId: data.templateId,
       variables: data.variables,
       headerVariables: data.headerVariables,
+      mediaId: data.mediaId,
+      mediaType: data.mediaType,
+      mediaUrl: data.mediaUrl,
+      documentFilename: data.documentFilename,
       consentConfirmed: true,
     })
     await loadOverview()
@@ -332,6 +342,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
     language: string
     category: "MARKETING" | "UTILITY"
     useCase: string
+    headerFormat?: "TEXT" | "IMAGE" | "DOCUMENT"
     headerText?: string
     bodyText: string
     footerText?: string
@@ -343,6 +354,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
       language: data.language,
       category: data.category,
       useCase: data.useCase as any,
+      headerFormat: data.headerFormat,
       headerText: data.headerText,
       bodyText: data.bodyText,
       footerText: data.footerText,
@@ -493,6 +505,8 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
                 businessSlug={overview.business.slug}
                 templates={overview.templates}
                 contacts={overview.contacts.list}
+                initialTemplateId={sendTemplateId}
+                initialContactId={sendContactId}
                 onSendSingle={handleSendSingle}
                 onSendBroadcast={handleSendBroadcast}
                 onSwitchToTemplates={() => setTab("templates")}
@@ -510,6 +524,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
                 templates={overview.templates}
                 onCreateTemplate={handleCreateTemplate}
                 onSelectForSend={(tplId) => {
+                  setSendTemplateId(tplId)
                   setTab("send")
                 }}
                 onSync={handleSyncTemplates}
@@ -536,6 +551,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
                 onAddContact={handleAddContact}
                 onBulkAddContacts={handleBulkAddContacts}
                 onSelectForSend={(contactId) => {
+                  setSendContactId(contactId)
                   setTab("send")
                 }}
               />

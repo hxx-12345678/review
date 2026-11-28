@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 
 const ROWS: { label: string; google: string; vyu: string; googleOk: boolean }[] = [
   { label: "Review QR / link", google: "Free link + generic QR from Google", vyu: "Custom QR, short link, touchpoint tracking & NFC-ready flows", googleOk: true },
-  { label: "Customer experience", google: "Blank review box, English-first", vyu: "Multilingual guided flow in English, Spanish + 10 languages", googleOk: false },
+  { label: "Customer experience", google: "Blank review box, English-first", vyu: "Bilingual English & Spanish flow for US businesses, plus regional language support", googleOk: false },
   { label: "Voice-to-text feedback", google: "Manual typing only", vyu: "Voice recording with live waveform & automatic AI transcription", googleOk: false },
   { label: "Industry-tailored questions", google: "One-size-fits-all blank comment", vyu: "Adaptive questions for dental, auto repair, salons, restaurants & retail", googleOk: false },
   { label: "Funnel analytics", google: "None — you never see drop-offs", vyu: "Visits → starts → Google posts, per touchpoint and staff", googleOk: false },
@@ -30,7 +30,7 @@ const ROWS: { label: string; google: string; vyu: string; googleOk: boolean }[] 
   { label: "Review velocity & health", google: "Not tracked", vyu: "Reviews/location/month with safe-cadence guidance & competitor gap", googleOk: false },
   { label: "Feedback intelligence", google: "None", vyu: "Praise/complaint themes, sentiment trends, follow-ups", googleOk: false },
   { label: "Reply workflow", google: "Manual, easy to miss", vyu: "Unified inbox + AI-assisted replies with tone control", googleOk: false },
-  { label: "FTC & Google Compliance", google: "Compliant destination", vyu: "100% compliant with FTC 16 CFR Part 465 & Google policies (zero gating)", googleOk: true },
+  { label: "FTC & Google Policy Alignment", google: "Compliant destination", vyu: "Designed for strict alignment with FTC 16 CFR Part 465 & Google policies (zero gating, customer owns review text)", googleOk: true },
 ];
 
 export default function Page() {
@@ -121,10 +121,10 @@ export default function Page() {
           </div>
 
           <h2 className="mt-16 text-2xl font-bold tracking-tight">
-            How BeyondVyu compares to legacy platforms (Podium & Birdeye)
+            How BeyondVyu compares to traditional enterprise suites
           </h2>
           <p className="mt-3 max-w-2xl text-muted-foreground">
-            Legacy reputation tools charge $289 to $449/month per location, push locked annual contracts, and often rely on aggressive SMS blasts. BeyondVyu is designed for modern local businesses: clean in-person QR & link collection, multi-industry questions, voice-to-text, and zero review gating starting at $0/month.
+            Traditional enterprise reputation management suites often require quote-based sales negotiations, locked annual contracts, and complex software training. BeyondVyu is built specifically for independent local businesses: transparent monthly self-serve plans ($29–$99/mo), clean in-person QR &amp; link collection, voice-to-text feedback in English &amp; Spanish, and zero review gating.
           </p>
 
           <div className="mt-6 overflow-x-auto rounded-2xl border border-border/60">
@@ -133,18 +133,18 @@ export default function Page() {
                 <tr className="border-b border-border/60 bg-muted/40">
                   <th className="px-4 py-3 font-semibold">Feature</th>
                   <th className="px-4 py-3 font-semibold">BeyondVyu</th>
-                  <th className="px-4 py-3 font-semibold">Podium / Birdeye</th>
+                  <th className="px-4 py-3 font-semibold">Traditional Enterprise Platforms</th>
                 </tr>
               </thead>
               <tbody>
                 <tr className="border-b border-border/40">
                   <td className="px-4 py-3 font-medium">Pricing</td>
                   <td className="px-4 py-3 text-primary font-semibold">Free to $29–$99/mo (no contract)</td>
-                  <td className="px-4 py-3 text-muted-foreground">$289–$449+/mo per location (annual lock-in)</td>
+                  <td className="px-4 py-3 text-muted-foreground">Quote-based / custom contracts (often annual lock-in)</td>
                 </tr>
                 <tr className="border-b border-border/40">
                   <td className="px-4 py-3 font-medium">Customer Review Guidance</td>
-                  <td className="px-4 py-3 text-primary">Multilingual (English, Spanish, + 10 langs) + Voice</td>
+                  <td className="px-4 py-3 text-primary">Bilingual (English &amp; Spanish) + Voice-to-Text</td>
                   <td className="px-4 py-3 text-muted-foreground">Generic English SMS review links</td>
                 </tr>
                 <tr className="border-b border-border/40">
@@ -154,8 +154,8 @@ export default function Page() {
                 </tr>
                 <tr className="border-b border-border/40">
                   <td className="px-4 py-3 font-medium">FTC 16 CFR 465 Compliance</td>
-                  <td className="px-4 py-3 text-primary">100% compliant: zero review gating or suppression</td>
-                  <td className="px-4 py-3 text-muted-foreground">Historically flagged for gating practices</td>
+                  <td className="px-4 py-3 text-primary">Architected for zero review gating &amp; no suppression</td>
+                  <td className="px-4 py-3 text-muted-foreground">Often relies on multi-step filtering or gating</td>
                 </tr>
                 <tr className="border-b border-border/40 last:border-0">
                   <td className="px-4 py-3 font-medium">Setup Time</td>
@@ -215,18 +215,18 @@ export default function Page() {
             },
             {
               "@type": "Question",
-              name: "Is BeyondVyu an affordable alternative to Podium or Birdeye?",
+              name: "Is BeyondVyu an affordable alternative to traditional enterprise platforms?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes. While legacy platforms like Podium and Birdeye charge $289 to $449/month with annual lock-in contracts, BeyondVyu provides compliant QR-based collection, voice-to-text input, multilingual support (English, Spanish + 10 languages), and AI reply drafting starting on a generous Free tier and low-cost transparent monthly plans ($29–$99/month).",
+                text: "Yes. While traditional enterprise platforms require custom sales demos and annual contract commitments, BeyondVyu provides policy-aligned QR-based collection, voice-to-text input, native English & Spanish support, and AI reply drafting starting on a generous Free tier and transparent monthly plans ($29–$99/month) with no long-term contracts.",
               },
             },
             {
               "@type": "Question",
-              name: "Does BeyondVyu comply with FTC rules against review gating?",
+              name: "How is BeyondVyu architected to comply with FTC rules against review gating?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes, 100%. BeyondVyu strictly complies with FTC 16 CFR Part 465 and Google's 2026 policies. All customers are given the direct Google review path regardless of whether their feedback is positive or critical. Negative reviews are never intercepted, filtered, or gated.",
+                text: "BeyondVyu is built from the ground up to support authentic, policy-aligned review collection without review gating or suppression. All customers receive the exact same direct Google review link regardless of star rating or feedback sentiment. Private operational feedback is collected alongside public routing, never as a gate that hides Google reviews.",
               },
             },
             {

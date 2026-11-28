@@ -44,14 +44,14 @@ const SOLUTIONS = [
   },
   {
     icon: BarChart3,
-    title: "Weekly WhatsApp intelligence, not another dashboard",
-    body: "Every interaction feeds sentiment, praise/complaint themes and review-velocity trends - ready as a weekly WhatsApp digest once you connect your own number. See what customers love, what needs fixing, and which location needs attention.",
+    title: "Actionable review intelligence, not another dashboard",
+    body: "Every interaction feeds sentiment, praise/complaint themes and review-velocity trends. Review intelligence summaries are generated directly in your dashboard with on-demand WhatsApp and email delivery when connected.",
     gradient: "from-violet-500/10 via-violet-500/[0.02] to-transparent",
   },
   {
     icon: ShieldCheck,
     title: "Compliance-first by design",
-    body: "No gating, no incentives, no staff-name prompts, no posting on a customer's behalf. Open-ended prompts keep you aligned with Google's review policies. Privacy-first messaging built in (India DPDP / US FTC rules).",
+    body: "No review gating, no incentives, no staff-name prompts, and no posting on a customer's behalf. Designed to align strictly with Google review policies and FTC 16 CFR Part 465 rules.",
     gradient: "from-sky-500/10 via-sky-500/[0.02] to-transparent",
   },
 ]

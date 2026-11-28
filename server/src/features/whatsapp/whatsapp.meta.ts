@@ -359,6 +359,40 @@ export async function sendTemplateMessage(
 }
 
 /**
+ * Upload local file buffer directly to Meta's WhatsApp Media API.
+ * Returns Meta's opaque media ID, which can be sent inside template/session messages.
+ * Stored on WhatsApp servers for 30 days. No AWS S3 or public hosting required.
+ */
+export async function uploadMediaToMeta(
+  phoneNumberId: string,
+  token: string,
+  fileBuffer: Buffer,
+  mimeType: string,
+  filename: string,
+): Promise<{ id: string }> {
+  const formData = new FormData();
+  formData.append("messaging_product", "whatsapp");
+  formData.append("type", mimeType);
+  const blob = new Blob([fileBuffer], { type: mimeType });
+  formData.append("file", blob, filename);
+
+  const res = await fetch(`${graphBase()}/${encodeURIComponent(phoneNumberId)}/media`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: formData,
+    signal: AbortSignal.timeout(60000),
+  });
+  const data = await parseJsonResponse(res);
+  if (!res.ok || data?.error) throwMetaError(res, data);
+  if (!data?.id) {
+    throw new MetaApiError("Meta accepted the media upload but returned no media ID", 502);
+  }
+  return { id: String(data.id) };
+}
+
+/**
  * Free-form text is only legal inside an open 24-hour customer service window.
  * Callers MUST verify `lastInboundAt` before using this.
  */

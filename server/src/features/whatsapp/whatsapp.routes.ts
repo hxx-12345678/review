@@ -1,4 +1,5 @@
 import { NextFunction, Response, Router } from "express";
+import multer from "multer";
 import { z } from "zod";
 import { prisma } from "../../config/database";
 import { getEnv } from "../../config/env";
@@ -32,10 +33,16 @@ import {
   syncBusinessConnection,
   syncBusinessTemplates,
   updateBusinessTemplate,
+  uploadWhatsAppMedia,
   upsertContactWithConsent,
 } from "./whatsapp.service";
 
 const router = Router();
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 16 * 1024 * 1024 }, // 16MB for PDFs and images
+});
 
 const idSchema = z.string().min(1).max(100);
 
@@ -61,6 +68,7 @@ const templateSchema = z.object({
   useCase: z
     .enum(["REVIEW_REQUEST", "PAYMENT_REMINDER", "OFFER", "FEEDBACK", "OWNER_REPORT", "CUSTOM"])
     .default("CUSTOM"),
+  headerFormat: z.enum(["TEXT", "IMAGE", "DOCUMENT"]).optional(),
   headerText: z.string().max(60).optional(),
   bodyText: z.string().min(1).max(1024),
   footerText: z.string().max(60).optional(),
@@ -74,6 +82,7 @@ const updateTemplateSchema = z.object({
   useCase: z
     .enum(["REVIEW_REQUEST", "PAYMENT_REMINDER", "OFFER", "FEEDBACK", "OWNER_REPORT", "CUSTOM"])
     .optional(),
+  headerFormat: z.enum(["TEXT", "IMAGE", "DOCUMENT"]).optional(),
   headerText: z.string().max(60).optional(),
   bodyText: z.string().min(1).max(1024),
   footerText: z.string().max(60).optional(),
@@ -119,6 +128,10 @@ const sendSchema = z.object({
   templateId: idSchema,
   variables: z.array(z.string().max(1000)).max(10).default([]),
   headerVariables: z.array(z.string().max(300)).max(1).default([]),
+  mediaId: z.string().optional(),
+  mediaType: z.enum(["DOCUMENT", "IMAGE"]).optional(),
+  mediaUrl: z.string().url().optional(),
+  documentFilename: z.string().max(100).optional(),
 });
 
 const variableMapSchema = z
@@ -134,7 +147,14 @@ const variableMapSchema = z
 const automationRuleSchema = z.object({
   businessId: idSchema,
   name: z.string().min(1).max(100),
-  trigger: z.enum(["FEEDBACK_RECEIVED", "OPT_IN_RECEIVED"]),
+  trigger: z.enum([
+    "FEEDBACK_RECEIVED",
+    "OPT_IN_RECEIVED",
+    "APPOINTMENT_REMINDER",
+    "PRESCRIPTION_READY",
+    "ORDER_COMPLETED",
+    "FESTIVAL_CAMPAIGN",
+  ]),
   templateId: idSchema,
   delayMinutes: z.number().int().min(0).max(60 * 24 * 30).default(0),
   variableMap: variableMapSchema,
@@ -402,6 +422,34 @@ router.post("/contacts/:contactId/opt-out", authRequired, async (req: AuthReques
   }
 });
 
+router.post(
+  "/upload-media",
+  authRequired,
+  upload.single("file"),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const businessId = String(req.body.businessId || "").trim();
+      if (!businessId) {
+        throw new WhatsAppServiceError("businessId is required.", 400, "INVALID_INPUT");
+      }
+      await assertBusiness(businessId, req.userId);
+      if (!req.file) {
+        throw new WhatsAppServiceError("Please choose a file to upload.", 400, "FILE_REQUIRED");
+      }
+
+      const result = await uploadWhatsAppMedia(
+        businessId,
+        req.file.buffer,
+        req.file.mimetype,
+        req.file.originalname,
+      );
+      res.json({ success: true, ...result });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
+
 router.post("/send", authRequired, async (req: AuthRequest, res: Response) => {
   try {
     const data = sendSchema.parse(req.body);
@@ -430,6 +478,10 @@ router.post("/send", authRequired, async (req: AuthRequest, res: Response) => {
       templateId: data.templateId,
       variables: data.variables,
       headerVariables: data.headerVariables,
+      mediaId: data.mediaId,
+      mediaType: data.mediaType,
+      mediaUrl: data.mediaUrl,
+      documentFilename: data.documentFilename,
     });
     res.json({ success: true, message });
   } catch (err) {

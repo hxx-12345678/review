@@ -36,6 +36,7 @@ interface Props {
     language: string
     category: "MARKETING" | "UTILITY"
     useCase: string
+    headerFormat?: "TEXT" | "IMAGE" | "DOCUMENT"
     headerText?: string
     bodyText: string
     footerText?: string
@@ -61,6 +62,7 @@ export function WhatsAppTemplateManager({
   // Creation form state
   const [name, setName] = useState("")
   const [category, setCategory] = useState<"MARKETING" | "UTILITY">("MARKETING")
+  const [headerFormat, setHeaderFormat] = useState<"TEXT" | "IMAGE" | "DOCUMENT" | "NONE">("TEXT")
   const [header, setHeader] = useState("")
   const [body, setBody] = useState("")
   const [footer, setFooter] = useState("Reply STOP to opt out.")
@@ -68,6 +70,7 @@ export function WhatsAppTemplateManager({
   const [submitting, setSubmitting] = useState(false)
 
   const filtered = templates.filter((t) => {
+    if (t.status === "DISABLED") return false
     if (filter === "APPROVED" && t.status !== "APPROVED") return false
     if (filter === "PENDING" && t.status === "APPROVED") return false
     if (search && !t.name.toLowerCase().includes(search.toLowerCase()) && !t.bodyText?.toLowerCase().includes(search.toLowerCase())) {
@@ -80,6 +83,7 @@ export function WhatsAppTemplateManager({
   function handleUseLibraryTemplate(lib: LibraryTemplate) {
     setName(lib.name)
     setCategory(lib.category)
+    setHeaderFormat(lib.headerFormat || (lib.header ? "TEXT" : "NONE"))
     setHeader(lib.header || "")
     setBody(lib.body || "")
     setFooter(lib.footer || "")
@@ -105,7 +109,8 @@ export function WhatsAppTemplateManager({
         language: "en",
         category,
         useCase: name.includes("review") ? "REVIEW_REQUEST" : "CUSTOM",
-        headerText: header.trim() || undefined,
+        headerFormat: headerFormat === "NONE" ? undefined : headerFormat,
+        headerText: headerFormat === "TEXT" ? (header.trim() || undefined) : undefined,
         bodyText: body.trim(),
         footerText: footer.trim() || undefined,
         bodyExamples: examples.split(",").map((s) => s.trim()).filter(Boolean),
@@ -143,7 +148,7 @@ export function WhatsAppTemplateManager({
             onClick={() => setIsLibraryOpen(true)}
           >
             <Sparkles className="size-3.5" />
-            Template Library (25+)
+            Template Library (40+)
           </Button>
 
           {/* New Custom Template Button */}
@@ -215,11 +220,11 @@ export function WhatsAppTemplateManager({
           <div>
             <p className="text-sm font-semibold text-foreground">No templates match this view</p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Pick a ready-made template from our 25+ library to get started in 1 click.
+              Pick a ready-made template from our 40+ library to get started in 1 click.
             </p>
           </div>
           <Button size="sm" variant="outline" onClick={() => setIsLibraryOpen(true)}>
-            Open Template Library
+            Open Template Library (40+)
           </Button>
         </div>
       ) : (
@@ -314,7 +319,7 @@ export function WhatsAppTemplateManager({
             <DialogHeader>
               <DialogTitle className="text-lg font-bold flex items-center gap-2">
                 <Sparkles className="size-5 text-[#25D366]" />
-                25+ Ready-to-Use WhatsApp Templates
+                40+ Ready-to-Use WhatsApp Templates
               </DialogTitle>
               <DialogDescription className="text-xs">
                 Pick any template below — it auto-fills the Create form so you only need to click Submit.
@@ -383,15 +388,80 @@ export function WhatsAppTemplateManager({
                   </div>
                 </div>
 
-                {/* Header */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold">Header Text <span className="text-muted-foreground font-normal">(Optional — appears bold at top)</span></label>
-                  <Input
-                    value={header}
-                    onChange={(e) => setHeader(e.target.value)}
-                    placeholder="e.g. ✨ Special Diwali Offer!"
-                    className="h-9 text-xs"
-                  />
+                {/* Header Type Selector */}
+                <div className="space-y-2">
+                  <label className="text-xs font-semibold">Header Format</label>
+                  <div className="grid grid-cols-4 gap-1.5 p-1 bg-muted/60 rounded-xl border">
+                    <button
+                      type="button"
+                      onClick={() => setHeaderFormat("TEXT")}
+                      className={`py-1.5 text-xs font-semibold rounded-lg transition ${
+                        headerFormat === "TEXT"
+                          ? "bg-background text-foreground shadow-xs border"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      💬 Text
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHeaderFormat("DOCUMENT")}
+                      className={`py-1.5 text-xs font-semibold rounded-lg transition ${
+                        headerFormat === "DOCUMENT"
+                          ? "bg-background text-foreground shadow-xs border"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      📄 PDF Doc
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHeaderFormat("IMAGE")}
+                      className={`py-1.5 text-xs font-semibold rounded-lg transition ${
+                        headerFormat === "IMAGE"
+                          ? "bg-background text-foreground shadow-xs border"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      🖼️ Image
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHeaderFormat("NONE")}
+                      className={`py-1.5 text-xs font-semibold rounded-lg transition ${
+                        headerFormat === "NONE"
+                          ? "bg-background text-foreground shadow-xs border"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      ❌ None
+                    </button>
+                  </div>
+
+                  {headerFormat === "TEXT" && (
+                    <Input
+                      value={header}
+                      onChange={(e) => setHeader(e.target.value)}
+                      placeholder="e.g. ✨ Special Diwali Offer!"
+                      className="h-9 text-xs mt-1"
+                    />
+                  )}
+                  {headerFormat === "DOCUMENT" && (
+                    <div className="rounded-lg bg-blue-50/80 dark:bg-blue-950/30 p-2.5 text-[11px] text-blue-900 dark:text-blue-200 border border-blue-200/50 space-y-1">
+                      <p className="font-semibold">📄 Zero-Hosting PDF Attachment Enabled</p>
+                      <p className="text-blue-800 dark:text-blue-300">
+                        When sending to customers, you or your staff can drag & drop any local PDF (prescription, dining bill, tax invoice, brochure) directly from your device without needing cloud storage.
+                      </p>
+                    </div>
+                  )}
+                  {headerFormat === "IMAGE" && (
+                    <div className="rounded-lg bg-amber-50/80 dark:bg-amber-950/30 p-2.5 text-[11px] text-amber-900 dark:text-amber-200 border border-amber-200/50 space-y-1">
+                      <p className="font-semibold">🖼️ High-Res Image Banner Enabled</p>
+                      <p className="text-amber-800 dark:text-amber-300">
+                        When sending, you can upload any JPG or PNG banner directly from your computer or phone.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Body */}
@@ -458,7 +528,8 @@ export function WhatsAppTemplateManager({
                 <div className="sticky top-0">
                   <WhatsAppPhonePreview
                     businessName={businessName}
-                    headerText={header}
+                    headerType={headerFormat === "NONE" ? "TEXT" : headerFormat}
+                    headerText={headerFormat === "TEXT" ? header : undefined}
                     bodyText={body || "Your message will appear here…"}
                     footerText={footer}
                     variables={examples.split(",").map((s) => s.trim())}

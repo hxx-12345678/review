@@ -292,6 +292,7 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
               ) : (
                 thread.messages.map((msg) => {
                   const isInbound = msg.direction === "INBOUND"
+                  const isFailed = msg.status === "FAILED"
 
                   return (
                     <div
@@ -300,7 +301,9 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
                     >
                       <div
                         className={`max-w-[78%] rounded-2xl p-2.5 shadow-xs text-xs relative ${
-                          isInbound
+                          isFailed
+                            ? "bg-red-50 dark:bg-red-950/40 text-slate-900 dark:text-slate-100 rounded-tr-xs border border-red-200 dark:border-red-800/60"
+                            : isInbound
                             ? "bg-white dark:bg-[#202C33] text-slate-900 dark:text-slate-100 rounded-tl-xs"
                             : "bg-[#D9FDD3] dark:bg-[#005C4B] text-slate-900 dark:text-slate-100 rounded-tr-xs"
                         }`}
@@ -309,9 +312,20 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
                           {msg.bodyPreview || `[${msg.messageType}]`}
                         </p>
 
+                        {isFailed && msg.errorMessage && (
+                          <div className="mt-1.5 pt-1.5 border-t border-red-200 dark:border-red-800/40 text-[10px] text-red-600 dark:text-red-400 flex items-start gap-1 font-medium">
+                            <span className="shrink-0">⚠️</span>
+                            <span>Not delivered: {msg.errorMessage}</span>
+                          </div>
+                        )}
+
                         <div className="mt-1 flex items-center justify-end gap-1 text-[9px] text-slate-500 dark:text-slate-400">
                           <span>{formatTime(msg.createdAt)}</span>
-                          {!isInbound && <CheckCheck className="size-3 text-[#53BDEB]" />}
+                          {isFailed ? (
+                            <span className="text-red-600 dark:text-red-400 font-bold ml-1">Failed</span>
+                          ) : !isInbound ? (
+                            <CheckCheck className="size-3 text-[#53BDEB]" />
+                          ) : null}
                         </div>
                       </div>
                     </div>

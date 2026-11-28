@@ -420,6 +420,7 @@ export const api = {
         language: string
         category: "MARKETING" | "UTILITY" | "AUTHENTICATION"
         useCase: "REVIEW_REQUEST" | "PAYMENT_REMINDER" | "OFFER" | "FEEDBACK" | "OWNER_REPORT" | "CUSTOM"
+        headerFormat?: "TEXT" | "IMAGE" | "DOCUMENT"
         headerText?: string
         bodyText: string
         footerText?: string
@@ -436,6 +437,7 @@ export const api = {
           businessId: string
           category?: "MARKETING" | "UTILITY" | "AUTHENTICATION"
           useCase?: "REVIEW_REQUEST" | "PAYMENT_REMINDER" | "OFFER" | "FEEDBACK" | "OWNER_REPORT" | "CUSTOM"
+          headerFormat?: "TEXT" | "IMAGE" | "DOCUMENT"
           headerText?: string
           bodyText: string
           footerText?: string
@@ -487,6 +489,29 @@ export const api = {
           method: "POST",
           body: JSON.stringify({ businessId }),
         }),
+      uploadMedia: async (businessId: string, file: File) => {
+        const token = typeof window !== "undefined" ? localStorage.getItem("beyondvyu_token") : null;
+        const formData = new FormData();
+        formData.append("businessId", businessId);
+        formData.append("file", file);
+
+        const res = await fetch(`${API_URL}/v2/whatsapp/upload-media`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: formData,
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({ error: "Media upload failed" }));
+          throw new ApiError(body.error || "Media upload failed", res.status, body.code);
+        }
+        return res.json() as Promise<{
+          success: boolean;
+          mediaId: string;
+          filename: string;
+          mimeType: string;
+          mediaType: "IMAGE" | "DOCUMENT";
+        }>;
+      },
       send: (data: {
         businessId: string
         contactId?: string
@@ -499,6 +524,10 @@ export const api = {
         templateId: string
         variables?: string[]
         headerVariables?: string[]
+        mediaId?: string
+        mediaType?: "DOCUMENT" | "IMAGE"
+        mediaUrl?: string
+        documentFilename?: string
       }) =>
         request<{ success: boolean; message: any }>("/v2/whatsapp/send", {
           method: "POST",
@@ -543,7 +572,13 @@ export const api = {
       createAutomationRule: (data: {
         businessId: string
         name: string
-        trigger: "FEEDBACK_RECEIVED" | "OPT_IN_RECEIVED"
+        trigger:
+          | "FEEDBACK_RECEIVED"
+          | "OPT_IN_RECEIVED"
+          | "APPOINTMENT_REMINDER"
+          | "PRESCRIPTION_READY"
+          | "ORDER_COMPLETED"
+          | "FESTIVAL_CAMPAIGN"
         templateId: string
         delayMinutes: number
         variableMap: Array<{ type: "TOKEN" | "TEXT"; value: string }>

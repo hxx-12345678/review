@@ -1,7 +1,21 @@
 "use client"
 
 import { useState } from "react"
-import { AlertTriangle, CheckCircle2, Clock, Gift, ShieldAlert, Sparkles, Star, Zap, Trash2, Plus } from "lucide-react"
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Gift,
+  Plus,
+  ShieldAlert,
+  ShoppingBag,
+  Sparkles,
+  Star,
+  Stethoscope,
+  Trash2,
+  UtensilsCrossed,
+  Zap,
+} from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -46,11 +60,13 @@ export function WhatsAppAutomationsManager({
 }: Props) {
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [sectorFilter, setSectorFilter] = useState<string>("ALL")
 
-  // Turnkey recipes configuration
+  // Multi-domain turnkey recipes configuration
   const RECIPES = [
     {
       id: "RECIPE_REVIEW",
+      sector: "UNIVERSAL",
       title: "Google Review Invite Auto-Pilot",
       subtitle: "The #1 driver of 5-star Google ratings",
       description: "When a customer visits or submits positive feedback, automatically follow up on WhatsApp asking for an honest Google review.",
@@ -59,10 +75,11 @@ export function WhatsAppAutomationsManager({
       trigger: "FEEDBACK_RECEIVED",
       defaultDelayMinutes: 60,
       badgeText: "Most Popular",
-      keywords: ["review", "post_visit"],
+      keywords: ["review", "post_visit", "feedback"],
     },
     {
       id: "RECIPE_NEGATIVE_SHIELD",
+      sector: "UNIVERSAL",
       title: "Unhappy Customer Shield",
       subtitle: "Stop negative Google reviews before they happen",
       description: "When a customer rates 1–3 stars, instantly send an automated owner apology message with private resolution before they post publicly.",
@@ -71,10 +88,11 @@ export function WhatsAppAutomationsManager({
       trigger: "FEEDBACK_RECEIVED",
       defaultDelayMinutes: 0,
       badgeText: "Reputation Saver",
-      keywords: ["feedback", "customer"],
+      keywords: ["feedback", "customer", "shield"],
     },
     {
       id: "RECIPE_OPT_IN_WELCOME",
+      sector: "UNIVERSAL",
       title: "Instant Welcome & Coupon Delivery",
       subtitle: "Instant engagement when customer scans QR or clicks link",
       description: "When a customer opts in on your 1-tap WhatsApp link or QR code, immediately deliver their welcome coupon or loyalty points.",
@@ -83,13 +101,81 @@ export function WhatsAppAutomationsManager({
       trigger: "OPT_IN_RECEIVED",
       defaultDelayMinutes: 0,
       badgeText: "Engagement",
-      keywords: ["offer", "welcome", "order"],
+      keywords: ["offer", "welcome", "coupon"],
+    },
+    {
+      id: "RECIPE_CLINIC_CARE",
+      sector: "HEALTHCARE",
+      title: "Clinic Consultation & Care Pilot",
+      subtitle: "NMC & DPDP compliant patient experience feedback",
+      description: "Automatically send post-consultation care follow-ups and request a private or public clinic rating from visiting patients.",
+      icon: Stethoscope,
+      iconColor: "text-blue-500 bg-blue-50 dark:bg-blue-950/40 border-blue-200",
+      trigger: "FEEDBACK_RECEIVED",
+      defaultDelayMinutes: 120,
+      badgeText: "Healthcare",
+      keywords: ["clinic", "doctor", "prescription", "health"],
+    },
+    {
+      id: "RECIPE_RESTAURANT_PILOT",
+      sector: "DINING",
+      title: "Dining Bill & Review Auto-Pilot",
+      subtitle: "Follow up with guests after their meal",
+      description: "Automatically message guests after their dining session, asking for feedback on dishes, ambiance, and a quick Google review.",
+      icon: UtensilsCrossed,
+      iconColor: "text-orange-500 bg-orange-50 dark:bg-orange-950/40 border-orange-200",
+      trigger: "FEEDBACK_RECEIVED",
+      defaultDelayMinutes: 90,
+      badgeText: "Dining",
+      keywords: ["bill", "restaurant", "dining", "table"],
+    },
+    {
+      id: "RECIPE_RETAIL_DELIVERY",
+      sector: "RETAIL",
+      title: "Retail Dispatch & Review Pilot",
+      subtitle: "Prompt product review after delivery",
+      description: "Engage retail and e-commerce shoppers right after order delivery to collect photo reviews and customer satisfaction scores.",
+      icon: ShoppingBag,
+      iconColor: "text-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200",
+      trigger: "FEEDBACK_RECEIVED",
+      defaultDelayMinutes: 180,
+      badgeText: "Retail & D2C",
+      keywords: ["order", "retail", "invoice", "delivered"],
     },
   ]
 
-  // Find existing rule matching trigger
-  function getExistingRule(trigger: string) {
-    return rules.find((r) => r.trigger === trigger)
+  const SECTOR_TABS = [
+    { id: "ALL", label: "🌟 All Recipes" },
+    { id: "UNIVERSAL", label: "⚡ Universal Core" },
+    { id: "HEALTHCARE", label: "🏥 Clinics & Doctors" },
+    { id: "DINING", label: "🍽️ Restaurants & Cafes" },
+    { id: "RETAIL", label: "🛍️ Retail & D2C" },
+  ]
+
+  const filteredRecipes = RECIPES.filter((r) => {
+    if (sectorFilter === "ALL") return true
+    return r.sector === sectorFilter
+  })
+
+  // Find existing rule matching trigger and name
+  function getExistingRule(recipe: typeof RECIPES[0]) {
+    // 1. Precise name or recipe ID or keyword match
+    const byName = rules.find(
+      (r) =>
+        r.trigger === recipe.trigger &&
+        (r.name.toLowerCase().includes(recipe.title.toLowerCase()) ||
+          r.name.toLowerCase().includes(recipe.id.toLowerCase()) ||
+          recipe.keywords.some((kw) => r.name.toLowerCase().includes(kw))),
+    )
+    if (byName) return byName
+
+    // 2. Only fallback to pure trigger match if this trigger is completely unique to this recipe
+    const recipesWithSameTrigger = RECIPES.filter((r) => r.trigger === recipe.trigger)
+    if (recipesWithSameTrigger.length === 1) {
+      return rules.find((r) => r.trigger === recipe.trigger)
+    }
+
+    return undefined
   }
 
   // Toggle rule active status
@@ -108,7 +194,6 @@ export function WhatsAppAutomationsManager({
 
   // Quick 1-click activate for a turnkey recipe
   async function handleActivateRecipe(recipe: typeof RECIPES[0]) {
-    // Find suitable template (prefer approved, then matching keywords, or first available)
     const matchingTemplate =
       templates.find((t) => t.status === "APPROVED" && recipe.keywords.some((k) => t.name.toLowerCase().includes(k))) ||
       templates.find((t) => t.status === "APPROVED") ||
@@ -120,7 +205,9 @@ export function WhatsAppAutomationsManager({
     }
 
     if (matchingTemplate.status !== "APPROVED") {
-      toast.error(`Meta is still reviewing "${matchingTemplate.name}". As soon as it's approved, this automation can be turned on.`)
+      toast.error(
+        `Meta is still reviewing "${matchingTemplate.name}". As soon as it's approved, this automation can be activated.`,
+      )
       return
     }
 
@@ -131,12 +218,13 @@ export function WhatsAppAutomationsManager({
         { type: "TOKEN" as const, value: "CUSTOMER_NAME" },
         { type: "TOKEN" as const, value: "BUSINESS_NAME" },
         { type: "TOKEN" as const, value: "REVIEW_URL" },
+        { type: "TOKEN" as const, value: "DATE" },
       ]
 
       await api.v2.whatsapp.createAutomationRule({
         businessId,
         name: recipe.title,
-        trigger: recipe.trigger as "FEEDBACK_RECEIVED" | "OPT_IN_RECEIVED",
+        trigger: recipe.trigger as any,
         templateId: matchingTemplate.id,
         delayMinutes: recipe.defaultDelayMinutes,
         variableMap: mapping.slice(0, matchingTemplate.parameterCount),
@@ -166,18 +254,38 @@ export function WhatsAppAutomationsManager({
   return (
     <div className="space-y-6">
       {/* Intro Header */}
-      <div>
-        <h3 className="text-base font-bold text-foreground">Turnkey WhatsApp Automations</h3>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Put review collection and customer retention on 100% autopilot. Powered by Meta Cloud API.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 className="text-base font-bold text-foreground">Turnkey WhatsApp Automations</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Put review collection, prescription delivery, and guest follow-up on 100% autopilot.
+          </p>
+        </div>
       </div>
 
-      {/* 3 Main Recipe Cards */}
+      {/* Sector Filter Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b pb-3">
+        {SECTOR_TABS.map((sec) => (
+          <button
+            key={sec.id}
+            type="button"
+            onClick={() => setSectorFilter(sec.id)}
+            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+              sectorFilter === sec.id
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "bg-muted text-muted-foreground hover:text-foreground hover:bg-background"
+            }`}
+          >
+            {sec.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Recipe Cards */}
       <div className="grid gap-4 md:grid-cols-3">
-        {RECIPES.map((recipe) => {
+        {filteredRecipes.map((recipe) => {
           const Icon = recipe.icon
-          const existing = getExistingRule(recipe.trigger)
+          const existing = getExistingRule(recipe)
           const isActive = existing?.active === true
 
           return (
@@ -220,34 +328,47 @@ export function WhatsAppAutomationsManager({
                   </span>
                 </div>
 
-                {/* Status & Action */}
-                <div className="pt-2">
+                {/* Status & CTA Button */}
+                <div className="pt-1">
                   {existing ? (
-                    <div className="flex items-center justify-between gap-2 bg-background p-2 rounded-xl border">
-                      <div className="flex items-center gap-1.5 text-xs">
-                        <span className={`size-2 rounded-full ${isActive ? "bg-emerald-500 animate-pulse" : "bg-slate-300"}`} />
-                        <span className="font-semibold text-xs">
-                          {isActive ? "Active (Running)" : "Paused"}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-foreground flex items-center gap-1.5">
+                          <span
+                            className={`size-2 rounded-full ${
+                              isActive ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+                            }`}
+                          />
+                          {isActive ? "Active & Running" : "Paused"}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          {existing.template.name}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-2">
                         <Button
                           size="sm"
                           variant={isActive ? "outline" : "default"}
-                          className={`h-7 px-3 text-xs font-semibold rounded-lg ${
-                            !isActive ? "bg-[#25D366] hover:bg-[#20ba59] text-white" : ""
-                          }`}
                           disabled={togglingId === existing.id}
                           onClick={() => handleToggleRule(existing)}
+                          className={`flex-1 h-8 text-xs font-semibold rounded-lg ${
+                            !isActive
+                              ? "bg-[#25D366] hover:bg-[#20ba59] text-white"
+                              : ""
+                          }`}
                         >
-                          {isActive ? "Pause" : "Turn ON"}
+                          {togglingId === existing.id
+                            ? "Updating…"
+                            : isActive
+                            ? "Pause Auto-Pilot"
+                            : "Resume Auto-Pilot"}
                         </Button>
                         <Button
-                          size="icon"
+                          size="sm"
                           variant="ghost"
-                          className="size-7 text-muted-foreground hover:text-red-500"
                           onClick={() => handleDelete(existing.id)}
+                          className="h-8 px-2 text-xs text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20"
                         >
                           <Trash2 className="size-3.5" />
                         </Button>
@@ -256,12 +377,12 @@ export function WhatsAppAutomationsManager({
                   ) : (
                     <Button
                       size="sm"
-                      className="w-full h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl shadow-xs gap-1.5"
                       disabled={creating}
                       onClick={() => handleActivateRecipe(recipe)}
+                      className="w-full h-8 text-xs font-semibold bg-[#25D366] hover:bg-[#20ba59] text-white rounded-lg shadow-2xs gap-1.5"
                     >
-                      <Zap className="size-3.5" />
-                      Activate in 1-Click
+                      <Zap className="size-3.5 fill-white" />
+                      1-Click Turn On Auto-Pilot
                     </Button>
                   )}
                 </div>
@@ -271,51 +392,70 @@ export function WhatsAppAutomationsManager({
         })}
       </div>
 
-      {/* Active Rules List */}
+      {/* Active Rules List Table (if any custom rules exist) */}
       {rules.length > 0 && (
-        <div className="mt-8 space-y-3 pt-6 border-t">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Configured Automation Pipelines ({rules.length})
-          </h4>
-
-          <div className="divide-y rounded-xl border bg-card overflow-hidden">
-            {rules.map((rule) => (
-              <div key={rule.id} className="p-3.5 flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-semibold text-foreground truncate">{rule.name}</p>
-                    <Badge variant={rule.active ? "default" : "secondary"} className="text-[10px]">
-                      {rule.active ? "Active" : "Paused"}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Trigger: <code className="text-[11px] font-mono text-primary">{rule.trigger}</code> · 
-                    Template: <span className="font-medium text-foreground">{rule.template.name}</span> · 
-                    Delay: {rule.delayMinutes} mins
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 text-xs font-medium"
-                    onClick={() => handleToggleRule(rule)}
-                    disabled={togglingId === rule.id}
-                  >
-                    {rule.active ? "Pause" : "Resume"}
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 text-muted-foreground hover:text-destructive"
-                    onClick={() => handleDelete(rule.id)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
+        <div className="space-y-3 pt-4 border-t">
+          <h4 className="text-sm font-bold text-foreground">Active Automation Rules ({rules.length})</h4>
+          <div className="rounded-xl border bg-card overflow-hidden shadow-xs">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-muted/50 border-b text-muted-foreground uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th className="py-2.5 px-4">Rule Name</th>
+                  <th className="py-2.5 px-4">Trigger</th>
+                  <th className="py-2.5 px-4">Template</th>
+                  <th className="py-2.5 px-4">Delay</th>
+                  <th className="py-2.5 px-4">Status</th>
+                  <th className="py-2.5 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {rules.map((rule) => (
+                  <tr key={rule.id} className="hover:bg-muted/30 transition">
+                    <td className="py-2.5 px-4 font-semibold text-foreground">{rule.name}</td>
+                    <td className="py-2.5 px-4 font-mono text-[11px] text-muted-foreground">
+                      {rule.trigger}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-[11px] text-foreground">
+                      {rule.template.name}
+                    </td>
+                    <td className="py-2.5 px-4 text-muted-foreground">
+                      {rule.delayMinutes === 0 ? "Instant" : `${rule.delayMinutes} min`}
+                    </td>
+                    <td className="py-2.5 px-4">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          rule.active
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                            : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                        }`}
+                      >
+                        {rule.active ? "● Active" : "○ Paused"}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleToggleRule(rule)}
+                          className="h-7 text-[11px]"
+                        >
+                          {rule.active ? "Pause" : "Resume"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleDelete(rule.id)}
+                          className="h-7 px-1.5 text-red-600 hover:text-red-700"
+                        >
+                          <Trash2 className="size-3" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
