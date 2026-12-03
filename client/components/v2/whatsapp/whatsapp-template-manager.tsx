@@ -101,6 +101,12 @@ export function WhatsAppTemplateManager({
       toast.error("Please enter template body text.")
       return
     }
+    if (headerFormat === "IMAGE" || headerFormat === "DOCUMENT") {
+      toast.error(
+        "Meta requires a sample image/PDF to create this template. Create it in WhatsApp Manager, then click Sync Status here.",
+      )
+      return
+    }
 
     setSubmitting(true)
     try {
@@ -383,7 +389,9 @@ export function WhatsAppTemplateManager({
                       <option value="UTILITY">⚙️ Utility — Receipts, Reminders, Updates</option>
                     </select>
                     <p className="text-[10px] text-muted-foreground">
-                      {category === "MARKETING" ? "Marketing msgs charge per conversation (₹0.50–₹1)" : "Utility msgs are cheaper and always deliverable"}
+                      {category === "MARKETING"
+                        ? "Offers, welcomes, and promos. Requires separate marketing opt-in and usually costs more."
+                        : "Order, appointment, and account updates. Usually cheaper, but Meta still reviews the use case."}
                     </p>
                   </div>
                 </div>
@@ -447,18 +455,22 @@ export function WhatsAppTemplateManager({
                     />
                   )}
                   {headerFormat === "DOCUMENT" && (
-                    <div className="rounded-lg bg-blue-50/80 dark:bg-blue-950/30 p-2.5 text-[11px] text-blue-900 dark:text-blue-200 border border-blue-200/50 space-y-1">
-                      <p className="font-semibold">📄 Zero-Hosting PDF Attachment Enabled</p>
-                      <p className="text-blue-800 dark:text-blue-300">
-                        When sending to customers, you or your staff can drag & drop any local PDF (prescription, dining bill, tax invoice, brochure) directly from your device without needing cloud storage.
+                    <div className="rounded-lg bg-amber-50/80 dark:bg-amber-950/30 p-2.5 text-[11px] text-amber-900 dark:text-amber-200 border border-amber-200/50 space-y-1">
+                      <p className="font-semibold">📄 PDF templates are created in WhatsApp Manager</p>
+                      <p className="text-amber-800 dark:text-amber-300">
+                        Meta requires a sample PDF when the template is created. Create the document-header
+                        template in WhatsApp Manager, approve it there, then click <strong>Sync Status</strong>.
+                        After that you can attach a different PDF for each customer here.
                       </p>
                     </div>
                   )}
                   {headerFormat === "IMAGE" && (
                     <div className="rounded-lg bg-amber-50/80 dark:bg-amber-950/30 p-2.5 text-[11px] text-amber-900 dark:text-amber-200 border border-amber-200/50 space-y-1">
-                      <p className="font-semibold">🖼️ High-Res Image Banner Enabled</p>
+                      <p className="font-semibold">🖼️ Image templates are created in WhatsApp Manager</p>
                       <p className="text-amber-800 dark:text-amber-300">
-                        When sending, you can upload any JPG or PNG banner directly from your computer or phone.
+                        Meta requires a sample image when the template is created. Create the image-header
+                        template in WhatsApp Manager, approve it there, then click <strong>Sync Status</strong>.
+                        After that you can attach a JPG or PNG for each customer here.
                       </p>
                     </div>
                   )}
@@ -508,11 +520,15 @@ export function WhatsAppTemplateManager({
 
                 {/* Submit */}
                 <Button
-                  className="w-full h-11 bg-[#25D366] hover:bg-[#20ba59] text-white font-bold text-sm shadow-sm rounded-xl"
-                  disabled={submitting}
+                  className="w-full h-11 bg-[#25D366] hover:bg-[#20ba59] text-white font-bold text-sm shadow-sm rounded-xl disabled:opacity-50"
+                  disabled={submitting || headerFormat === "IMAGE" || headerFormat === "DOCUMENT"}
                   onClick={handleCreateSubmit}
                 >
-                  {submitting ? "Submitting to Meta for Review…" : "✅ Submit Template to Meta"}
+                  {headerFormat === "IMAGE" || headerFormat === "DOCUMENT"
+                    ? "Create this media template in WhatsApp Manager"
+                    : submitting
+                    ? "Submitting to Meta for Review…"
+                    : "✅ Submit Template to Meta"}
                 </Button>
 
                 <p className="text-[10px] text-center text-muted-foreground">

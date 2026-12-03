@@ -2,6 +2,7 @@ import assert from "assert";
 import crypto from "crypto";
 import {
   buildReviewUrl,
+  buildSendComponents,
   buildTemplateComponents,
   countPlaceholders,
   validateTemplatePolicy,
@@ -171,6 +172,64 @@ assert.strictEqual(
   buildReviewUrl("https://beyondvyu.com", "sunrise-cafe", "https://g.page/r/example"),
   "https://g.page/r/example",
   "A direct Google review URL wins over the internal review page",
+);
+
+// Send component guards -------------------------------------------------------
+// Carousel templates require a separate media asset per card. Until the send
+// endpoint accepts those cards, it must fail loudly instead of sending only the
+// body (which Meta rejects or, worse, renders without the cards).
+expectThrow(
+  () =>
+    buildSendComponents(
+      {
+        parameterCount: 1,
+        headerParameterCount: 0,
+        components: [
+          { type: "BODY", text: "Choose a look: {{1}}" },
+          {
+            type: "CAROUSEL",
+            cards: [
+              { components: [{ type: "HEADER", format: "IMAGE" }] },
+              { components: [{ type: "HEADER", format: "IMAGE" }] },
+            ],
+          },
+        ],
+      },
+      ["Spring collection"],
+      [],
+      {},
+    ),
+  "Carousel templates",
+);
+
+expectThrow(
+  () =>
+    buildSendComponents(
+      {
+        parameterCount: 0,
+        headerParameterCount: 0,
+        components: [{ type: "HEADER", format: "DOCUMENT" }],
+      },
+      [],
+      [],
+      {},
+    ),
+  "Attach a PDF",
+);
+
+expectThrow(
+  () =>
+    buildSendComponents(
+      {
+        parameterCount: 0,
+        headerParameterCount: 0,
+        components: [{ type: "HEADER", format: "TEXT", text: "Hello" }],
+      },
+      [],
+      [],
+      { mediaId: "123", mediaType: "IMAGE" },
+    ),
+  "no image or document header",
 );
 
 console.log("WhatsApp unit tests passed");

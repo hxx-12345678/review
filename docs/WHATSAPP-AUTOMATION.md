@@ -362,11 +362,31 @@ effective **1 October 2026**, verified **18 November 2026**.
 - `WhatsAppMessage` — inbound and outbound messages, status, error, pricing.
 - `WhatsAppTemplate` — Meta template ID, status, category, use case, components,
   variable counts, rejection reason.
-- `WhatsAppAutomation` — scheduled template sends with variables and status.
+- `WhatsAppAutomation` — scheduled template sends with variables, optional
+  static media, and status.
 - `WhatsAppAutomationRule` — event-triggered template rules
-  (`FEEDBACK_RECEIVED`, `OPT_IN_RECEIVED`) with token/fixed-text mappings.
+  (`FEEDBACK_RECEIVED`, `OPT_IN_RECEIVED`) with token/fixed-text mappings and
+  optional static media.
 
 Migration: `server/prisma/migrations/20261117000000_whatsapp_multitenant`.
+Media columns: `server/prisma/migrations/20261203000000_whatsapp_automation_media`.
+
+### 6.1 Media capabilities (verified 3 December 2026)
+
+- A synced, approved IMAGE or DOCUMENT template can be sent manually with one
+  file per recipient.
+- A scheduled rule can send **one static public HTTPS PDF/image to every
+  recipient**. This covers menus, brochures, aftercare guides, catalogs, and
+  price lists. It does not personalize the file.
+- Per-customer bills, prescriptions, and order PDFs require an order/EHR
+  integration plus durable storage. They are not automated by this app.
+- Carousel templates are rejected by the send, automation, and campaign paths
+  (`CAROUSEL_NOT_SUPPORTED`, `CAROUSEL_AUTOMATION_NOT_SUPPORTED`,
+  `CAROUSEL_CAMPAIGN_NOT_SUPPORTED`) until per-card media upload is built.
+- In-app creation of IMAGE/DOCUMENT templates remains blocked
+  (`MEDIA_TEMPLATE_MANAGER_ONLY`). Meta requires a Resumable Upload
+  `header_handle` at template creation; use WhatsApp Manager and then sync.
+- Official limits: image 5 MB, video/audio 16 MB, document 100 MB.
 
 ## 7. API endpoints
 

@@ -572,17 +572,13 @@ export const api = {
       createAutomationRule: (data: {
         businessId: string
         name: string
-        trigger:
-          | "FEEDBACK_RECEIVED"
-          | "OPT_IN_RECEIVED"
-          | "APPOINTMENT_REMINDER"
-          | "PRESCRIPTION_READY"
-          | "ORDER_COMPLETED"
-          | "FESTIVAL_CAMPAIGN"
+        trigger: "FEEDBACK_RECEIVED" | "OPT_IN_RECEIVED"
         templateId: string
         delayMinutes: number
         variableMap: Array<{ type: "TOKEN" | "TEXT"; value: string }>
         headerVariableMap: Array<{ type: "TOKEN" | "TEXT"; value: string }>
+        mediaUrl?: string
+        mediaFilename?: string
       }) =>
         request<{ success: boolean; rule: any }>("/v2/whatsapp/automation-rules", {
           method: "POST",

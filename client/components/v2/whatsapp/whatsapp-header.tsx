@@ -17,6 +17,7 @@ interface Props {
     numberRegistered: boolean
     paymentMethodConfirmedAt: string | null
     qualityRating: string | null
+    lastError?: string | null
   } | null
   stats: {
     optedIn: number
@@ -73,7 +74,7 @@ export function WhatsAppHeader({
               )}
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Official WhatsApp Business Cloud API · Direct Meta delivery &amp; zero markup
+              Meta WhatsApp Cloud API · you own this WABA · BEYONDVYU adds no Meta fee markup
             </p>
           </div>
         </div>
@@ -132,7 +133,7 @@ export function WhatsAppHeader({
                 <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
                   <p className="font-semibold text-foreground mb-1">Billing &amp; Payments</p>
                   <p>
-                    Meta bills message fees directly to your payment method (card or UPI). BEYONDVYU charges ₹0 markup.
+                    Meta bills message fees directly to the payment method on your WABA. BEYONDVYU adds no markup.
                   </p>
                   <a
                     href={platformBillingUrl || "https://business.facebook.com/billing_hub/accounts/"}
@@ -140,7 +141,7 @@ export function WhatsAppHeader({
                     rel="noreferrer"
                     className="mt-2 inline-flex items-center gap-1 text-primary font-medium underline"
                   >
-                    Manage Meta Billing Card/UPI <ExternalLink className="size-3" />
+                    Manage Meta Billing <ExternalLink className="size-3" />
                   </a>
                 </div>
               </div>
@@ -148,6 +149,28 @@ export function WhatsAppHeader({
           </Dialog>
         </div>
       </div>
+
+      {/* Meta-side errors are the real readiness signal. A local timestamp is
+          not proof that billing or the WABA is healthy. */}
+      {connection?.lastError && (
+        <div className="mt-4 rounded-xl border border-red-200 bg-red-50/80 dark:border-red-900/50 dark:bg-red-950/20 px-4 py-3 text-xs text-red-900 dark:text-red-200">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="size-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+            <div className="space-y-1">
+              <p className="font-semibold">Meta reported a problem with this WhatsApp connection</p>
+              <p className="break-words">{connection.lastError}</p>
+              <a
+                href={platformBillingUrl || "https://business.facebook.com/billing_hub/accounts/"}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-semibold underline"
+              >
+                Open Meta Billing <ExternalLink className="size-3" />
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Hero Metric Pills */}
       <div className="grid grid-cols-3 gap-3 mt-4 pt-4 border-t border-emerald-900/10">

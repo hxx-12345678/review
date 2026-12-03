@@ -24,14 +24,14 @@ export interface LibraryTemplate {
 }
 
 const TEMPLATE_LIBRARY: LibraryTemplate[] = [
-  // ── 🏥 Healthcare & Clinics (NMC & DPDP Compliant) ──────────────────────────
+  // ── 🏥 Healthcare & Clinics ─────────────────────────────────────────────────
   {
     id: "clinic_prescription_pdf",
     sector: "HEALTHCARE",
     group: "Healthcare & Clinics",
     groupEmoji: "🏥",
     title: "Prescription Ready (PDF Notification)",
-    description: "NMC & DPDP compliant utility notification with attached signed prescription PDF.",
+    description: "Utility notification with an attached prescription PDF. Use only with the patient's consent and your own clinical/privacy review.",
     category: "UTILITY",
     useCase: "CUSTOM",
     name: "prescription_ready_notice",
@@ -39,7 +39,7 @@ const TEMPLATE_LIBRARY: LibraryTemplate[] = [
     header: "Digital Prescription 📄",
     body: "Hello {{1}}, your digital prescription from Dr. {{2}} at {{3}} has been prepared. Please download and view the attached PDF for your consultation record and medicine details.\n\nFor follow-up questions, reply to this message or call {{4}}.",
     footer: "Confidential medical record · BeyondVyu Care",
-    examples: "Rajesh Kumar, Dr. A. Sharma, Apex Health Clinic, +919876543210",
+    examples: "Alex Morgan, Dr. A. Sharma, Apex Health Clinic, +1 555-0100",
   },
   {
     id: "clinic_appointment_reminder",
@@ -70,7 +70,7 @@ const TEMPLATE_LIBRARY: LibraryTemplate[] = [
     headerFormat: "DOCUMENT",
     header: "Lab Report Ready 🧪",
     body: "Dear {{1}}, your diagnostic test results (Ref: {{2}}) from {{3}} are ready. Please find your verified medical report attached as a PDF.\n\nPlease consult your physician for clinical interpretation.",
-    footer: "NABL Accredited Diagnostic Center",
+    footer: "Your diagnostic center",
     examples: "Rohan, LAB-9402, Metro Diagnostics Center",
   },
   {
@@ -79,7 +79,7 @@ const TEMPLATE_LIBRARY: LibraryTemplate[] = [
     group: "Healthcare & Clinics",
     groupEmoji: "🏥",
     title: "Post-Consultation Care & Review",
-    description: "NMC compliant patient experience feedback collection.",
+    description: "Patient experience feedback request. Do not imply clinical endorsement or guaranteed outcomes.",
     category: "UTILITY",
     useCase: "REVIEW_REQUEST",
     name: "clinic_experience_feedback",
@@ -97,13 +97,13 @@ const TEMPLATE_LIBRARY: LibraryTemplate[] = [
     group: "Food & Dining",
     groupEmoji: "🍽️",
     title: "Digital Dining Bill & Google Review (PDF)",
-    description: "Send itemized dining bill PDF and collect 5-star Google review.",
+    description: "Send an itemized dining bill PDF and invite an honest Google review.",
     category: "UTILITY",
     useCase: "REVIEW_REQUEST",
     name: "restaurant_bill_and_review",
     headerFormat: "DOCUMENT",
     header: "Your Dining Bill 🧾",
-    body: "Thank you for dining with us at {{1}}, {{2}}! Your bill for Table #{{3}} is attached as a PDF.\n\nIf you enjoyed the food and ambiance, please take a moment to rate us on Google: {{4}}",
+    body: "Thank you for dining with us at {{1}}, {{2}}! Your bill for Table #{{3}} is attached as a PDF.\n\nIf you would like to share your honest experience, you can leave a Google review here: {{4}}",
     footer: "We look forward to serving you again soon!",
     examples: "The Olive Garden, Amit, 12, https://beyondvyu.com/r/olive-garden",
   },
@@ -147,15 +147,15 @@ const TEMPLATE_LIBRARY: LibraryTemplate[] = [
     group: "Retail & E-Commerce",
     groupEmoji: "🛍️",
     title: "Tax Invoice & Order Dispatch (PDF)",
-    description: "Attach official GST invoice PDF with live delivery tracking link.",
+    description: "Attach a tax invoice or receipt PDF with a delivery tracking link.",
     category: "UTILITY",
     useCase: "CUSTOM",
     name: "order_invoice_and_dispatch",
     headerFormat: "DOCUMENT",
     header: "Order Dispatched & Invoice 📦",
-    body: "Hi {{1}}, great news! Your order {{2}} from {{3}} has been packed and handed to our delivery courier. Your official tax invoice is attached as a PDF.\n\nTrack your delivery in real-time here: {{4}}",
+    body: "Hi {{1}}, your order {{2}} from {{3}} has been packed and handed to the delivery carrier. Your tax invoice or receipt is attached as a PDF.\n\nTracking link: {{4}}",
     footer: "Thank you for shopping with us!",
-    examples: "Priyanka, ORD-8921, Urban Threads, https://track.urbanthreads.in/8921",
+    examples: "Priyanka, ORD-8921, Urban Threads, https://track.example.com/8921",
   },
   {
     id: "retail_order_delivered",
@@ -231,7 +231,7 @@ const TEMPLATE_LIBRARY: LibraryTemplate[] = [
     group: "Education & Coaching",
     groupEmoji: "🎓",
     title: "Tuition Fee Receipt & Schedule (PDF)",
-    description: "Deliver stamped fee receipt and class timetable PDF to parents.",
+    description: "Deliver a fee receipt and class schedule PDF to parents or students.",
     category: "UTILITY",
     useCase: "CUSTOM",
     name: "tuition_fee_receipt_notice",
@@ -239,7 +239,7 @@ const TEMPLATE_LIBRARY: LibraryTemplate[] = [
     header: "Fee Receipt & Timetable 📚",
     body: "Dear {{1}}, payment of {{2}} for student {{3}} has been received at {{4}}. Please find your official stamped fee receipt and class schedule attached as a PDF.\n\nFor queries, contact administration.",
     footer: "Excellence in Learning",
-    examples: "Mrs. Sharma, ₹12,500, Aarav, Apex Coaching Institute",
+    examples: "Mrs. Sharma, 12,500, Aarav, Apex Coaching Institute",
   },
   {
     id: "education_test_alert",
@@ -305,9 +305,9 @@ const TEMPLATE_LIBRARY: LibraryTemplate[] = [
     name: "invoice_due_reminder",
     headerFormat: "DOCUMENT",
     header: "Invoice Due Reminder 💳",
-    body: "Dear {{1}}, this is a friendly reminder that invoice {{2}} for {{3}} from {{4}} is due on {{5}}.\n\nThe PDF invoice is attached for your reference. For NEFT/UPI payment details, reply to this chat.",
+    body: "Dear {{1}}, this is a friendly reminder that invoice {{2}} for {{3}} from {{4}} is due on {{5}}.\n\nThe PDF invoice is attached for your reference. For payment details, reply to this chat.",
     footer: "Accounts Dept · Thank you for your prompt payment",
-    examples: "Accounts Team, INV-2026-90, ₹45,000, Horizon Consulting, 30 Nov 2026",
+    examples: "Accounts Team, INV-2026-90, 45,000, Horizon Consulting, 30 Nov 2026",
   },
 
   // ── 🎉 Festivals & Occasions ────────────────────────────────────────────────

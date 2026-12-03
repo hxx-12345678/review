@@ -19,6 +19,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Input } from "@/components/ui/input"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
 
@@ -28,6 +29,8 @@ interface Template {
   status: string
   category: string
   parameterCount: number
+  headerParameterCount?: number
+  components?: unknown
 }
 
 interface Rule {
@@ -51,6 +54,14 @@ interface Props {
   onRefresh: () => Promise<void>
 }
 
+function headerFormatOf(template: Template): string | null {
+  if (!Array.isArray(template.components)) return null
+  const header = (template.components as any[]).find(
+    (c: any) => String(c?.type || "").toUpperCase() === "HEADER",
+  )
+  return header?.format ? String(header.format).toUpperCase() : null
+}
+
 export function WhatsAppAutomationsManager({
   businessId,
   businessName,
@@ -62,14 +73,84 @@ export function WhatsAppAutomationsManager({
   const [creating, setCreating] = useState(false)
   const [sectorFilter, setSectorFilter] = useState<string>("ALL")
 
+  // Static media follow-up form. Deliberately URL-based: a scheduled rule has
+  // one file for every recipient. Per-customer bills need an order/EHR
+  // integration that uploads a fresh file at send time.
+  const [mediaTemplateId, setMediaTemplateId] = useState("")
+  const [mediaTrigger, setMediaTrigger] = useState<"FEEDBACK_RECEIVED" | "OPT_IN_RECEIVED">(
+    "FEEDBACK_RECEIVED",
+  )
+  const [mediaUrl, setMediaUrl] = useState("")
+  const [mediaFilename, setMediaFilename] = useState("")
+  const [mediaDelay, setMediaDelay] = useState(0)
+  const [mediaBodyValues, setMediaBodyValues] = useState<string[]>([])
+  const [creatingMedia, setCreatingMedia] = useState(false)
+
+  const mediaTemplates = templates.filter((t) => {
+    const format = headerFormatOf(t)
+    return t.status === "APPROVED" && (format === "IMAGE" || format === "DOCUMENT")
+  })
+  const selectedMediaTemplate = templates.find((t) => t.id === mediaTemplateId)
+  const selectedMediaFormat = selectedMediaTemplate ? headerFormatOf(selectedMediaTemplate) : null
+
+  function handleMediaTemplateChange(templateId: string) {
+    setMediaTemplateId(templateId)
+    const template = templates.find((t) => t.id === templateId)
+    setMediaBodyValues(Array.from({ length: template?.parameterCount || 0 }, () => ""))
+  }
+
+  async function handleCreateMediaAutomation() {
+    if (!selectedMediaTemplate) {
+      toast.error("Choose an approved PDF or image template.")
+      return
+    }
+    if (!/^https:\/\//i.test(mediaUrl.trim())) {
+      toast.error("Enter a public HTTPS link that Meta can download.")
+      return
+    }
+    if (mediaBodyValues.some((value) => !value.trim())) {
+      toast.error("Fill every template variable. This form sends the same values to every recipient.")
+      return
+    }
+    if ((selectedMediaTemplate.headerParameterCount || 0) > 0) {
+      toast.error("This media template has a variable header, which this static form cannot fill.")
+      return
+    }
+
+    setCreatingMedia(true)
+    try {
+      await api.v2.whatsapp.createAutomationRule({
+        businessId,
+        name: `Media follow-up: ${selectedMediaTemplate.name}`,
+        trigger: mediaTrigger,
+        templateId: selectedMediaTemplate.id,
+        delayMinutes: Math.max(0, Number(mediaDelay) || 0),
+        variableMap: mediaBodyValues.map((value) => ({ type: "TEXT" as const, value: value.trim() })),
+        headerVariableMap: [],
+        mediaUrl: mediaUrl.trim(),
+        mediaFilename: mediaFilename.trim() || undefined,
+      })
+      toast.success("Media follow-up created. It will send the same file to every recipient.")
+      setMediaTemplateId("")
+      setMediaUrl("")
+      setMediaFilename("")
+      setMediaBodyValues([])
+      await onRefresh()
+    } catch (err: any) {
+      toast.error(err?.message || "Could not create the media follow-up")
+    } finally {
+      setCreatingMedia(false)
+    }
+  }
+
   // Multi-domain turnkey recipes configuration
   const RECIPES = [
     {
       id: "RECIPE_REVIEW",
       sector: "UNIVERSAL",
       title: "Google Review Invite Auto-Pilot",
-      subtitle: "The #1 driver of 5-star Google ratings",
-      description: "When a customer visits or submits positive feedback, automatically follow up on WhatsApp asking for an honest Google review.",
+      subtitle: "Follow up after a consented customer submits feedback",
+      description: "When a customer submits feedback and consents to WhatsApp, queue an approved review-request template. It does not filter by rating or guarantee a review.",
       icon: Star,
       iconColor: "text-amber-500 bg-amber-50 dark:bg-amber-950/40 border-amber-200",
       trigger: "FEEDBACK_RECEIVED",
@@ -80,9 +161,9 @@ export function WhatsAppAutomationsManager({
     {
       id: "RECIPE_NEGATIVE_SHIELD",
       sector: "UNIVERSAL",
-      title: "Unhappy Customer Shield",
-      subtitle: "Stop negative Google reviews before they happen",
-      description: "When a customer rates 1–3 stars, instantly send an automated owner apology message with private resolution before they post publicly.",
+      title: "Private Feedback Follow-up",
+      subtitle: "Invite an unhappy customer to resolve it privately",
+      description: "When any customer submits feedback, queue an approved private follow-up template. This trigger does not filter by rating, so review the template text and never imply that negative reviews will be hidden.",
       icon: ShieldAlert,
       iconColor: "text-red-500 bg-red-50 dark:bg-red-950/40 border-red-200",
       trigger: "FEEDBACK_RECEIVED",
@@ -93,9 +174,9 @@ export function WhatsAppAutomationsManager({
     {
       id: "RECIPE_OPT_IN_WELCOME",
       sector: "UNIVERSAL",
-      title: "Instant Welcome & Coupon Delivery",
-      subtitle: "Instant engagement when customer scans QR or clicks link",
-      description: "When a customer opts in on your 1-tap WhatsApp link or QR code, immediately deliver their welcome coupon or loyalty points.",
+      title: "Instant Welcome Message",
+      subtitle: "Respond when a customer opts in",
+      description: "When a customer opts in on your WhatsApp link or QR code, queue an approved welcome template. A coupon or loyalty value must already exist in the approved template; this app does not generate one.",
       icon: Gift,
       iconColor: "text-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200",
       trigger: "OPT_IN_RECEIVED",
@@ -106,9 +187,9 @@ export function WhatsAppAutomationsManager({
     {
       id: "RECIPE_CLINIC_CARE",
       sector: "HEALTHCARE",
-      title: "Clinic Consultation & Care Pilot",
-      subtitle: "NMC & DPDP compliant patient experience feedback",
-      description: "Automatically send post-consultation care follow-ups and request a private or public clinic rating from visiting patients.",
+      title: "Clinic Feedback Follow-up",
+      subtitle: "Patient experience feedback with consent",
+      description: "When a patient opts in and submits feedback, queue an approved clinic follow-up template. You remain responsible for clinical, privacy, and consent compliance.",
       icon: Stethoscope,
       iconColor: "text-blue-500 bg-blue-50 dark:bg-blue-950/40 border-blue-200",
       trigger: "FEEDBACK_RECEIVED",
@@ -119,9 +200,9 @@ export function WhatsAppAutomationsManager({
     {
       id: "RECIPE_RESTAURANT_PILOT",
       sector: "DINING",
-      title: "Dining Bill & Review Auto-Pilot",
-      subtitle: "Follow up with guests after their meal",
-      description: "Automatically message guests after their dining session, asking for feedback on dishes, ambiance, and a quick Google review.",
+      title: "Dining Feedback Follow-up",
+      subtitle: "Follow up with guests who submit feedback",
+      description: "When a guest submits feedback and opts in, queue an approved dining follow-up template. Bills and receipts must be attached individually from Send & Broadcast.",
       icon: UtensilsCrossed,
       iconColor: "text-orange-500 bg-orange-50 dark:bg-orange-950/40 border-orange-200",
       trigger: "FEEDBACK_RECEIVED",
@@ -132,9 +213,9 @@ export function WhatsAppAutomationsManager({
     {
       id: "RECIPE_RETAIL_DELIVERY",
       sector: "RETAIL",
-      title: "Retail Dispatch & Review Pilot",
-      subtitle: "Prompt product review after delivery",
-      description: "Engage retail and e-commerce shoppers right after order delivery to collect photo reviews and customer satisfaction scores.",
+      title: "Retail Feedback Follow-up",
+      subtitle: "Follow up after a consented customer submits feedback",
+      description: "When a retail customer submits feedback and opts in, queue an approved follow-up template. This app does not receive delivery events or collect photo reviews by itself.",
       icon: ShoppingBag,
       iconColor: "text-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200",
       trigger: "FEEDBACK_RECEIVED",
@@ -192,46 +273,74 @@ export function WhatsAppAutomationsManager({
     }
   }
 
-  // Quick 1-click activate for a turnkey recipe
+  // Quick 1-click activate for a turnkey recipe.
+  //
+  // We only match a template whose name contains one of the recipe keywords.
+  // The old version silently fell back to "any approved template" (or even an
+  // unapproved one), which could send a bill template for a review automation
+  // or fill variables in the wrong order.
   async function handleActivateRecipe(recipe: typeof RECIPES[0]) {
-    const matchingTemplate =
-      templates.find((t) => t.status === "APPROVED" && recipe.keywords.some((k) => t.name.toLowerCase().includes(k))) ||
-      templates.find((t) => t.status === "APPROVED") ||
-      templates[0]
+    const matchingTemplate = templates.find(
+      (t) =>
+        t.status === "APPROVED" &&
+        recipe.keywords.some((k) => t.name.toLowerCase().includes(k)),
+    )
 
     if (!matchingTemplate) {
-      toast.error("Please create a template first in the Templates tab.")
-      return
-    }
-
-    if (matchingTemplate.status !== "APPROVED") {
       toast.error(
-        `Meta is still reviewing "${matchingTemplate.name}". As soon as it's approved, this automation can be activated.`,
+        `No approved template matches this recipe. Create/approve a template whose name contains: ${recipe.keywords.join(", ")}.`,
       )
       return
     }
 
+    const format = headerFormatOf(matchingTemplate)
+    if (format === "IMAGE" || format === "DOCUMENT") {
+      toast.error(
+        `"${matchingTemplate.name}" has a ${format.toLowerCase()} header. Use the static PDF/image follow-up form above so you can supply the file.`,
+      )
+      return
+    }
+    if (
+      Array.isArray(matchingTemplate.components) &&
+      (matchingTemplate.components as any[]).some(
+        (c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL",
+      )
+    ) {
+      toast.error("Carousel templates are not supported in automations yet.")
+      return
+    }
+
+    // Variable maps are positional. Keep the same safe order for every recipe
+    // and only send as many values as the approved template declares.
+    const baseTokens =
+      recipe.trigger === "OPT_IN_RECEIVED"
+        ? ["CUSTOMER_NAME", "BUSINESS_NAME"]
+        : ["CUSTOMER_NAME", "BUSINESS_NAME", "REVIEW_URL", "DATE"]
+
+    const mapping = baseTokens
+      .slice(0, matchingTemplate.parameterCount)
+      .map((value) => ({ type: "TOKEN" as const, value }))
+
+    const headerVariableMap =
+      (matchingTemplate.headerParameterCount || 0) > 0
+        ? [{ type: "TOKEN" as const, value: "BUSINESS_NAME" }]
+        : []
+
     setCreating(true)
     try {
-      // Build standard variable mapping (Customer Name, Business Name, Review URL)
-      const mapping = [
-        { type: "TOKEN" as const, value: "CUSTOMER_NAME" },
-        { type: "TOKEN" as const, value: "BUSINESS_NAME" },
-        { type: "TOKEN" as const, value: "REVIEW_URL" },
-        { type: "TOKEN" as const, value: "DATE" },
-      ]
-
       await api.v2.whatsapp.createAutomationRule({
         businessId,
         name: recipe.title,
         trigger: recipe.trigger as any,
         templateId: matchingTemplate.id,
         delayMinutes: recipe.defaultDelayMinutes,
-        variableMap: mapping.slice(0, matchingTemplate.parameterCount),
-        headerVariableMap: [{ type: "TOKEN", value: "BUSINESS_NAME" }],
+        variableMap: mapping,
+        headerVariableMap,
       })
 
-      toast.success(`${recipe.title} is now ACTIVE! Messages will send automatically.`)
+      toast.success(
+        `${recipe.title} is active. It will use "${matchingTemplate.name}" after the trigger. Verify the template's variable order before relying on it.`,
+      )
       await onRefresh()
     } catch (err: any) {
       toast.error(err?.message || "Could not activate automation")
@@ -258,10 +367,135 @@ export function WhatsAppAutomationsManager({
         <div>
           <h3 className="text-base font-bold text-foreground">Turnkey WhatsApp Automations</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Put review collection, prescription delivery, and guest follow-up on 100% autopilot.
+            Follow up after feedback or opt-in. Automations use approved templates and run on a scheduler.
           </p>
         </div>
       </div>
+
+      <div className="rounded-xl border border-blue-200 bg-blue-50/70 dark:border-blue-900/50 dark:bg-blue-950/20 px-3.5 py-3 text-[11px] text-blue-900 dark:text-blue-200">
+        <strong>What is actually wired:</strong> only <code>FEEDBACK_RECEIVED</code> and{" "}
+        <code>OPT_IN_RECEIVED</code> start a rule. Appointment, order, prescription and festival
+        triggers are not emitted by this app yet. Static PDFs and images can be automated below;
+        per-customer bills still need an order/EHR integration.
+      </div>
+
+      {/* Static media follow-up */}
+      <Card className="shadow-xs">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-bold">Static PDF / image follow-up</CardTitle>
+          <CardDescription className="text-xs">
+            Send the same approved document or image template after feedback or opt-in. The file
+            must be a public HTTPS link. To send a different bill or prescription to each customer,
+            connect the order/EHR system that generates that file.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {mediaTemplates.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No approved PDF or image templates yet. Create one in WhatsApp Manager with a media
+              header, approve it there, then click Sync Status in the Templates tab.
+            </p>
+          ) : (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium">Approved media template</label>
+                  <select
+                    value={mediaTemplateId}
+                    onChange={(e) => handleMediaTemplateChange(e.target.value)}
+                    className="h-10 w-full rounded-xl border bg-background px-3 text-sm"
+                  >
+                    <option value="">Choose a template…</option>
+                    {mediaTemplates.map((template) => (
+                      <option key={template.id} value={template.id}>
+                        {template.name} ({headerFormatOf(template)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium">Start when</label>
+                  <select
+                    value={mediaTrigger}
+                    onChange={(e) =>
+                      setMediaTrigger(e.target.value as "FEEDBACK_RECEIVED" | "OPT_IN_RECEIVED")
+                    }
+                    className="h-10 w-full rounded-xl border bg-background px-3 text-sm"
+                  >
+                    <option value="FEEDBACK_RECEIVED">Customer submits feedback</option>
+                    <option value="OPT_IN_RECEIVED">Customer opts in</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium">Public HTTPS file link</label>
+                  <Input
+                    value={mediaUrl}
+                    onChange={(e) => setMediaUrl(e.target.value)}
+                    placeholder={
+                      selectedMediaFormat === "DOCUMENT"
+                        ? "https://cdn.example.com/menu.pdf"
+                        : "https://cdn.example.com/offer.jpg"
+                    }
+                    className="h-10 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium">File name shown in WhatsApp</label>
+                  <Input
+                    value={mediaFilename}
+                    onChange={(e) => setMediaFilename(e.target.value)}
+                    placeholder={selectedMediaFormat === "DOCUMENT" ? "Menu.pdf" : "Optional"}
+                    className="h-10 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              {selectedMediaTemplate && selectedMediaTemplate.parameterCount > 0 && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {mediaBodyValues.map((value, index) => (
+                    <div key={index} className="space-y-1.5">
+                      <label className="text-xs font-medium">Variable {`{{${index + 1}}}`}</label>
+                      <Input
+                        value={value}
+                        onChange={(e) => {
+                          const next = [...mediaBodyValues]
+                          next[index] = e.target.value
+                          setMediaBodyValues(next)
+                        }}
+                        placeholder="Same value for every recipient"
+                        className="h-10 rounded-xl"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium">Delay (minutes)</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={mediaDelay}
+                    onChange={(e) => setMediaDelay(Number(e.target.value))}
+                    className="h-10 w-32 rounded-xl"
+                  />
+                </div>
+                <Button
+                  onClick={handleCreateMediaAutomation}
+                  disabled={creatingMedia || !mediaTemplateId}
+                  className="h-10 bg-[#25D366] hover:bg-[#20ba59] text-white font-semibold rounded-xl"
+                >
+                  {creatingMedia ? "Creating…" : "Create media follow-up"}
+                </Button>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Sector Filter Tabs */}
       <div className="flex flex-wrap gap-1.5 border-b pb-3">

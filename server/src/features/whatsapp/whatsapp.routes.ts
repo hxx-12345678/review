@@ -41,7 +41,9 @@ const router = Router();
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 16 * 1024 * 1024 }, // 16MB for PDFs and images
+  // Meta: images 5 MB, documents 100 MB. Per-type validation lives in the
+  // service so a valid 20 MB PDF is not rejected by multer before we see it.
+  limits: { fileSize: 100 * 1024 * 1024 },
 });
 
 const idSchema = z.string().min(1).max(100);
@@ -147,18 +149,17 @@ const variableMapSchema = z
 const automationRuleSchema = z.object({
   businessId: idSchema,
   name: z.string().min(1).max(100),
-  trigger: z.enum([
-    "FEEDBACK_RECEIVED",
-    "OPT_IN_RECEIVED",
-    "APPOINTMENT_REMINDER",
-    "PRESCRIPTION_READY",
-    "ORDER_COMPLETED",
-    "FESTIVAL_CAMPAIGN",
-  ]),
+  // Keep this list in sync with AUTOMATION_TRIGGERS. Unwired triggers must not
+  // be exposed, otherwise owners can create rules that never fire.
+  trigger: z.enum(["FEEDBACK_RECEIVED", "OPT_IN_RECEIVED"]),
   templateId: idSchema,
   delayMinutes: z.number().int().min(0).max(60 * 24 * 30).default(0),
   variableMap: variableMapSchema,
   headerVariableMap: variableMapSchema,
+  // Static media for media-header templates. Per-customer files are rejected
+  // because this field is a single URL for every recipient.
+  mediaUrl: z.string().url().max(2000).optional(),
+  mediaFilename: z.string().max(180).optional(),
 });
 
 const campaignSchema = z.object({

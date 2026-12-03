@@ -6,6 +6,12 @@ This document matches the flows that actually exist in this repository. Do not
 claim automatic WhatsApp digest delivery or WhatsApp reply parsing until those
 features are implemented.
 
+> **Delivery proof is still pending (3 December 2026).** The app-routed send was
+> accepted by Meta and then webhook-marked `FAILED` with error `131042`
+> (business eligibility / payment issue). Do not record the messaging video
+> until a real WhatsApp client shows the message as `DELIVERED` or `READ`.
+> WhatsApp Manager remains the fallback for template creation.
+
 ---
 
 ## 1. What the Allowed usage screenshot means
@@ -47,7 +53,7 @@ only to launch Embedded Signup and requests no `email`, `public_profile`, or
 ### `whatsapp_business_messaging`
 
 ```text
-BEYONDVYU uses whatsapp_business_messaging to send Meta-approved WhatsApp template messages to customers and business owners who have opted in. The messages are customer feedback and review requests, service follow-ups, and weekly review intelligence digests that the business owner requests from the dashboard. The app also receives customer replies in its inbox and lets the business reply within the 24-hour service window. Marketing templates are sent only to contacts with separate marketing opt-in. BEYONDVYU does not send free-form business-initiated messages outside the 24-hour service window.
+BEYONDVYU uses whatsapp_business_messaging to send Meta-approved WhatsApp template messages to customers who have explicitly opted in. The app sends feedback requests, review invitations, appointment and service follow-ups, and replies inside the 24-hour customer service window. It also receives customer replies in the business inbox. Marketing templates are sent only to contacts with separate marketing opt-in. BEYONDVYU does not send free-form business-initiated messages outside the 24-hour customer service window. Owner reports are sent by email, not WhatsApp.
 ```
 
 ### `whatsapp_business_management`

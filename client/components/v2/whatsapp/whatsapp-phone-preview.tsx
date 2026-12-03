@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckCheck, Download, FileText, Image as ImageIcon, MoreVertical, Phone, Video } from "lucide-react"
+import { Check, Download, FileText, Image as ImageIcon, MoreVertical, Phone, Video } from "lucide-react"
 
 interface Props {
   businessName: string
@@ -8,48 +8,43 @@ interface Props {
   bodyText: string
   footerText?: string | null
   variables?: string[]
-  buttonText?: string | null
-  buttonUrl?: string | null
   headerType?: "TEXT" | "IMAGE" | "DOCUMENT"
   headerMediaUrl?: string | null
   headerDocumentFilename?: string | null
   buttons?: Array<{ text: string; icon?: string; url?: string }>
 }
 
+/**
+ * Illustrative WhatsApp message preview.
+ *
+ * This intentionally does NOT show an "Official Business Account" badge,
+ * blue delivery ticks, or CTA buttons unless the caller passes real button
+ * data. Those elements are controlled by Meta after approval and delivery;
+ * showing them unconditionally made the preview look like proof of delivery.
+ */
 export function WhatsAppPhonePreview({
   businessName,
   headerText,
   bodyText,
   footerText,
   variables = [],
-  buttonText,
-  buttonUrl,
   headerType = "TEXT",
   headerMediaUrl,
   headerDocumentFilename,
   buttons,
 }: Props) {
-  // Render body text replacing {{1}}, {{2}} with corresponding variable or placeholder
+  // Render body text replacing {{1}}, {{2}} with the supplied variable or a
+  // visible placeholder. Never invent a value.
   const renderedBody = (bodyText || "").replace(/\{\{(\d+)\}\}/g, (match, indexStr) => {
     const idx = parseInt(indexStr, 10) - 1
     const val = variables[idx]
     return val && val.trim() ? val : `[${match}]`
   })
 
-  // Format current time for preview (e.g., 10:45 AM)
   const timeString = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-
-  // Determine effective header type
-  const isDocument =
-    headerType === "DOCUMENT" ||
-    (headerText && /document|pdf|invoice|prescription|report|receipt/i.test(headerText))
-  const isImage =
-    headerType === "IMAGE" ||
-    (headerText && /image|photo|banner|diwali|festival|offer/i.test(headerText) && !headerText.includes("🪔") && !headerText.includes("🎊"))
-
-  const effectiveDocName =
-    headerDocumentFilename ||
-    (headerText && !headerText.startsWith("[") ? `${headerText.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf` : "Document.pdf")
+  const isDocument = headerType === "DOCUMENT"
+  const isImage = headerType === "IMAGE"
+  const effectiveDocName = headerDocumentFilename || "Document.pdf"
 
   return (
     <div className="w-full max-w-[340px] mx-auto rounded-[38px] border-[6px] border-slate-800 bg-slate-900 shadow-2xl overflow-hidden text-slate-800">
@@ -60,20 +55,16 @@ export function WhatsAppPhonePreview({
         </div>
       </div>
 
-      {/* WhatsApp Header */}
+      {/* WhatsApp Header — no verification badge is shown because the app
+          cannot know whether this WABA is an Official Business Account. */}
       <div className="bg-[#075E54] text-white px-3 py-2.5 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-2 min-w-0">
           <div className="size-8 rounded-full bg-white/20 flex items-center justify-center font-bold text-xs shrink-0 text-white border border-white/30">
             {businessName.slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-1">
-              <p className="text-xs font-semibold truncate leading-tight text-white">{businessName}</p>
-              <span className="inline-flex size-3 items-center justify-center rounded-full bg-emerald-400 text-[8px] font-bold text-slate-900 shrink-0">
-                ✓
-              </span>
-            </div>
-            <p className="text-[10px] text-emerald-200/90 leading-tight">Official Business Account</p>
+            <p className="text-xs font-semibold truncate leading-tight text-white">{businessName}</p>
+            <p className="text-[10px] text-emerald-200/90 leading-tight">WhatsApp Business account</p>
           </div>
         </div>
 
@@ -113,7 +104,7 @@ export function WhatsAppPhonePreview({
                   {effectiveDocName}
                 </p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-300 mt-0.5">
-                  1 page · 142 kB · PDF document
+                  Attached document
                 </p>
               </div>
               <div className="size-6 rounded-full bg-emerald-100 dark:bg-emerald-900/50 flex items-center justify-center shrink-0 text-emerald-800 dark:text-emerald-200">
@@ -129,14 +120,14 @@ export function WhatsAppPhonePreview({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={headerMediaUrl}
-                  alt="WhatsApp Banner Preview"
+                  alt="WhatsApp image header preview"
                   className="w-full h-32 object-cover"
                 />
               ) : (
                 <div className="w-full h-28 bg-gradient-to-tr from-emerald-600 via-teal-500 to-amber-400 flex flex-col items-center justify-center text-white p-2 text-center">
                   <ImageIcon className="size-5 mb-1 opacity-90" />
-                  <p className="text-xs font-bold leading-tight">High-Res Image Banner</p>
-                  <p className="text-[9px] opacity-80 mt-0.5">Delivered atop the message</p>
+                  <p className="text-xs font-bold leading-tight">Image header</p>
+                  <p className="text-[9px] opacity-80 mt-0.5">Choose an image to preview it</p>
                 </div>
               )}
             </div>
@@ -162,38 +153,35 @@ export function WhatsAppPhonePreview({
               </p>
             ) : <span />}
 
-            <div className="flex items-center gap-1 shrink-0 text-slate-500 dark:text-slate-300 text-[10px] ml-auto">
+            <div className="flex items-center gap-1 shrink-0 text-slate-400 dark:text-slate-400 text-[10px] ml-auto">
               <span>{timeString}</span>
-              <CheckCheck className="size-3 text-[#53BDEB]" />
+              {/* A single grey check is a local "sent" mock, not a blue read
+                  receipt. Delivery must be verified in Message Activity. */}
+              <Check className="size-3" aria-label="Preview only" />
             </div>
           </div>
 
-          {/* Action buttons (CTAs) */}
-          {buttons && buttons.length > 0 ? (
+          {/* Action buttons are shown only when real button data was passed.
+              The app does not let users invent template buttons. */}
+          {buttons && buttons.length > 0 && (
             <div className="mt-2 pt-2 border-t border-emerald-900/10 dark:border-white/10 space-y-1.5">
               {buttons.map((btn, idx) => (
                 <div
                   key={idx}
-                  className="w-full py-1 text-center bg-white/70 dark:bg-black/20 rounded-lg text-[11px] font-semibold text-[#00A884] dark:text-[#25D366] border border-emerald-900/5 hover:bg-white transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+                  className="w-full py-1 text-center bg-white/70 dark:bg-black/20 rounded-lg text-[11px] font-semibold text-[#00A884] dark:text-[#25D366] border border-emerald-900/5 flex items-center justify-center gap-1.5"
                 >
                   <span>{btn.icon || "🔗"}</span>
                   <span>{btn.text}</span>
                 </div>
               ))}
             </div>
-          ) : (buttonText || buttonUrl) ? (
-            <div className="mt-2 pt-2 border-t border-emerald-900/10 dark:border-white/10 text-center">
-              <span className="inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-[#00A884] dark:text-[#25D366]">
-                ⭐ {buttonText || "Open Link"}
-              </span>
-            </div>
-          ) : null}
+          )}
         </div>
 
-        {/* Security / Encryption disclaimer */}
+        {/* Preview disclaimer */}
         <div className="mt-4 text-center">
           <span className="text-[9px] text-slate-500 dark:text-slate-400 bg-white/60 dark:bg-slate-800/60 px-2 py-0.5 rounded-md inline-block">
-            🔒 End-to-end encrypted · Business Chat
+            Illustrative preview · not a delivery receipt
           </span>
         </div>
       </div>

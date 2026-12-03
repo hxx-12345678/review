@@ -59,28 +59,25 @@ const USE_CASES = [
 
 export type WhatsAppUseCase = (typeof USE_CASES)[number];
 
-export const AUTOMATION_TRIGGERS = [
-  "FEEDBACK_RECEIVED",
-  "OPT_IN_RECEIVED",
-  "APPOINTMENT_REMINDER",
-  "PRESCRIPTION_READY",
-  "ORDER_COMPLETED",
-  "FESTIVAL_CAMPAIGN",
-] as const;
+/**
+ * Only events that are actually emitted by the application belong here.
+ * Appointment, prescription and order events are not wired to this system yet;
+ * exposing them would create rules that never run.
+ */
+export const AUTOMATION_TRIGGERS = ["FEEDBACK_RECEIVED", "OPT_IN_RECEIVED"] as const;
 export type WhatsAppAutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
 
+/**
+ * Tokens that can be derived from real data. Never add a token here unless the
+ * caller always supplies a real value — placeholder order IDs, ₹0 amounts and
+ * review links masquerading as PDFs have caused customer-visible false data.
+ */
 export const AUTOMATION_TOKENS = [
   "CUSTOMER_NAME",
   "BUSINESS_NAME",
   "REVIEW_URL",
   "RATING",
   "DATE",
-  "ORDER_ID",
-  "AMOUNT",
-  "PDF_URL",
-  "FILENAME",
-  "DOCTOR_NAME",
-  "APPOINTMENT_TIME",
 ] as const;
 
 export type WhatsAppVariableMapping = { type: "TOKEN" | "TEXT"; value: string };
@@ -89,12 +86,6 @@ type AutomationContext = {
   customerName?: string | null;
   rating?: number | null;
   feedbackId?: string | null;
-  orderId?: string | null;
-  amount?: string | null;
-  pdfUrl?: string | null;
-  filename?: string | null;
-  doctorName?: string | null;
-  appointmentTime?: string | null;
 };
 
 export const WHATSAPP_PRICING = {
@@ -600,6 +591,32 @@ function getMetaComponent(components: unknown[] | undefined, type: string): any 
   return components.find((c: any) => String(c?.type || "").toUpperCase() === type) || null;
 }
 
+function templateHeaderFormat(components: unknown[] | undefined): string | null {
+  const header = getMetaComponent(components, "HEADER");
+  return header?.format ? String(header.format).toUpperCase() : null;
+}
+
+function templateHasCarousel(components: unknown[] | undefined): boolean {
+  return Boolean(getMetaComponent(components, "CAROUSEL"));
+}
+
+/**
+ * Meta requires a real sample media handle (from its Resumable Upload API)
+ * when a template with an IMAGE or DOCUMENT header is created or edited.
+ * The app only has the normal Media API upload, so creating those templates
+ * in-app would always fail with an opaque Meta error. Until sample-handle
+ * upload is implemented, direct owners to WhatsApp Manager and sync back.
+ */
+function assertMediaHeaderIsNotManagedInApp(headerFormat: string | null | undefined): void {
+  if (headerFormat === "IMAGE" || headerFormat === "DOCUMENT") {
+    throw new WhatsAppServiceError(
+      "Meta requires a sample image/PDF when a media-header template is created or edited. Create or edit this template in WhatsApp Manager, then click Sync Status here. In-app media template management is not enabled yet.",
+      409,
+      "MEDIA_TEMPLATE_MANAGER_ONLY",
+    );
+  }
+}
+
 function inferUseCaseFromName(name: string): string | null {
   const n = name.toLowerCase();
   if (n.includes("review")) return "REVIEW_REQUEST";
@@ -725,6 +742,7 @@ export async function createBusinessTemplate(
     throw new WhatsAppServiceError("Choose a valid template purpose.", 400, "INVALID_USE_CASE");
   }
 
+  assertMediaHeaderIsNotManagedInApp(input.headerFormat);
   validateTemplatePolicy({ category, useCase, bodyText: input.bodyText });
   const built = buildTemplateComponents(input);
 
@@ -790,6 +808,7 @@ export async function updateBusinessTemplate(
   input: {
     category?: string;
     useCase?: string;
+    headerFormat?: "TEXT" | "IMAGE" | "DOCUMENT";
     headerText?: string;
     bodyText: string;
     footerText?: string;
@@ -829,8 +848,18 @@ export async function updateBusinessTemplate(
     throw new WhatsAppServiceError("Choose a valid template purpose.", 400, "INVALID_USE_CASE");
   }
 
+  // Preserve the existing Meta header type when the edit payload omits it.
+  // Otherwise a media template would silently be rebuilt as a text template.
+  const existingHeaderFormat = templateHeaderFormat(template.components as unknown[]);
+  const headerFormat =
+    input.headerFormat ||
+    (existingHeaderFormat === "IMAGE" || existingHeaderFormat === "DOCUMENT" || existingHeaderFormat === "TEXT"
+      ? (existingHeaderFormat as "TEXT" | "IMAGE" | "DOCUMENT")
+      : undefined);
+  assertMediaHeaderIsNotManagedInApp(headerFormat);
+
   validateTemplatePolicy({ category, useCase, bodyText: input.bodyText });
-  const built = buildTemplateComponents(input);
+  const built = buildTemplateComponents({ ...input, headerFormat });
   const { token } = await requireBusinessConnection(businessId);
 
   try {
@@ -1070,7 +1099,7 @@ export async function setContactOptOut(businessId: string, contactId: string, no
 /* Sending                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function buildSendComponents(
+export function buildSendComponents(
   template: { parameterCount: number; headerParameterCount: number; components?: unknown },
   variables: string[],
   headerVariables: string[],
@@ -1081,66 +1110,108 @@ function buildSendComponents(
     documentFilename?: string;
   },
 ): unknown[] {
-  const metaHeader = getMetaComponent(template.components as unknown[], "HEADER");
-  const headerFormat = metaHeader?.format ? String(metaHeader.format).toUpperCase() : null;
+  if (templateHasCarousel(template.components as unknown[])) {
+    throw new WhatsAppServiceError(
+      "Carousel templates need one image or video per card and are not supported by this send endpoint yet. Send this template from WhatsApp Manager, or use a single-image template.",
+      409,
+      "CAROUSEL_NOT_SUPPORTED",
+    );
+  }
+
+  const headerFormat = templateHeaderFormat(template.components as unknown[]);
 
   const bodyVariables = (variables || []).map((v) => String(v ?? "").trim());
   const headVariables = (headerVariables || []).map((v) => String(v ?? "").trim());
 
   const components: unknown[] = [];
+  const mediaId = String(media?.mediaId || "").trim();
+  const mediaUrl = String(media?.mediaUrl || "").trim();
+  const hasMedia = Boolean(mediaId || mediaUrl);
+  const hasMediaIntent = hasMedia || Boolean(media?.mediaType);
 
-  // 1. Media Header (DOCUMENT or IMAGE)
-  const isDocumentHeader = headerFormat === "DOCUMENT" || media?.mediaType === "DOCUMENT";
-  const isImageHeader = headerFormat === "IMAGE" || media?.mediaType === "IMAGE";
+  // 1. Media header. The template's Meta components are authoritative: never
+  // attach media to a text template just because the UI has a stale file.
+  if (headerFormat === "DOCUMENT" || headerFormat === "IMAGE") {
+    if (!hasMedia) {
+      throw new WhatsAppServiceError(
+        `This template has a ${headerFormat.toLowerCase()} header. Attach a ${headerFormat === "DOCUMENT" ? "PDF" : "JPG/PNG image"} before sending.`,
+        400,
+        "MEDIA_REQUIRED",
+      );
+    }
+    if (media?.mediaType && media.mediaType !== headerFormat) {
+      throw new WhatsAppServiceError(
+        `This template needs a ${headerFormat.toLowerCase()} header, but a ${media.mediaType.toLowerCase()} was supplied.`,
+        400,
+        "MEDIA_TYPE_MISMATCH",
+      );
+    }
+    if (mediaUrl && !/^https:\/\//i.test(mediaUrl)) {
+      throw new WhatsAppServiceError(
+        "Hosted media links must be public HTTPS URLs that Meta can download.",
+        400,
+        "INVALID_MEDIA_URL",
+      );
+    }
 
-  if (media?.mediaId || media?.mediaUrl || isDocumentHeader || isImageHeader) {
-    if (isDocumentHeader) {
+    if (headerFormat === "DOCUMENT") {
       components.push({
         type: "header",
         parameters: [
           {
             type: "document",
             document: {
-              ...(media?.mediaId ? { id: media.mediaId } : {}),
-              ...(media?.mediaUrl && !media?.mediaId ? { link: media.mediaUrl } : {}),
+              ...(mediaId ? { id: mediaId } : { link: mediaUrl }),
               filename: media?.documentFilename || "Document.pdf",
             },
           },
         ],
       });
-    } else if (isImageHeader) {
+    } else {
       components.push({
         type: "header",
         parameters: [
           {
             type: "image",
-            image: {
-              ...(media?.mediaId ? { id: media.mediaId } : {}),
-              ...(media?.mediaUrl && !media?.mediaId ? { link: media.mediaUrl } : {}),
-            },
+            image: mediaId ? { id: mediaId } : { link: mediaUrl },
           },
         ],
       });
     }
-  } else if (template.headerParameterCount > 0) {
-    if (headVariables.length !== template.headerParameterCount) {
+  } else if (headerFormat === "TEXT" || !headerFormat) {
+    if (hasMediaIntent) {
       throw new WhatsAppServiceError(
-        "This template needs a header variable value.",
+        "This template has no image or document header. Remove the attachment or choose a media template.",
         400,
-        "VARIABLE_COUNT_MISMATCH",
+        "TEMPLATE_HAS_NO_MEDIA_HEADER",
       );
     }
-    if (headVariables.some((value) => !value)) {
-      throw new WhatsAppServiceError(
-        "Fill in the header variable value before sending.",
-        400,
-        "VARIABLE_COUNT_MISMATCH",
-      );
+    if (template.headerParameterCount > 0) {
+      if (headVariables.length !== template.headerParameterCount) {
+        throw new WhatsAppServiceError(
+          "This template needs a header variable value.",
+          400,
+          "VARIABLE_COUNT_MISMATCH",
+        );
+      }
+      if (headVariables.some((value) => !value)) {
+        throw new WhatsAppServiceError(
+          "Fill in the header variable value before sending.",
+          400,
+          "VARIABLE_COUNT_MISMATCH",
+        );
+      }
+      components.push({
+        type: "header",
+        parameters: headVariables.map((text) => ({ type: "text", text })),
+      });
     }
-    components.push({
-      type: "header",
-      parameters: headVariables.map((text) => ({ type: "text", text })),
-    });
+  } else {
+    throw new WhatsAppServiceError(
+      `This template uses an unsupported header format (${headerFormat}).`,
+      400,
+      "UNSUPPORTED_HEADER_FORMAT",
+    );
   }
 
   // 2. Body parameters
@@ -1343,15 +1414,50 @@ export async function uploadWhatsAppMedia(
   mimeType: string;
   mediaType: "IMAGE" | "DOCUMENT";
 }> {
-  const { connection, token } = await requireBusinessConnection(businessId);
-  const mediaType: "IMAGE" | "DOCUMENT" = mimeType.startsWith("image/") ? "IMAGE" : "DOCUMENT";
+  const normalizedMime = String(mimeType || "").toLowerCase().split(";")[0].trim();
+  const isImage = normalizedMime === "image/jpeg" || normalizedMime === "image/png";
+  const isPdf = normalizedMime === "application/pdf";
+  if (!isImage && !isPdf) {
+    throw new WhatsAppServiceError(
+      "Attach a JPG, PNG, or PDF file. Other file types are not supported by this uploader.",
+      400,
+      "UNSUPPORTED_MEDIA_TYPE",
+    );
+  }
 
-  const result = await uploadMediaToMeta(connection.phoneNumberId, token, fileBuffer, mimeType, filename);
+  // Meta's documented limits: images 5 MB, documents 100 MB. The old 16 MB
+  // multer limit rejected valid PDFs and accepted images Meta would reject.
+  const maxBytes = isImage ? 5 * 1024 * 1024 : 100 * 1024 * 1024;
+  if (fileBuffer.length > maxBytes) {
+    throw new WhatsAppServiceError(
+      isImage
+        ? "Images must be 5 MB or smaller (Meta limit)."
+        : "PDF documents must be 100 MB or smaller (Meta limit).",
+      400,
+      "MEDIA_TOO_LARGE",
+    );
+  }
+
+  const safeFilename = String(filename || (isImage ? "image" : "document.pdf"))
+    .replace(/[\\/:*?"<>|\r\n]/g, "_")
+    .slice(0, 180);
+  const filenameWithExtension = isPdf && !/\.pdf$/i.test(safeFilename)
+    ? `${safeFilename}.pdf`
+    : safeFilename;
+
+  const { connection, token } = await requireBusinessConnection(businessId);
+  const result = await uploadMediaToMeta(
+    connection.phoneNumberId,
+    token,
+    fileBuffer,
+    normalizedMime,
+    filenameWithExtension,
+  );
   return {
     mediaId: result.id,
-    filename,
-    mimeType,
-    mediaType,
+    filename: filenameWithExtension,
+    mimeType: normalizedMime,
+    mediaType: isImage ? "IMAGE" : "DOCUMENT",
   };
 }
 
@@ -1571,7 +1677,7 @@ export function buildReviewUrl(
 function resolveAutomationValue(
   entry: WhatsAppVariableMapping,
   context: {
-    business: { name: string; slug: string; googleReviewUrl?: string | null };
+    business: { name: string; slug: string; country?: string | null; googleReviewUrl?: string | null };
     contact: { name?: string | null };
     automation?: AutomationContext;
   },
@@ -1591,23 +1697,11 @@ function resolveAutomationValue(
     case "RATING":
       return context.automation?.rating ? `${context.automation.rating}/5` : "";
     case "DATE":
-      return new Date().toLocaleDateString("en-IN", {
+      return new Date().toLocaleDateString(context.business.country === "US" ? "en-US" : "en-IN", {
         day: "numeric",
         month: "short",
         year: "numeric",
       });
-    case "ORDER_ID":
-      return context.automation?.orderId || "ORD-" + Math.floor(100000 + Math.random() * 900000);
-    case "AMOUNT":
-      return context.automation?.amount || "₹0.00";
-    case "PDF_URL":
-      return context.automation?.pdfUrl || buildReviewUrl(getEnv().FRONTEND_URL, context.business.slug);
-    case "FILENAME":
-      return context.automation?.filename || "document.pdf";
-    case "DOCTOR_NAME":
-      return context.automation?.doctorName || context.business.name;
-    case "APPOINTMENT_TIME":
-      return context.automation?.appointmentTime || "11:00 AM";
     default:
       return "";
   }
@@ -1648,6 +1742,7 @@ export async function listAutomationRules(businessId: string) {
           useCase: true,
           parameterCount: true,
           headerParameterCount: true,
+          components: true,
         },
       },
     },
@@ -1662,6 +1757,8 @@ export async function createAutomationRule(input: {
   delayMinutes?: number;
   variableMap?: unknown;
   headerVariableMap?: unknown;
+  mediaUrl?: string;
+  mediaFilename?: string;
 }) {
   const trigger = String(input.trigger || "").toUpperCase();
   if (!AUTOMATION_TRIGGERS.includes(trigger as WhatsAppAutomationTrigger)) {
@@ -1679,6 +1776,42 @@ export async function createAutomationRule(input: {
       "Only approved templates can be used in automations.",
       409,
       "TEMPLATE_NOT_APPROVED",
+    );
+  }
+  const headerFormat = templateHeaderFormat(template.components as unknown[]);
+  if (templateHasCarousel(template.components as unknown[])) {
+    throw new WhatsAppServiceError(
+      "Carousel templates need a separate image or video for each card. Automations cannot provide per-card media yet.",
+      409,
+      "CAROUSEL_AUTOMATION_NOT_SUPPORTED",
+    );
+  }
+
+  const isMediaTemplate = headerFormat === "IMAGE" || headerFormat === "DOCUMENT";
+  const mediaUrl = String(input.mediaUrl || "").trim();
+  let mediaType: "IMAGE" | "DOCUMENT" | null = null;
+
+  if (isMediaTemplate) {
+    if (!mediaUrl) {
+      throw new WhatsAppServiceError(
+        `This template has a ${headerFormat.toLowerCase()} header. Add a public HTTPS link to the ${headerFormat === "DOCUMENT" ? "PDF" : "image"} for this automation.`,
+        400,
+        "MEDIA_REQUIRED",
+      );
+    }
+    if (!/^https:\/\//i.test(mediaUrl)) {
+      throw new WhatsAppServiceError(
+        "Automation media must be a public HTTPS URL that Meta can download.",
+        400,
+        "INVALID_MEDIA_URL",
+      );
+    }
+    mediaType = headerFormat as "IMAGE" | "DOCUMENT";
+  } else if (mediaUrl) {
+    throw new WhatsAppServiceError(
+      "This template has no image or document header. Remove the media URL.",
+      400,
+      "TEMPLATE_HAS_NO_MEDIA_HEADER",
     );
   }
 
@@ -1705,6 +1838,9 @@ export async function createAutomationRule(input: {
       delayMinutes,
       variableMap: variableMap as any,
       headerVariableMap: headerVariableMap as any,
+      mediaUrl: mediaUrl || null,
+      mediaType,
+      mediaFilename: mediaType ? String(input.mediaFilename || "").trim() || null : null,
     },
     include: { template: true },
   });
@@ -1752,7 +1888,7 @@ export async function triggerWhatsAppAutomations(input: {
     }),
     prisma.business.findUnique({
       where: { id: input.businessId },
-      select: { name: true, slug: true, googleReviewUrl: true },
+      select: { name: true, slug: true, country: true, googleReviewUrl: true },
     }),
     prisma.whatsAppContact.findFirst({
       where: { id: input.contactId, businessId: input.businessId },
@@ -1764,6 +1900,11 @@ export async function triggerWhatsAppAutomations(input: {
   for (const rule of rules) {
     const template = rule.template;
     if (template.status !== "APPROVED") continue;
+    if (templateHasCarousel(template.components as unknown[])) continue;
+
+    const headerFormat = templateHeaderFormat(template.components as unknown[]);
+    const needsMedia = headerFormat === "IMAGE" || headerFormat === "DOCUMENT";
+    if (needsMedia && !rule.mediaUrl) continue;
     if (template.category === "MARKETING" && (!contact.marketingOptIn || contact.marketingOptOut)) {
       continue;
     }
@@ -1787,6 +1928,9 @@ export async function triggerWhatsAppAutomations(input: {
           templateId: template.id,
           variables,
           headerVariables,
+          mediaUrl: rule.mediaUrl || null,
+          mediaType: rule.mediaType || null,
+          mediaFilename: rule.mediaFilename || null,
           purpose: template.useCase || "CUSTOM",
           scheduledAt: new Date(Date.now() + rule.delayMinutes * 60_000),
           dedupeKey,
@@ -1832,6 +1976,20 @@ export async function createWhatsAppCampaign(input: {
   if (!template) throw new WhatsAppServiceError("Template not found.", 404, "TEMPLATE_NOT_FOUND");
   if (template.status !== "APPROVED") {
     throw new WhatsAppServiceError("Only approved templates can be sent.", 409, "TEMPLATE_NOT_APPROVED");
+  }
+  if (templateHasCarousel(template.components as unknown[])) {
+    throw new WhatsAppServiceError(
+      "Carousel templates need a separate image or video for each card. Broadcasts cannot provide per-card media yet.",
+      409,
+      "CAROUSEL_CAMPAIGN_NOT_SUPPORTED",
+    );
+  }
+  if (["IMAGE", "DOCUMENT"].includes(templateHeaderFormat(template.components as unknown[]) || "")) {
+    throw new WhatsAppServiceError(
+      "Broadcasts cannot attach a different image or PDF for every recipient yet. Send this media template individually from Send & Broadcast.",
+      409,
+      "MEDIA_CAMPAIGN_NOT_SUPPORTED",
+    );
   }
 
   const audience = String(input.audience || "ALL_OPTED_IN").toUpperCase();
@@ -1884,7 +2042,7 @@ export async function createWhatsAppCampaign(input: {
 
   const business = await prisma.business.findUnique({
     where: { id: input.businessId },
-    select: { name: true, slug: true, googleReviewUrl: true },
+    select: { name: true, slug: true, country: true, googleReviewUrl: true },
   });
   if (!business) throw new WhatsAppServiceError("Business not found.", 404, "BUSINESS_NOT_FOUND");
 
@@ -2121,6 +2279,9 @@ export async function processDueWhatsAppAutomations(limit = 50): Promise<{
         templateId: automation.templateId,
         variables: automation.variables,
         headerVariables: automation.headerVariables,
+        mediaUrl: automation.mediaUrl || undefined,
+        mediaType: (automation.mediaType as "IMAGE" | "DOCUMENT" | null) || undefined,
+        documentFilename: automation.mediaFilename || undefined,
       });
       await prisma.whatsAppAutomation.update({
         where: { id: automation.id },
@@ -2131,7 +2292,8 @@ export async function processDueWhatsAppAutomations(limit = 50): Promise<{
       const isSkip =
         err?.code === "CONSENT_REQUIRED" ||
         err?.code === "MARKETING_OPT_OUT" ||
-        err?.code === "TEMPLATE_NOT_APPROVED";
+        err?.code === "TEMPLATE_NOT_APPROVED" ||
+        err?.code === "MEDIA_REQUIRED";
       await prisma.whatsAppAutomation.update({
         where: { id: automation.id },
         data: {

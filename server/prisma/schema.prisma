@@ -628,6 +628,14 @@ model WhatsAppAutomation {
   templateId      String
   variables       String[]  @default([])
   headerVariables String[]  @default([])
+  /**
+   * Optional media attached to a document/image template. The URL must be a
+   * public HTTPS asset that Meta can download at send time. Per-customer files
+   * need an order/EHR integration that uploads a fresh media ID.
+   */
+  mediaUrl        String?
+  mediaType       String? // IMAGE | DOCUMENT
+  mediaFilename   String?
   purpose         String? // REVIEW_REQUEST | PAYMENT_REMINDER | OFFER | FEEDBACK | OWNER_REPORT | CAMPAIGN | CUSTOM
   status          String    @default("SCHEDULED") // SCHEDULED | SENT | FAILED | CANCELLED | SKIPPED
   scheduledAt     DateTime
@@ -669,6 +677,13 @@ model WhatsAppAutomationRule {
    */
   variableMap       Json?
   headerVariableMap Json?
+  /**
+   * Static media for media-header templates. Only public HTTPS URLs are
+   * accepted. Dynamic per-customer PDFs are intentionally not supported here.
+   */
+  mediaUrl          String?
+  mediaType         String? // IMAGE | DOCUMENT
+  mediaFilename     String?
   active            Boolean   @default(true)
   lastTriggeredAt   DateTime?
   createdAt         DateTime  @default(now())

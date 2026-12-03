@@ -72,6 +72,7 @@ interface Props {
     mediaType?: "DOCUMENT" | "IMAGE"
     mediaUrl?: string
     documentFilename?: string
+    consentConfirmed?: boolean
   }) => Promise<void>
   onSendBroadcast: (data: {
     templateId: string
@@ -110,6 +111,7 @@ export function WhatsAppSendComposer({
   )
   const [manualPhone, setManualPhone] = useState("")
   const [manualName, setManualName] = useState("")
+  const [consentConfirmed, setConsentConfirmed] = useState(false)
 
   // Sync initialContactId if prop changes
   useEffect(() => {
@@ -157,52 +159,83 @@ export function WhatsAppSendComposer({
   const [headerVars, setHeaderVars] = useState<string[]>([])
   const [sending, setSending] = useState(false)
 
-  // Attachment & Media Header state (Zero-Hosting Local File or Hosted URL)
+  // Attachment & Media Header state (local file upload or hosted URL)
   const [mediaAttachmentMode, setMediaAttachmentMode] = useState<"LOCAL_FILE" | "HOSTED_URL" | "NONE">("LOCAL_FILE")
   const [localFile, setLocalFile] = useState<File | null>(null)
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null)
   const [hostedMediaUrl, setHostedMediaUrl] = useState<string>("")
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Detect header type from stored Meta components JSON (most reliable) or fall back to text heuristics
+  // Meta's template components are the only source of truth. Guessing a
+  // document/image header from words like "bill" or "offer" caused the app to
+  // attach media to text templates (and Meta rejected the send).
   const headerTypeFromComponents = useMemo((): "DOCUMENT" | "IMAGE" | "TEXT" | null => {
     if (!currentTemplate?.components) return null
     try {
       const comps = currentTemplate.components as any[]
       if (!Array.isArray(comps)) return null
-      const header = comps.find((c: any) => c.type === "HEADER" || c.type === "header")
+      const header = comps.find((c: any) => String(c?.type || "").toUpperCase() === "HEADER")
       if (!header) return null
-      const fmt = (header.format || "").toUpperCase()
+      const fmt = String(header.format || "").toUpperCase()
       if (fmt === "DOCUMENT") return "DOCUMENT"
       if (fmt === "IMAGE") return "IMAGE"
       if (fmt === "TEXT") return "TEXT"
-    } catch { /* ignore */ }
+    } catch { /* ignore malformed legacy JSON */ }
     return null
   }, [currentTemplate])
 
-  const isDocumentTemplate = useMemo(() => {
-    if (!currentTemplate) return false
-    // 1. Trust stored Meta components first
-    if (headerTypeFromComponents === "DOCUMENT") return true
-    if (headerTypeFromComponents === "IMAGE" || headerTypeFromComponents === "TEXT") return false
-    // 2. Fall back to text keyword heuristic
-    const h = (currentTemplate.headerText || "").toLowerCase()
-    return h.includes("document") || h.includes("pdf") || h.includes("invoice") || h.includes("prescription") || h.includes("bill") || h.includes("receipt") || h.includes("report") || h.includes("brochure")
-  }, [currentTemplate, headerTypeFromComponents])
-
-  const isImageTemplate = useMemo(() => {
-    if (!currentTemplate) return false
-    if (headerTypeFromComponents === "IMAGE") return true
-    if (headerTypeFromComponents === "DOCUMENT" || headerTypeFromComponents === "TEXT") return false
-    const h = (currentTemplate.headerText || "").toLowerCase()
-    return h.includes("image") || h.includes("banner") || h.includes("offer") || (h.includes("photo") && !isDocumentTemplate)
-  }, [currentTemplate, headerTypeFromComponents, isDocumentTemplate])
-
-  // Whether the template needs any media attachment (Document or Image)
+  const isDocumentTemplate = headerTypeFromComponents === "DOCUMENT"
+  const isImageTemplate = headerTypeFromComponents === "IMAGE"
   const needsMediaAttachment = isDocumentTemplate || isImageTemplate
+
+  const carouselTemplate = useMemo(() => {
+    if (!currentTemplate?.components) return null
+    try {
+      const comps = currentTemplate.components as any[]
+      if (!Array.isArray(comps)) return null
+      const carousel = comps.find((c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL")
+      if (!carousel || !Array.isArray(carousel.cards)) return null
+      return {
+        cards: carousel.cards.map((card: any) => {
+          const cardComps = Array.isArray(card?.components) ? card.components : []
+          const header = cardComps.find((c: any) => String(c?.type || "").toUpperCase() === "HEADER")
+          const body = cardComps.find((c: any) => String(c?.type || "").toUpperCase() === "BODY")
+          return {
+            headerFormat: String(header?.format || "IMAGE").toUpperCase() as "IMAGE" | "VIDEO",
+            bodyText: typeof body?.text === "string" ? body.text : "",
+            bodyVariableCount: typeof body?.text === "string"
+              ? [...body.text.matchAll(/\{\{\s*\d+\s*\}\}/g)].length
+              : 0,
+          }
+        }),
+      }
+    } catch {
+      return null
+    }
+  }, [currentTemplate])
+
+  const isCarouselTemplate = Boolean(carouselTemplate)
+  const canBroadcast = !needsMediaAttachment && !isCarouselTemplate
+
+  useEffect(() => {
+    if (!canBroadcast && mode === "BROADCAST") setMode("SINGLE")
+  }, [canBroadcast, mode])
 
   // Handle local file selection
   function handleFileSelect(file: File) {
+    if (isDocumentTemplate && file.type !== "application/pdf") {
+      toast.error("This template needs a PDF document.")
+      return
+    }
+    if (isImageTemplate && !["image/jpeg", "image/png"].includes(file.type)) {
+      toast.error("This template needs a JPG or PNG image.")
+      return
+    }
+    const maxBytes = isImageTemplate ? 5 * 1024 * 1024 : 100 * 1024 * 1024
+    if (file.size > maxBytes) {
+      toast.error(isImageTemplate ? "Images must be 5 MB or smaller." : "PDFs must be 100 MB or smaller.")
+      return
+    }
     setLocalFile(file)
     if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl)
     const url = URL.createObjectURL(file)
@@ -231,24 +264,20 @@ export function WhatsAppSendComposer({
     }
   }, [localPreviewUrl])
 
-  // Auto-initialize variables when template changes
+  // Start every variable blank. The old version silently filled "Special
+  // Offer", a review URL, or a fake order ID into any template, which could
+  // send false information to a real customer. Use "Autofill sample" only
+  // when the values are clearly samples, then review every field.
   useEffect(() => {
     if (currentTemplate) {
-      const contactObj = optedInContacts.find((c) => c.id === selectedContactId)
-      const recipientName = contactObj?.name || manualName || "Customer"
-      const defaultUrl = `https://beyondvyu.com/r/${businessSlug}`
-
-      const defaultValues: string[] = []
-      for (let i = 0; i < (currentTemplate.parameterCount || 0); i++) {
-        if (i === 0) defaultValues.push(recipientName)
-        else if (i === 1) defaultValues.push(businessName)
-        else if (i === 2) defaultValues.push(defaultUrl)
-        else defaultValues.push("Special Offer")
-      }
-      setBodyVars(defaultValues)
-      setHeaderVars(Array.from({ length: currentTemplate.headerParameterCount || 0 }, () => businessName))
+      setBodyVars(Array.from({ length: currentTemplate.parameterCount || 0 }, () => ""))
+      setHeaderVars(Array.from({ length: currentTemplate.headerParameterCount || 0 }, () => ""))
+      setLocalFile(null)
+      setLocalPreviewUrl(null)
+      setHostedMediaUrl("")
+      setMediaAttachmentMode("LOCAL_FILE")
     }
-  }, [currentTemplate?.id, selectedContactId, manualName, businessName, businessSlug, optedInContacts])
+  }, [currentTemplate?.id])
 
   // 1-Click Intelligent Domain-Aware Autofill
   function handleAutofillSample() {
@@ -257,25 +286,28 @@ export function WhatsAppSendComposer({
     const recipientName = contactObj?.name || manualName || "Het"
     const tName = currentTemplate.name.toLowerCase()
 
+    // Bracketed values are deliberately not realistic. They force the sender
+    // to replace them instead of accidentally sending a fake order, bill, or
+    // appointment to a real customer.
     let sampleVals: string[] = []
     if (tName.includes("prescription") || tName.includes("doctor") || tName.includes("clinic")) {
-      sampleVals = [recipientName, "Dr. A. Sharma", businessName, "+919876543210"]
+      sampleVals = [recipientName, "[Doctor Name]", businessName, "[Clinic Phone]"]
     } else if (tName.includes("bill") || tName.includes("restaurant") || tName.includes("dining")) {
-      sampleVals = [businessName, recipientName, "14", `https://beyondvyu.com/r/${businessSlug}`]
+      sampleVals = [businessName, recipientName, "[Table Number]", `https://beyondvyu.com/r/${businessSlug}`]
     } else if (tName.includes("invoice") || tName.includes("order") || tName.includes("retail")) {
-      sampleVals = [recipientName, "ORD-8921", businessName, `https://track.beyondvyu.com/8921`]
+      sampleVals = [recipientName, "[Order ID]", businessName, "[Tracking URL]"]
     } else if (tName.includes("salon") || tName.includes("hair") || tName.includes("spa")) {
       sampleVals = [recipientName, businessName, `https://beyondvyu.com/r/${businessSlug}`]
     } else if (tName.includes("fee") || tName.includes("tuition") || tName.includes("education")) {
-      sampleVals = ["Mrs. Sharma", "₹12,500", "Aarav", businessName]
+      sampleVals = ["[Guardian Name]", "[Amount]", "[Student Name]", businessName]
     } else if (tName.includes("diwali") || tName.includes("wishes") || tName.includes("festival")) {
       sampleVals = [recipientName, businessName]
     } else {
-      sampleVals = [recipientName, businessName, `https://beyondvyu.com/r/${businessSlug}`, "ORD-1082", "₹450"]
+      sampleVals = [recipientName, businessName, `https://beyondvyu.com/r/${businessSlug}`, "[Order ID]", "[Amount]"]
     }
 
-    setBodyVars(Array.from({ length: currentTemplate.parameterCount || 0 }, (_, i) => sampleVals[i] || `Value ${i + 1}`))
-    toast.success("Autofilled realistic sample variables for " + currentTemplate.name.replace(/_/g, " "))
+    setBodyVars(Array.from({ length: currentTemplate.parameterCount || 0 }, (_, i) => sampleVals[i] || `[Value ${i + 1}]`))
+    toast.info("Sample values inserted. Replace every [bracketed] value before sending.")
   }
 
   // Submit Handler
@@ -292,16 +324,55 @@ export function WhatsAppSendComposer({
       return
     }
 
+    if (isCarouselTemplate) {
+      toast.error(
+        "Carousel templates need one image per card. In-app carousel sending is not enabled yet — send this template from WhatsApp Manager or use a single-image template.",
+      )
+      return
+    }
+
+    if (!selectedContactId && mode === "SINGLE" && !consentConfirmed) {
+      toast.error("Confirm that this customer consented to receive WhatsApp messages.")
+      return
+    }
+
+    // Validate the attachment against the template's real header before
+    // uploading, so we never attach a PDF to an image template (or vice versa).
+    if (needsMediaAttachment && !localFile && !hostedMediaUrl.trim()) {
+      toast.error(
+        isDocumentTemplate
+          ? "Attach the PDF for this template before sending."
+          : "Attach a JPG or PNG image for this template before sending.",
+      )
+      return
+    }
+    if (localFile) {
+      if (isDocumentTemplate && localFile.type !== "application/pdf") {
+        toast.error("This template needs a PDF document.")
+        return
+      }
+      if (isImageTemplate && !["image/jpeg", "image/png"].includes(localFile.type)) {
+        toast.error("This template needs a JPG or PNG image.")
+        return
+      }
+      const maxBytes = isImageTemplate ? 5 * 1024 * 1024 : 100 * 1024 * 1024;
+      if (localFile.size > maxBytes) {
+        toast.error(isImageTemplate ? "Images must be 5 MB or smaller." : "PDFs must be 100 MB or smaller.");
+        return
+      }
+    } else if (hostedMediaUrl.trim() && !/^https:\/\//i.test(hostedMediaUrl.trim())) {
+      toast.error("Hosted media must be a public HTTPS link.")
+      return
+    }
+
     setSending(true)
     try {
       let uploadedMediaId: string | undefined
       let effectiveFilename: string | undefined
-      const isDoc = isDocumentTemplate || (localFile && localFile.type === "application/pdf")
-      const isImg = isImageTemplate || (localFile && localFile.type.startsWith("image/"))
 
-      // If local file attached, upload directly to Meta Media API (Zero Cloud Hosting!)
-      if (localFile) {
-        toast.info("Uploading " + localFile.name + " directly to WhatsApp Cloud API…")
+      // Upload only when this template actually has a media header.
+      if (needsMediaAttachment && localFile) {
+        toast.info("Uploading " + localFile.name + " to WhatsApp Cloud API…")
         const uploadRes = await api.v2.whatsapp.uploadMedia(businessId, localFile)
         uploadedMediaId = uploadRes.mediaId
         effectiveFilename = uploadRes.filename
@@ -320,12 +391,17 @@ export function WhatsAppSendComposer({
           templateId: currentTemplate.id,
           variables: bodyVars,
           headerVariables: headerVars,
-          mediaId: uploadedMediaId,
-          mediaType: isDoc ? "DOCUMENT" : isImg ? "IMAGE" : undefined,
-          mediaUrl: hostedMediaUrl.trim() || undefined,
-          documentFilename: effectiveFilename || localFile?.name || (isDoc ? "Document.pdf" : undefined),
+          mediaId: needsMediaAttachment ? uploadedMediaId : undefined,
+          mediaType: needsMediaAttachment ? (isDocumentTemplate ? "DOCUMENT" : "IMAGE") : undefined,
+          mediaUrl: needsMediaAttachment ? hostedMediaUrl.trim() || undefined : undefined,
+          documentFilename: needsMediaAttachment
+            ? effectiveFilename || localFile?.name || (isDocumentTemplate ? "Document.pdf" : undefined)
+            : undefined,
+          consentConfirmed: selectedContactId ? true : consentConfirmed,
         })
-        toast.success(`Message sent successfully via WhatsApp Cloud API!`)
+        // Meta accepting the request is not proof of delivery. The webhook/
+        // Message Activity page is the source of truth.
+        toast.success("Message submitted to Meta. Delivery status will update in Message Activity.")
       } else {
         // Broadcast mode
         await onSendBroadcast({
@@ -335,7 +411,7 @@ export function WhatsAppSendComposer({
           variables: bodyVars,
           headerVariables: headerVars,
         })
-        toast.success(`Broadcast queued for ${optedInContacts.length} customers!`)
+        toast.success(`Broadcast queued for ${optedInContacts.length} opted-in contacts.`)
       }
     } catch (err: any) {
       toast.error(err?.message || "Failed to send WhatsApp message")
@@ -366,17 +442,30 @@ export function WhatsAppSendComposer({
           </button>
           <button
             type="button"
+            disabled={!canBroadcast}
+            title={
+              canBroadcast
+                ? "Send this template to your opted-in audience"
+                : "Media and carousel templates need a separate file for each recipient. Broadcast is not supported yet — send individually."
+            }
             onClick={() => setMode("BROADCAST")}
             className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition ${
               mode === "BROADCAST"
                 ? "bg-background text-foreground shadow-xs border"
                 : "text-muted-foreground hover:text-foreground"
-            }`}
+            } ${!canBroadcast ? "opacity-45 cursor-not-allowed" : ""}`}
           >
             <Radio className="size-3.5" />
             Broadcast to Audience ({optedInContacts.length})
           </button>
         </div>
+
+        {!canBroadcast && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/80 dark:bg-amber-950/20 px-3.5 py-2.5 text-[11px] text-amber-900 dark:text-amber-200">
+            <strong>Single-recipient template.</strong> This template has a media or carousel header.
+            Broadcast needs a separate file for every recipient, so send it one customer at a time for now.
+          </div>
+        )}
 
         {/* Step 1: Recipient Selection */}
         <Card className="shadow-xs">
@@ -460,18 +549,30 @@ export function WhatsAppSendComposer({
                           placeholder="e.g. 919737779007"
                           className="h-10 rounded-xl"
                         />
-                        <p className="text-[10px] text-muted-foreground">No + or spaces. India: 91XXXXXXXXXX</p>
+                        <p className="text-[10px] text-muted-foreground">No + or spaces. US: 1XXXXXXXXXX · India: 91XXXXXXXXXX</p>
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-xs font-medium text-muted-foreground">Customer Name (optional)</label>
                         <Input
                           value={manualName}
                           onChange={(e) => setManualName(e.target.value)}
-                          placeholder="e.g. Het Patel"
+                          placeholder="e.g. Alex Morgan"
                           className="h-10 rounded-xl"
                         />
                       </div>
                     </div>
+                    <label className="flex items-start gap-2 rounded-lg border border-amber-200/70 bg-amber-50/60 dark:bg-amber-950/20 p-2.5 text-[11px] text-amber-950 dark:text-amber-100">
+                      <input
+                        type="checkbox"
+                        checked={consentConfirmed}
+                        onChange={(e) => setConsentConfirmed(e.target.checked)}
+                        className="mt-0.5 size-3.5 accent-emerald-600"
+                      />
+                      <span>
+                        I confirm this person gave this business permission to receive WhatsApp
+                        messages, and I can show how that consent was collected.
+                      </span>
+                    </label>
                   </div>
                 )}
               </div>
@@ -482,7 +583,7 @@ export function WhatsAppSendComposer({
                     All Opted-in Customers
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Delivers to {optedInContacts.length} verified customers with consent.
+                    Queues for {optedInContacts.length} opted-in contacts. Meta can still reject or fail individual sends.
                   </p>
                 </div>
                 <Badge variant="outline" className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900 border-emerald-300">
@@ -597,8 +698,9 @@ export function WhatsAppSendComposer({
           </CardContent>
         </Card>
 
-        {/* Step 3: Zero-Hosting Local File Attachment / Media Header (single mode only) */}
-        {mode === "SINGLE" && (
+        {/* Step 3: Local file attachment / media header (single mode only).
+            Media only appears for templates that actually declare a media header. */}
+        {mode === "SINGLE" && needsMediaAttachment && (
         <Card className="shadow-xs">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
@@ -607,15 +709,8 @@ export function WhatsAppSendComposer({
                   3
                 </span>
                 <CardTitle className="text-base font-semibold">
-                  {needsMediaAttachment
-                    ? isDocumentTemplate ? "Attach PDF Document" : "Attach Image Banner"
-                    : "Attachment (Optional)"}
+                  {isDocumentTemplate ? "Attach PDF Document" : "Attach Image Banner"}
                 </CardTitle>
-                {!needsMediaAttachment && (
-                  <span className="text-[10px] text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-                    Text-only template — skip if no file needed
-                  </span>
-                )}
               </div>
               <div className="flex p-0.5 bg-muted/60 rounded-lg border text-xs">
                 <button
@@ -643,11 +738,9 @@ export function WhatsAppSendComposer({
               </div>
             </div>
             <CardDescription className="text-xs">
-              {needsMediaAttachment
-                ? isDocumentTemplate
-                  ? "Drag & drop or browse a PDF from your device (prescriptions, invoices, bills, reports). Zero cloud hosting needed — files go directly to WhatsApp's CDN."
-                  : "Upload an image banner (JPG/PNG) from your device or enter a hosted URL for the message header."
-                : "Optionally attach a PDF or image to this message. Leave empty to send text only."}
+              {isDocumentTemplate
+                ? "Attach a PDF up to 100 MB, or enter a public HTTPS link. The file is uploaded to Meta when you send."
+                : "Attach a JPG or PNG up to 5 MB, or enter a public HTTPS link."}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -656,7 +749,7 @@ export function WhatsAppSendComposer({
                 <input
                   type="file"
                   ref={fileInputRef}
-                  accept=".pdf,image/jpeg,image/png,image/webp"
+                  accept={isDocumentTemplate ? ".pdf,application/pdf" : "image/jpeg,image/png"}
                   className="hidden"
                   onChange={(e) => {
                     if (e.target.files && e.target.files[0]) {
@@ -773,16 +866,16 @@ export function WhatsAppSendComposer({
                     const clinicLabels = ["Patient Name ({{1}})", "Doctor / Specialist Name ({{2}})", "Clinic / Hospital Name ({{3}})", "Date & Time ({{4}})", "Contact / Phone ({{5}})"]
                     label = clinicLabels[idx] || `Variable {{${idx + 1}}}`
                   } else if (tName.includes("bill") || tName.includes("restaurant") || tName.includes("dining") || tName.includes("table")) {
-                    const diningLabels = ["Customer Name ({{1}})", "Restaurant Name ({{2}})", "Order / Table No ({{3}})", "Total Amount ₹ ({{4}})", "Review Link ({{5}})"]
+                    const diningLabels = ["Customer Name ({{1}})", "Restaurant Name ({{2}})", "Order / Table No ({{3}})", "Order Total ({{4}})", "Review Link ({{5}})"]
                     label = diningLabels[idx] || `Variable {{${idx + 1}}}`
                   } else if (tName.includes("invoice") || tName.includes("order") || tName.includes("retail") || tName.includes("dispatch")) {
-                    const retailLabels = ["Customer Name ({{1}})", "Order ID ({{2}})", "Business Name ({{3}})", "Tracking / Pay Link ({{4}})", "Total Amount ₹ ({{5}})"]
+                    const retailLabels = ["Customer Name ({{1}})", "Order ID ({{2}})", "Business Name ({{3}})", "Tracking / Pay Link ({{4}})", "Order Total ({{5}})"]
                     label = retailLabels[idx] || `Variable {{${idx + 1}}}`
                   } else if (tName.includes("salon") || tName.includes("spa") || tName.includes("hair") || tName.includes("beauty")) {
                     const salonLabels = ["Client Name ({{1}})", "Salon Name ({{2}})", "Stylist / Service ({{3}})", "Appointment Time ({{4}})", "Review Link ({{5}})"]
                     label = salonLabels[idx] || `Variable {{${idx + 1}}}`
                   } else if (tName.includes("fee") || tName.includes("coaching") || tName.includes("education") || tName.includes("tuition")) {
-                    const eduLabels = ["Parent / Student Name ({{1}})", "Student Name ({{2}})", "Month / Course ({{3}})", "Amount ₹ ({{4}})", "Institute Name ({{5}})"]
+                    const eduLabels = ["Parent / Student Name ({{1}})", "Student Name ({{2}})", "Month / Course ({{3}})", "Amount ({{4}})", "Institute Name ({{5}})"]
                     label = eduLabels[idx] || `Variable {{${idx + 1}}}`
                   } else if (tName.includes("property") || tName.includes("real_estate") || tName.includes("site_visit") || tName.includes("brochure")) {
                     const reLabels = ["Prospect Name ({{1}})", "Project Name ({{2}})", "Developer Name ({{3}})", "Visit Date & Time ({{4}})", "Advisor Name ({{5}})"]
@@ -874,7 +967,8 @@ export function WhatsAppSendComposer({
 
           {isApproved && (
             <p className="text-[10px] text-center text-muted-foreground">
-              Message is sent via Meta WhatsApp Cloud API. Stored with full DPDP and RBI compliance.
+              Sent through Meta&apos;s WhatsApp Cloud API. Meta controls delivery and bills your WABA
+              directly; this app does not guarantee delivery.
             </p>
           )}
         </div>
@@ -884,27 +978,20 @@ export function WhatsAppSendComposer({
       <div className="lg:sticky lg:top-20 self-start space-y-2">
         <div className="flex items-center justify-between px-1">
           <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-            📱 Live WhatsApp Preview
+            📱 Illustrative Preview
           </p>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">Real-time update</span>
+          <span className="text-[10px] text-muted-foreground font-medium">Not a delivery receipt</span>
         </div>
 
         <WhatsAppPhonePreview
           businessName={businessName}
-          headerType={isDocumentTemplate || (localFile && localFile.type === "application/pdf") ? "DOCUMENT" : isImageTemplate || (localFile && localFile.type.startsWith("image/")) ? "IMAGE" : "TEXT"}
+          headerType={isDocumentTemplate ? "DOCUMENT" : isImageTemplate ? "IMAGE" : "TEXT"}
           headerText={currentTemplate?.headerText}
           headerMediaUrl={localPreviewUrl || (hostedMediaUrl.trim() || null)}
-          headerDocumentFilename={localFile?.name || "Prescription_Document.pdf"}
+          headerDocumentFilename={localFile?.name || "Document.pdf"}
           bodyText={currentTemplate?.bodyText || "Select a template on the left to see live preview…"}
           footerText={currentTemplate?.footerText}
           variables={bodyVars}
-          buttonText={
-            currentTemplate?.useCase === "REVIEW_REQUEST"
-              ? "⭐ Rate us on Google"
-              : isDocumentTemplate
-              ? "📄 Download PDF Document"
-              : undefined
-          }
         />
       </div>
     </div>

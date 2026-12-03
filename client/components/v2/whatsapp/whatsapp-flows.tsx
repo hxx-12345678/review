@@ -288,6 +288,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
     mediaType?: "DOCUMENT" | "IMAGE"
     mediaUrl?: string
     documentFilename?: string
+    consentConfirmed?: boolean
   }) {
     await api.v2.whatsapp.send({
       businessId,
@@ -301,7 +302,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
       mediaType: data.mediaType,
       mediaUrl: data.mediaUrl,
       documentFilename: data.documentFilename,
-      consentConfirmed: true,
+      consentConfirmed: data.consentConfirmed === true,
     })
     await loadOverview()
   }
@@ -443,7 +444,8 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
                 Connect your WhatsApp Business Account
               </h3>
               <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                Send official review requests, festival wishes, and customer updates with zero markup. Connect in 2 minutes using Meta Embedded Signup.
+                Send approved WhatsApp templates and customer updates from your own Meta WABA.
+                Meta bills your business directly; BEYONDVYU adds no message-fee markup.
               </p>
             </div>
             <Button
