@@ -46,4 +46,6 @@ test("review-draft screen copy follows the chosen language", () => {
   assert.match(mcqText("hindi", "reviewNegativeHeadline"), /खेद/);
   assert.match(mcqText("gujarati", "footerControl"), /નિયંત્રણ/);
   assert.equal(mcqText("english", "reviewYourReview"), "");
+  assert.equal(mcqText("spanish", "reviewYourReview"), "Tu reseña");
+  assert.equal(localizeOptionLabel("Service", "spanish"), "Servicio");
 });

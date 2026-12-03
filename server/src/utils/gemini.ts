@@ -1,4 +1,23 @@
-import { getEnv, getOpenRouterConfig } from "../config/env";
+import { getAiProviderConfig, getEnv, getOpenRouterConfig } from "../config/env";
+import {
+  generateWithFailover as routeGenerateWithFailover,
+  estimateCostUsd,
+  hasAnyAiProvider,
+  getAiRouterStatus,
+  redactPII,
+  type AiProvider,
+  type AiGenerationConfig,
+  type TokenUsage,
+} from "./ai-router";
+
+export {
+  estimateCostUsd,
+  hasAnyAiProvider,
+  getAiRouterStatus,
+  redactPII,
+  type AiProvider,
+  type TokenUsage,
+};
 
 function detectSentimentConflict(highlights?: string, selectedTopics?: string[]): "aligned" | "mixed" {
   if (!highlights || highlights.trim().length < 3) return "aligned";
@@ -437,11 +456,8 @@ export async function generateInsights(
   businessName: string,
   previousReviews?: ReviewInput[],
   trendDays: number = 30
-): Promise<{ data: InsightsResult; provider: string; usage?: TokenUsage }> {
-  const env = getEnv();
-  const apiKey = env.GOOGLE_GENERATIVE_AI_API_KEY;
-
-  if (!apiKey || reviews.length === 0) {
+): Promise<{ data: InsightsResult; provider: string; model?: string; usage?: TokenUsage }> {
+  if (!hasAnyAiProvider() || reviews.length === 0) {
     return { data: buildFallbackInsights(reviews, businessName, previousReviews, trendDays), provider: "fallback" };
   }
 
@@ -469,6 +485,7 @@ Output ONLY valid JSON — no markdown, no backticks, no labels, no prefixes, no
 
   try {
     const generated = await generateWithFailover(prompt, systemInstruction, {
+      task: "insights",
       responseMimeType: "application/json",
       responseSchema: {
         type: "OBJECT",
@@ -516,6 +533,7 @@ Output ONLY valid JSON — no markdown, no backticks, no labels, no prefixes, no
         trend: computeTrend(reviews, trendDays),
       },
       provider: generated.provider,
+      model: generated.model,
       usage: generated.usage,
     };
   } catch (err) {
@@ -527,17 +545,18 @@ Output ONLY valid JSON — no markdown, no backticks, no labels, no prefixes, no
 export async function callGemini(
   prompt: string,
   systemInstruction?: string,
-  config?: GeminiConfig
+  config?: GeminiConfig & Partial<AiGenerationConfig>
 ): Promise<{ text: string; usage?: TokenUsage }> {
-  const env = getEnv();
-  const apiKey = env.GOOGLE_GENERATIVE_AI_API_KEY;
+  const cfg = getAiProviderConfig();
+  const apiKey = cfg.geminiKeys[0];
 
   if (!apiKey) {
-    throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is not defined in server environment");
+    throw new Error("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY_1 is not defined in server environment");
   }
 
-  // Use gemini-2.5-flash (active versioned release confirmed available for this API key)
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+  // Rotate through configured active Gemini free/budget models (gemini-3.5-flash-lite, gemini-2.5-flash-lite, etc.)
+  const model = cfg.geminiModels[0] || "gemini-2.5-flash-lite";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`;
 
   const payload: any = {
     contents: [
@@ -657,27 +676,6 @@ export function extractTalkingPoints(parsed: any): string[] {
 // live-tested Sep 2026 for Hinglish drafts + JSON talking-points. Qwen3-30b
 // rejected as default (unreliable JSON, ignores language instruction).
 // Reasoning models deliberately avoided (latency + cost on short tasks).
-export type AiProvider = "gemini" | "openrouter";
-
-export interface TokenUsage {
-  inputTokens: number;
-  outputTokens: number;
-}
-
-// Published per-1M-token rates used ONLY for internal cost telemetry (not billing).
-// deepseek-chat via OpenRouter (~$0.27 in / $0.41 out); gemini-2.5-flash paid tier
-// ($0.15 in / $0.60 out text; output rate is an estimate — verify on dashboards).
-const COST_PER_M: Record<string, { in: number; out: number }> = {
-  openrouter: { in: 0.27, out: 0.41 },
-  gemini: { in: 0.15, out: 0.6 },
-};
-
-export function estimateCostUsd(provider: AiProvider, usage?: TokenUsage): number {
-  if (!usage) return 0;
-  const r = COST_PER_M[provider];
-  return Math.round(((usage.inputTokens / 1e6) * r.in + (usage.outputTokens / 1e6) * r.out) * 1e6) / 1e6;
-}
-
 export function isQuotaError(err: any): boolean {
   const msg = `${err?.message ?? err}`.toLowerCase();
   return (
@@ -741,21 +739,13 @@ export async function callOpenRouter(
   return { text, usage };
 }
 
-// Failover chain: Gemini → OpenRouter → throw (callers use deterministic offline builders).
-// Returns which provider succeeded so routes can report cost/quality telemetry.
+// Multi-provider smart failover chain:
+// Sarvam (Indic) / Groq (EN/ES Free) -> Gemini Free Model Cascade -> OpenRouter Free -> Anthropic -> OpenRouter Paid.
+// Callers catch any final error and use deterministic compliance-safe offline builders.
 export async function generateWithFailover(
   prompt: string,
   systemInstruction?: string,
-  config?: GeminiConfig
-): Promise<{ text: string; provider: AiProvider; usage?: TokenUsage }> {
-  try {
-    const g = await callGemini(prompt, systemInstruction, config);
-    return { text: g.text, provider: "gemini", usage: g.usage };
-  } catch (geminiErr: any) {
-    const cfg = getOpenRouterConfig();
-    if (!cfg.apiKey) throw geminiErr;
-    console.warn(`Gemini failed (${geminiErr?.message?.slice(0, 120)}), failing over to OpenRouter ${cfg.model}`);
-    const o = await callOpenRouter(prompt, systemInstruction, config);
-    return { text: o.text, provider: "openrouter", usage: o.usage };
-  }
+  config?: GeminiConfig & Partial<AiGenerationConfig>
+): Promise<{ text: string; provider: AiProvider; model?: string; usage?: TokenUsage }> {
+  return routeGenerateWithFailover(prompt, systemInstruction, config);
 }

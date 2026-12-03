@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
 import { handleAiError } from "@/lib/ai-error-handler"
+import { buildFallbackReview as buildClientFallbackReview, deriveTalkingPoints as deriveClientTalkingPoints } from "@/lib/ai-fallback"
 import { getMCQCategories, getSignatureItems, getSignatureItemsLabel, getSpecialMentionPlaceholder } from "@/lib/industry-categories"
 import { localizeOptionLabel, localizeSignatureItemsLabel, localizeSpecialMentionPlaceholder, mcqText } from "@/lib/review-localization"
 import { useVoiceInput } from "@/lib/use-voice-input"
@@ -113,10 +114,6 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
       if (!id) return
     }
 
-    if (!customerReview && specialText) {
-      setCustomerReview(specialText)
-    }
-
     setStep("review")
 
     if (combined.length >= 3 && combined !== lastFetchedInput) {
@@ -148,7 +145,8 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
         setLastFetchedInput(combined)
       } catch (err) {
         handleAiError(err)
-        setTalkingPoints([])
+        // Always provide deterministic reminders from the customer's own words if AI fails
+        setTalkingPoints(deriveClientTalkingPoints(combined, [...subLabels]))
       } finally {
         setLoadingPoints(false)
       }
@@ -553,6 +551,7 @@ function LanguageStep({ business, language, setLanguage, onContinue, onBack }: {
       ]
     : [
     { value: "english", label: "English", code: "EN", sub: "Standard English" },
+    { value: "spanish", label: "Español", code: "ES", sub: "Spanish" },
     { value: "hinglish", label: "Hinglish", code: "हिंEn", sub: "Hindi + English (Latin script)" },
     { value: "hindi", label: "हिंदी", code: "हिं", sub: "Hindi (Devanagari)" },
     { value: "marathi", label: "मराठी", code: "मर", sub: "Marathi" },
@@ -906,11 +905,16 @@ function ReviewStep({
   industry?: string
 }) {
   const isUsReview = /\b(USA|United States)\b/i.test(businessName || "") || language === "spanish";
+  // Track whether the customer manually typed/dictated inside this Review step
+  const userEditedRef = useRef(false)
   const { isListening: isListeningReview, toggleListening: toggleListeningReview } = useVoiceInput({
     language,
     isUS: isUsReview,
     initialText: customerReview,
-    onTranscriptChange: onReviewChange,
+    onTranscriptChange: (val) => {
+      userEditedRef.current = true
+      onReviewChange(val)
+    },
   });
   const [generatingReview, setGeneratingReview] = useState(false)
   const [reviewGenerated, setReviewGenerated] = useState(false)
@@ -938,11 +942,11 @@ function ReviewStep({
 
   /** Build a stable fingerprint of the current input for change detection */
   function inputFingerprint() {
-    return `${rawHighlights || combinedInput}|${selectedTopics.sort().join(",")}|${rating}|${language}|${industry || ""}`
+    return `${rawHighlights || combinedInput}|${selectedTopics.slice().sort().join(",")}|${rating}|${language}|${industry || ""}`
   }
 
   /** Core fetch logic — shared between auto-gen and manual click */
-  async function performGenerateReview() {
+  async function performGenerateReview(isRegenerate = false) {
     if (!combinedInput && !hasReminders && !rawHighlights) return
     setGeneratingReview(true)
     try {
@@ -959,6 +963,7 @@ function ReviewStep({
           talkingPoints,
           businessSlug,
           industry,
+          regenerate: isRegenerate,
         }),
       })
       if (!res.ok) {
@@ -970,18 +975,34 @@ function ReviewStep({
       }
       const data = await res.json()
       if (data.review) {
+        userEditedRef.current = false
         onReviewChange(data.review)
         setReviewGenerated(true)
         lastGeneratedRef.current = inputFingerprint()
       }
     } catch (err) {
       handleAiError(err)
+      // Never leave the guest with a blank review box when AI credits run out or network dips
+      if (!userEditedRef.current) {
+        const fallback = buildClientFallbackReview({
+          highlights: rawHighlights || combinedInput,
+          businessName,
+          rating,
+          talkingPoints,
+          selectedTopics,
+          language,
+        })
+        if (fallback) {
+          onReviewChange(fallback)
+          lastGeneratedRef.current = inputFingerprint()
+        }
+      }
     } finally {
       setGeneratingReview(false)
     }
   }
 
-  /** Manual button click — includes a 10s client-side cooldown */
+  /** Manual button click — includes a 10s client-side cooldown & forces fresh draft */
   async function handleGenerateClick() {
     if (buttonCooldown > 0 || generatingReview) return
     setButtonCooldown(10)
@@ -994,7 +1015,7 @@ function ReviewStep({
         return prev - 1
       })
     }, 1000)
-    await performGenerateReview()
+    await performGenerateReview(true)
   }
 
   // Auto-generate review on mount only if input has actually changed
@@ -1002,19 +1023,19 @@ function ReviewStep({
     const fp = inputFingerprint()
     // If we already generated for this exact input, skip auto-generation
     if (lastGeneratedRef.current === fp) return
-    // If user already typed something, don't overwrite
-    if (customerReview) return
+    // If user already manually edited inside this step, don't overwrite
+    if (userEditedRef.current) return
 
     if (combinedInput || hasReminders) {
-      // If talking points are still loading, wait up to 3s for them
+      // If talking points are still loading, wait up to 1.8s max so UX feels crisp
       if (loadingPoints) {
         autoGenTimerRef.current = setTimeout(() => {
-          performGenerateReview()
-        }, 3000)
+          performGenerateReview(false)
+        }, 1800)
       } else {
         autoGenTimerRef.current = setTimeout(() => {
-          performGenerateReview()
-        }, 400)
+          performGenerateReview(false)
+        }, 300)
       }
       return () => {
         if (autoGenTimerRef.current) clearTimeout(autoGenTimerRef.current)
@@ -1075,7 +1096,10 @@ function ReviewStep({
           <Textarea
             ref={textareaRef}
             value={customerReview}
-            onChange={(e) => onReviewChange(e.target.value)}
+            onChange={(e) => {
+              userEditedRef.current = true
+              onReviewChange(e.target.value)
+            }}
             placeholder={
               generatingReview
                 ? t("reviewCrafting", "Crafting your review draft...")

@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { api } from "@/lib/api"
+import { handleAiError } from "@/lib/ai-error-handler"
 import { useAuth } from "@/lib/auth-context"
 import { cn } from "@/lib/utils"
 import { useBusiness } from "@/lib/business-context"
@@ -65,7 +66,8 @@ export default function InsightsPage() {
       const res = await api.ai.getInsights(businessId, p)
       setData(res)
       setError(false)
-    } catch {
+    } catch (err) {
+      handleAiError(err)
       setError(true)
     } finally {
       setLoading(false)

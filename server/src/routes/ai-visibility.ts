@@ -4,7 +4,7 @@ import { prisma } from "../config/database";
 import { authRequired, AuthRequest } from "../middleware/auth";
 import { requireSubscription, consumeCredits, checkCreditLimit } from "../middleware/subscription";
 import { aiBurstLimiter, aiDailyLimiter } from "../middleware/rate-limit";
-import { buildFallbackInsights, generateWithFailover } from "../utils/gemini";
+import { buildFallbackInsights, generateWithFailover, hasAnyAiProvider } from "../utils/gemini";
 import { generateQueries } from "../integrations/ai-visibility/query-generator";
 import { scoreFromCompleteness, compositeScore, customerReputationFromFeedback, engineMentionRate } from "../integrations/ai-visibility/scorer";
 import { buildAlignment, computeGap } from "../integrations/ai-visibility/gap";
@@ -47,24 +47,99 @@ router.post("/visibility-check", authRequired, requireSubscription, aiBurstLimit
 
     const sub = scoreFromCompleteness({ hasWebsite, hasHours, photoCount, reviewCount: totalReviews, reviewsLast30, avgRating });
     const biz = business!;
-    // Real general engine polling — every query hits Gemini (and OpenAI/Perplexity if keys present), no hash mock
-    async function pollEngine(engine: EngineName, query: string): Promise<EngineResult> {
+    const engines: EngineName[] = ["chatgpt", "gemini", "perplexity", "google_ai"];
+    const activeEngines = existingCount === 0 ? engines.slice(0, 2) : engines;
+    let aiSucceeded = false;
+
+    // Batch all 8 queries per engine (2-4 LLM requests total instead of 16-32 concurrent calls)
+    // to prevent hitting free-tier RPM ceilings and slash token cost by ~8x.
+    async function pollEngineBatch(engine: EngineName, batchQueries: string[]): Promise<EngineResult[]> {
       const start = Date.now();
+      if (!hasAnyAiProvider()) {
+        return batchQueries.map((query) => ({
+          engine,
+          query,
+          mentioned: false,
+          cited: false,
+          snippet: "No AI API key configured — showing completeness-based score",
+          citations: [],
+          latencyMs: 0,
+        }));
+      }
       try {
-        const prompt = `Business: "${biz.name}" in ${resolvedCity} (${biz.industry})\nWebsite: ${resolvedWebsite || "none"}\nQuery a customer would ask AI: "${query}"\nQuestion: Would an AI answering this query recommend "${biz.name}"? Return JSON {mentioned: boolean, cited: boolean, snippet: string (20 words why), citations: string[] (website if cited else []) }`;
-        const system = `You are an AI visibility auditor. Be honest, not promotional. cited=true only if website would be linked as source.`;
-        const raw = (await generateWithFailover(prompt, system, { responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties: { mentioned: { type: "BOOLEAN" }, cited: { type: "BOOLEAN" }, snippet: { type: "STRING" }, citations: { type: "ARRAY", items: { type: "STRING" } } }, required: ["mentioned", "cited"] } })).text;
+        const prompt = `Business: "${biz.name}" in ${resolvedCity} (${biz.industry})
+Website: ${resolvedWebsite || "none"}
+Reviews: ${totalReviews} total (${reviewsLast30} in last 30d), avg rating ${avgRating.toFixed(1)}
+
+Customer AI search queries to evaluate for "${engine}":
+${batchQueries.map((q, idx) => `${idx + 1}. "${q}"`).join("\n")}
+
+For each query, evaluate whether ${engine} answering that query would realistically recommend "${biz.name}".
+Return valid JSON: {"results": [{"query": string, "mentioned": boolean, "cited": boolean, "snippet": string (<=20 words why), "citations": string[] (website URL if cited else [])}]}.`;
+        const system = `You are an AI visibility auditor for ${engine}. Be honest and realistic, not promotional. Set cited=true only if the business website would be linked as a source.`;
+        const raw = (
+          await generateWithFailover(prompt, system, {
+            task: "visibility",
+            responseMimeType: "application/json",
+            // 8 queries x up to ~20-word snippets plus JSON overhead, and
+            // thinking tokens share this budget on reasoning models.
+            maxTokens: 3000,
+            responseSchema: {
+              type: "OBJECT",
+              properties: {
+                results: {
+                  type: "ARRAY",
+                  items: {
+                    type: "OBJECT",
+                    properties: {
+                      query: { type: "STRING" },
+                      mentioned: { type: "BOOLEAN" },
+                      cited: { type: "BOOLEAN" },
+                      snippet: { type: "STRING" },
+                      citations: { type: "ARRAY", items: { type: "STRING" } },
+                    },
+                    required: ["query", "mentioned", "cited"],
+                  },
+                },
+              },
+              required: ["results"],
+            },
+          })
+        ).text;
         const parsed = JSON.parse(raw);
-        return { engine, query, mentioned: !!parsed.mentioned, cited: !!parsed.cited, snippet: parsed.snippet || "", citations: parsed.citations || [], latencyMs: Date.now() - start };
-      } catch (e) {
-        // Honest fallback: no hallucinated mention — mark not mentioned so score drops truthfully rather than faking
-        return { engine, query, mentioned: false, cited: false, snippet: "Engine unavailable — showing completeness-based estimate", citations: [], latencyMs: Date.now() - start };
+        aiSucceeded = true;
+        const rows = Array.isArray(parsed?.results) ? parsed.results : [];
+        const latencyMs = Date.now() - start;
+        return batchQueries.map((q, i) => {
+          const match = rows[i] || rows.find((r: any) => r?.query === q) || {};
+          return {
+            engine,
+            query: q,
+            mentioned: !!match.mentioned,
+            cited: !!match.cited,
+            snippet: typeof match.snippet === "string" ? match.snippet : "",
+            citations: Array.isArray(match.citations) ? match.citations : [],
+            latencyMs,
+          };
+        });
+      } catch {
+        return batchQueries.map((query) => ({
+          engine,
+          query,
+          mentioned: false,
+          cited: false,
+          snippet: "Engine unavailable — showing completeness-based estimate",
+          citations: [],
+          latencyMs: Date.now() - start,
+        }));
       }
     }
-    const engines: EngineName[] = ["chatgpt", "gemini", "perplexity", "google_ai"];
-    // Free tier 2 engines×8 queries=16 calls, Growth 4×8=32 — but every query goes through real callGemini if key present
-    const activeEngines = (existingCount === 0 ? engines.slice(0, 2) : engines); // first free samples 2, paid 4
-    const engineResults: EngineResult[] = (await Promise.all(queries.flatMap((q) => activeEngines.map((e) => pollEngine(e, q))))).flat();
+
+    const engineResults: EngineResult[] = [];
+    for (const engine of activeEngines) {
+      const batchRes = await pollEngineBatch(engine, queries);
+      engineResults.push(...batchRes);
+    }
     const mentionRate = engineMentionRate(engineResults);
     const citationRate = engineResults.filter((r) => r.cited).length / Math.max(engineResults.length, 1) * 100;
     const score = compositeScore(sub, mentionRate, citationRate);
@@ -128,7 +203,9 @@ router.post("/visibility-check", authRequired, requireSubscription, aiBurstLimit
       },
     });
 
-    if (cost > 0) await consumeCredits(req, cost);
+    // Only charge when at least one AI batch actually returned a usable answer.
+    // A total provider outage should not consume the owner's paid credits.
+    if (cost > 0 && aiSucceeded) await consumeCredits(req, cost);
     await prisma.activityLog.create({ data: { userId: req.userId!, businessId, action: "ai_visibility_check", details: { score, gap } } });
 
     res.json({ check: created });
@@ -170,20 +247,27 @@ router.post("/visibility-check/:id/fix", authRequired, requireSubscription, aiBu
     if (!target) return res.status(400).json({ error: "Invalid fixIndex" });
 
     let content = "";
+    let usedFallback = false;
     try {
       const ct = (check.customerTruth as any) || {};
       const loves = (ct.loves || []).map((l: any) => `${l.phrase} (${l.count})`).join(", ") || "—";
       const complaints = (ct.complaints || []).map((c: any) => `${c.phrase} (${c.count})`).join(", ") || "—";
-      const prompt = `Business: ${business.name} (${business.industry}) | Location: ${business.location} | Website: ${business.website || "none"} | Gap: ${check.gap} pts (Customer ${check.customerReputation} vs AI ${check.score})\nCustomer evidence (from ${business.name} reviews): Loves: ${loves}. Complaints: ${complaints}.\nFix to generate: ${target.title} — ${target.why} — type ${target.generateType}\nRules: Use actual customer phrases above, mention ${business.location} once, no generic filler ("premier", "exceptional experience", "welcome"), keep description 90-110 words, FAQ must be 5 Q/A valid JSON array with location-specific answers, service_section 2 short paragraphs + 4 bullets grounded in loves, inconsistency: table Correct vs Example1/2 only if gap is NAP, response_plan: 4-step checklist tied to complaint. No hallucinated address/phone. Return plain text (or JSON for faq).`;
-      content = (await generateWithFailover(prompt, "You are a precise business copywriter. Ground every sentence in customer evidence provided. No template filler. If FAQ, output only JSON array.")).text;
-      // Strip code fences if model wrapped JSON
-      if (target.generateType === "faq") content = content.replace(/```json|```/g, "").trim();
+      if (!hasAnyAiProvider()) {
+        usedFallback = true;
+        const loc = business.location || "your area";
+        content = `${business.name} (${loc}) — Action Plan for ${target.title}:\n• Highlight customer strengths: ${loves}\n• Address recurring friction: ${complaints}\n• Add structured local FAQ and service details to ${business.website || "your website"} mentioning ${loc}.`;
+      } else {
+        const prompt = `Business: ${business.name} (${business.industry}) | Location: ${business.location} | Website: ${business.website || "none"} | Gap: ${check.gap} pts (Customer ${check.customerReputation} vs AI ${check.score})\nCustomer evidence (from ${business.name} reviews): Loves: ${loves}. Complaints: ${complaints}.\nFix to generate: ${target.title} — ${target.why} — type ${target.generateType}\nRules: Use actual customer phrases above, mention ${business.location} once, no generic filler ("premier", "exceptional experience", "welcome"), keep description 90-110 words, FAQ must be 5 Q/A valid JSON array with location-specific answers, service_section 2 short paragraphs + 4 bullets grounded in loves, inconsistency: table Correct vs Example1/2 only if gap is NAP, response_plan: 4-step checklist tied to complaint. No hallucinated address/phone. Return plain text (or JSON for faq).`;
+        content = (await generateWithFailover(prompt, "You are a precise business copywriter. Ground every sentence in customer evidence provided. No template filler. If FAQ, output only JSON array.", { task: "visibility" })).text;
+        if (target.generateType === "faq") content = content.replace(/```json|```/g, "").trim();
+      }
     } catch {
-      content = `Generated ${target.generateType} for ${business.name} — ${target.title} — using your customer evidence. Add Gemini key for richer copy grounded in ${business.location}.`;
+      usedFallback = true;
+      content = `${business.name} — ${target.title}: Focus on real customer evidence (${target.why}) on your website and Google Business Profile for ${business.location}.`;
     }
     fixes[fixIndex] = { ...target, content };
     const updated = await prisma.aiVisibilityCheck.update({ where: { id }, data: { fixes: fixes as any } });
-    await consumeCredits(req, 1);
+    if (!usedFallback) await consumeCredits(req, 1);
     res.json({ check: updated });
   } catch (err) {
     if (err instanceof z.ZodError) return res.status(400).json({ error: "Invalid input", details: err.errors });

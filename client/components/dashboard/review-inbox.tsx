@@ -12,6 +12,7 @@ import { StarRating } from "@/components/star-rating"
 import { timeAgo } from "@/lib/format"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
+import { handleAiError } from "@/lib/ai-error-handler"
 
 type FilterKey = "all" | "needs_reply" | "replied" | "negative"
 
@@ -127,8 +128,10 @@ export function ReviewInbox({ feedback, googleReviews, businessName, businessId 
           toast.error("Couldn't generate a reply.")
         }
       }
-    } catch {
-      toast.error("Reply generation failed.")
+    } catch (err: any) {
+      if (!handleAiError(err)) {
+        toast.error(err?.message || "Reply generation failed.")
+      }
     } finally {
       setLoadingId(null)
     }

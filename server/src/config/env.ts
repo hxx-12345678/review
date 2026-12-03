@@ -28,22 +28,42 @@ const envSchema = z.object({
   TWILIO_PHONE_NUMBER: z.string().optional().default(""),
   TWILIO_MESSAGING_SERVICE_SID: z.string().optional().default(""),
   GEMINI_API_KEY_1: z.string().optional().default(""),
+  GEMINI_API_KEY_2: z.string().optional().default(""),
   GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional().default(""),
-  // OpenRouter failover (secondary AI provider when Gemini is rate-limited/down).
-  // Default model chosen Sep 2026 after live quality testing (Hinglish drafts,
-  // JSON talking-points, key-shape tolerance): deepseek/deepseek-chat
-  // (~$0.27 in / $0.41 out per 1M tokens, ≈ $0.0002 per draft).
-  // qwen/qwen3-30b-a3b was tested and REJECTED as default: unreliable JSON
-  // (empty arrays, error strings), ignores Hinglish instruction, uses
-  // blocklisted generic phrases. Usable only as a budget tertiary option.
-  // Free ":free" variants exist but are rate-capped (20/min, ~50-200/day) and
-  // less reliable — paid cheap model is the default.
+  GEMINI_MODELS: z
+    .string()
+    .default("gemini-3.5-flash-lite,gemini-2.5-flash-lite,gemini-4-hydrogen,gemini-3.8-flash,gemma-4-31b-it"),
+  // Groq (free-tier quota available — fast inference for English/Spanish & fallback)
+  GROQ_API_KEY: z.string().optional().default(""),
+  GROQ_MODELS: z
+    .string()
+    .default("openai/gpt-oss-120b,llama-3.3-70b-versatile,qwen/qwen3.8-27b"),
+  // Sarvam AI (India-native, INR billing, Indian data residency)
+  SARVAM_API_KEY: z.string().optional().default(""),
+  SARVAM_MODEL: z.string().default("sarvam-105b"),
+  // Anthropic Claude (low-cost Haiku for strict compliance / English / Spanish)
+  ANTHROPIC_API_KEY: z.string().optional().default(""),
+  ANTHROPIC_MODEL: z.string().default("claude-haiku-5-5"),
+  // OpenRouter failover (supports daily :free models first, then paid deepseek/deepseek-chat)
   OPENROUTER_API_KEY: z.string().optional().default(""),
   OPENROUTER_MODEL: z.string().default("deepseek/deepseek-chat"),
+  OPENROUTER_FREE_MODELS: z
+    .string()
+    .default("openrouter/free,google/gemma-4-31b-it:free"),
+  OPENROUTER_TRY_FREE_FIRST: z
+    .preprocess((v) => (v === "false" || v === false ? false : true), z.boolean())
+    .default(true),
   OPENROUTER_BASE_URL: z.string().default("https://openrouter.ai/api/v1"),
   OPENROUTER_TIMEOUT_MS: z.coerce.number().default(20000),
   OPENROUTER_APP_URL: z.string().default("https://beyondvyu.com"),
   OPENROUTER_APP_NAME: z.string().default("BEYONDVYU"),
+  // AI privacy & cost controls
+  AI_PRIVACY_STRICT: z
+    .preprocess((v) => v === "true" || v === true, z.boolean())
+    .default(false),
+  AI_REDACT_PII: z
+    .preprocess((v) => (v === "false" || v === false ? false : true), z.boolean())
+    .default(true),
   GOOGLE_OAUTH_CLIENT_ID: z.string().optional().default(""),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional().default(""),
   GOOGLE_OAUTH_REDIRECT_URI: z.string().optional().default("http://localhost:4000/api/google-reviews/oauth/callback"),
@@ -283,5 +303,88 @@ export function getOpenRouterConfig(): {
     timeoutMs: e.OPENROUTER_TIMEOUT_MS,
     appUrl: process.env.OPENROUTER_APP_URL || e.OPENROUTER_APP_URL,
     appName: process.env.OPENROUTER_APP_NAME || e.OPENROUTER_APP_NAME,
+  };
+}
+
+export interface AiProviderConfig {
+  geminiKeys: string[];
+  geminiModels: string[];
+  groqKey: string;
+  groqModels: string[];
+  sarvamKey: string;
+  sarvamModel: string;
+  anthropicKey: string;
+  anthropicModel: string;
+  openrouterKey: string;
+  openrouterModel: string;
+  openrouterFreeModels: string[];
+  openrouterTryFreeFirst: boolean;
+  openrouterBaseUrl: string;
+  openrouterTimeoutMs: number;
+  openrouterAppUrl: string;
+  openrouterAppName: string;
+  privacyStrict: boolean;
+  redactPII: boolean;
+}
+
+function splitCsv(value: string | undefined): string[] {
+  return (value || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Resolve all AI provider keys & settings dynamically. Real environment variables
+ * take precedence; if a key isn't in `process.env` or cached `env`, we re-scan
+ * `server/.env` so pasted keys work without restarting, and empty keys are cleanly ignored.
+ */
+export function getAiProviderConfig(): AiProviderConfig {
+  const e = getEnv();
+  const fresh: Record<string, string> = {};
+  for (const p of [path.resolve(__dirname, "../../.env"), path.resolve(process.cwd(), ".env")]) {
+    applyDotEnvFile(p, fresh);
+  }
+  const pick = (key: keyof Env, fallback = ""): string => {
+    const pVal = process.env[key as string];
+    if (pVal !== undefined) return pVal.trim();
+    const eVal = String((e as any)[key] ?? "").trim();
+    if (eVal) return eVal;
+    return (fresh[key as string] ?? fallback).trim();
+  };
+
+  const geminiKeys = Array.from(
+    new Set(
+      [
+        pick("GOOGLE_GENERATIVE_AI_API_KEY"),
+        pick("GEMINI_API_KEY_1"),
+        pick("GEMINI_API_KEY_2"),
+      ].filter(Boolean)
+    )
+  );
+
+  const tryFreeRaw = pick("OPENROUTER_TRY_FREE_FIRST", String(e.OPENROUTER_TRY_FREE_FIRST));
+  const privacyRaw = pick("AI_PRIVACY_STRICT", String(e.AI_PRIVACY_STRICT));
+  const redactRaw = pick("AI_REDACT_PII", String(e.AI_REDACT_PII));
+
+  return {
+    geminiKeys,
+    geminiModels: splitCsv(pick("GEMINI_MODELS", e.GEMINI_MODELS)),
+    groqKey: pick("GROQ_API_KEY"),
+    groqModels: splitCsv(pick("GROQ_MODELS", e.GROQ_MODELS)),
+    sarvamKey: pick("SARVAM_API_KEY"),
+    sarvamModel: pick("SARVAM_MODEL", e.SARVAM_MODEL),
+    anthropicKey: pick("ANTHROPIC_API_KEY"),
+    anthropicModel: pick("ANTHROPIC_MODEL", e.ANTHROPIC_MODEL),
+    openrouterKey: pick("OPENROUTER_API_KEY"),
+    openrouterModel: pick("OPENROUTER_MODEL", e.OPENROUTER_MODEL),
+    openrouterFreeModels: splitCsv(pick("OPENROUTER_FREE_MODELS", e.OPENROUTER_FREE_MODELS)),
+    openrouterTryFreeFirst: tryFreeRaw !== "false",
+    openrouterBaseUrl: pick("OPENROUTER_BASE_URL", e.OPENROUTER_BASE_URL),
+    openrouterTimeoutMs: e.OPENROUTER_TIMEOUT_MS,
+    openrouterAppUrl: pick("OPENROUTER_APP_URL", e.OPENROUTER_APP_URL),
+    openrouterAppName: pick("OPENROUTER_APP_NAME", e.OPENROUTER_APP_NAME),
+    privacyStrict: privacyRaw === "true",
+    redactPII: redactRaw !== "false",
   };
 }

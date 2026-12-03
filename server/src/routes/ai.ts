@@ -11,7 +11,18 @@ import {
   insightsLimiter,
   aiDailyLimiter,
 } from "../middleware/rate-limit";
-import { deriveTalkingPoints, buildFallbackReply, buildFallbackReview, generateInsights, generateWithFailover, extractTalkingPoints, estimateCostUsd } from "../utils/gemini";
+import {
+  deriveTalkingPoints,
+  buildFallbackReply,
+  buildFallbackReview,
+  generateInsights,
+  generateWithFailover,
+  extractTalkingPoints,
+  estimateCostUsd,
+  hasAnyAiProvider,
+  getAiRouterStatus,
+  type AiProvider,
+} from "../utils/gemini";
 import { normalizeReviewIndustry } from "../utils/review-options";
 import { REVIEW_INDUSTRY_LABELS } from "../utils/business-type-inference";
 import type { ReviewInput } from "../utils/gemini";
@@ -64,10 +75,18 @@ const generateReplySchema = z.object({
   content: z.string().optional(),
 });
 
-// Cache for talking points to prevent duplicate Gemini billing
+// Cache for talking points to prevent duplicate AI billing
 const resultCache = new Map<string, { value: string[]; expiresAt: number }>();
-function cacheKey(highlights: string, business: string, rating: number, lang: string, industry = "") {
-  return `${lang}:${rating}:${business}:${industry}:${highlights}`.slice(0, 256);
+function cacheKey(
+  highlights: string,
+  business: string,
+  rating: number,
+  lang: string,
+  topics: string[] = [],
+  promptTopics: string[] = [],
+  industry = ""
+) {
+  return `${lang}:${rating}:${business}:${industry}:${highlights}:${topics.slice().sort().join(",")}:${promptTopics.slice().sort().join(",")}`.slice(0, 512);
 }
 
 // ── T10: AI Reply Generation Route ──────────────────────────────────────────
@@ -95,7 +114,8 @@ router.post("/generate-reply", authRequired, requireSubscription, aiBurstLimiter
     }
 
     let reply = "";
-    let aiProvider: string = "gemini";
+    let aiProvider: AiProvider = "fallback";
+    let aiModel: string | undefined;
     let replyUsage: { inputTokens: number; outputTokens: number } | undefined;
     let replyCost = 0;
     try {
@@ -116,7 +136,7 @@ CRITICAL RULES:
 2. Reference specific details from the customer's feedback to show you actually read it.
 3. Tone: ${toneGuide}
 4. Keep replies 2-4 sentences — long enough to be personal, short enough to read at a glance.
-5. Match the LANGUAGE of the customer's review. If they wrote in Hindi, reply in Hindi. If Hinglish, reply in Hinglish. If English, reply in English. Detect the language automatically from their text.
+5. Match the LANGUAGE of the customer's review. If they wrote in Hindi, reply in Hindi. If Hinglish, reply in Hinglish. If Spanish, reply in Spanish. If English, reply in English. Detect the language automatically from their text.
 6. NEVER use generic phrases like "Thank you for your feedback", "We appreciate your business", "We value your input", "We take your feedback seriously", or "We look forward to seeing you again". Every reply must be unique and specific.
 7. If the review is positive, express genuine gratitude and mention something specific they liked.
 8. If the review is negative, apologize sincerely for the specific issue they mentioned and briefly state how you'll address it.
@@ -130,15 +150,20 @@ What customer liked: "${likedText || "N/A"}"
 What customer wanted improved: "${improvementText || "N/A"}"
 Additional customer comments: "${data.content ?? "N/A"}"
 
-DETECT the language of the customer's text above and write your ENTIRE reply in that same language. If the customer wrote in Hindi, reply in Hindi (Devanagari script). If they wrote in Hinglish or mixed Hindi/English, reply in Hinglish. If they wrote in Gujarati, reply in Gujarati. If English, reply in standard English.
+DETECT the language of the customer's text above and write your ENTIRE reply in that same language. If the customer wrote in Hindi, reply in Hindi (Devanagari script). If they wrote in Hinglish or mixed Hindi/English, reply in Hinglish. If they wrote in Gujarati, reply in Gujarati. If Spanish, reply in Spanish. If English, reply in standard English.
 
 Write a personal, specific reply from the business owner that references at least one specific detail from the customer's feedback. Sound like a real person, not a template.`;
 
-      const generated = await generateWithFailover(prompt, systemInstruction);
-      reply = generated.text.trim();
-      aiProvider = generated.provider;
-      replyUsage = generated.usage;
-      replyCost = estimateCostUsd(generated.provider, generated.usage);
+      if (!hasAnyAiProvider()) {
+        reply = buildFallbackReply(feedback.rating, feedback.liked, feedback.improvement, data.tone);
+      } else {
+        const generated = await generateWithFailover(prompt, systemInstruction, { task: "reply" });
+        reply = generated.text.trim();
+        aiProvider = generated.provider;
+        aiModel = generated.model;
+        replyUsage = generated.usage;
+        replyCost = estimateCostUsd(generated.provider, generated.usage);
+      }
     } catch (err) {
       console.warn("AI reply generation failed on all providers, falling back to deterministic template:", err);
       reply = buildFallbackReply(feedback.rating, feedback.liked, feedback.improvement, data.tone);
@@ -162,13 +187,15 @@ Write a personal, specific reply from the business owner that references at leas
         userId: req.userId!,
         businessId: data.businessId,
         action: "reply_generated",
-        details: { feedbackId: data.feedbackId, tone: data.tone, provider: aiProvider, usage: replyUsage ? { inputTokens: replyUsage.inputTokens, outputTokens: replyUsage.outputTokens } : null, costUsd: replyCost },
+        details: { feedbackId: data.feedbackId, tone: data.tone, provider: aiProvider, model: aiModel ?? null, usage: replyUsage ? { inputTokens: replyUsage.inputTokens, outputTokens: replyUsage.outputTokens } : null, costUsd: replyCost },
       },
     });
 
-    await consumeCredits(req, 1);
+    if (aiProvider !== "fallback") {
+      await consumeCredits(req, 1);
+    }
 
-    res.json({ reply: generatedReply, provider: aiProvider, usage: replyUsage ?? null, costUsd: replyCost });
+    res.json({ reply: generatedReply, provider: aiProvider, model: aiModel ?? null, usage: replyUsage ?? null, costUsd: replyCost });
   } catch (err) {
     if (err instanceof z.ZodError) {
       return res.status(400).json({ error: "Invalid input", details: err.errors });
@@ -185,7 +212,7 @@ Write a personal, specific reply from the business owner that references at leas
 // path as feedback replies.
 const googleReplySchema = z.object({
   businessId: z.string(),
-  reviewText: z.string().min(3).max(2000),
+  reviewText: z.string().max(2000).optional().default(""),
   rating: z.number().min(1).max(5).optional(),
   tone: z.enum(["professional", "friendly", "formal"]).default("professional"),
 });
@@ -235,21 +262,28 @@ Rules:
 - Do not use hashtags or emojis.
 - Output ONLY the reply text.`;
 
+      const trimmedReview = (data.reviewText || "").trim();
       const prompt = `Business: ${business.name}
 Star rating: ${data.rating !== undefined ? `${data.rating}/5` : "N/A"}
-Customer review: "${data.reviewText}"
+Customer review: "${trimmedReview || "(Customer left a star rating with no written comment)"}"
 
 Write a single reply the owner can post.`;
 
       let reply = "";
-      let provider = "gemini";
+      let provider: AiProvider = "fallback";
+      let model: string | undefined;
       try {
-        const generated = await generateWithFailover(prompt, systemInstruction);
-        reply = generated.text.trim();
-        provider = generated.provider;
+        if (!hasAnyAiProvider()) {
+          reply = buildFallbackReply(data.rating ?? 3, trimmedReview, "", data.tone);
+        } else {
+          const generated = await generateWithFailover(prompt, systemInstruction, { task: "reply" });
+          reply = generated.text.trim();
+          provider = generated.provider;
+          model = generated.model;
+        }
       } catch (err) {
         console.warn("Google review reply generation failed, using fallback:", err);
-        reply = buildFallbackReply(data.rating ?? 3, data.reviewText, "", data.tone);
+        reply = buildFallbackReply(data.rating ?? 3, trimmedReview, "", data.tone);
         provider = "fallback";
       }
 
@@ -258,13 +292,15 @@ Write a single reply the owner can post.`;
           userId: req.userId!,
           businessId: business.id,
           action: "google_reply_generated",
-          details: { provider, tone: data.tone },
+          details: { provider, model: model ?? null, tone: data.tone },
         },
       });
 
-      await consumeCredits(req, 1);
+      if (provider !== "fallback") {
+        await consumeCredits(req, 1);
+      }
 
-      res.json({ reply, provider });
+      res.json({ reply, provider, model: model ?? null });
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({ error: "Invalid input", details: err.errors });
@@ -285,23 +321,32 @@ const talkingPointsSchema = z.object({
   language: z.string().max(30).optional().default("english"),
   businessSlug: z.string().max(200).optional(),
   industry: z.string().max(100).optional(),
+  regenerate: z.boolean().optional().default(false),
 });
 
 // Review cache for generate-review (in addition to talking-points cache)
 const reviewResultCache = new Map<string, { value: string; expiresAt: number }>();
 function reviewCacheKey(highlights: string, business: string, rating: number, lang: string, topics: string[], industry = "") {
-  return `${lang}:${rating}:${business}:${industry}:${highlights}:${topics.sort().join(",")}`.slice(0, 512);
+  return `${lang}:${rating}:${business}:${industry}:${highlights}:${topics.slice().sort().join(",")}`.slice(0, 512);
 }
 
 router.post("/talking-points", aiBurstLimiter, talkingPointsLimiter, aiDailyLimiter, async (req: Request, res: Response) => {
   try {
-    const { highlights, selectedTopics, businessName, promptTopics, rating, language, businessSlug, industry } = talkingPointsSchema.parse(req.body);
+    const { highlights, selectedTopics, businessName, promptTopics, rating, language, businessSlug, industry, regenerate } = talkingPointsSchema.parse(req.body);
 
-    // Cache check: skip Gemini if we've seen this exact input recently
-    const key = cacheKey(highlights, businessName, rating ?? 0, language, industry || "");
-    const cached = resultCache.get(key);
-    if (cached && cached.expiresAt > Date.now()) {
-      return res.json({ talkingPoints: cached.value, cached: true });
+    // Cache check: skip external AI if we've seen this exact input recently
+    const key = cacheKey(highlights, businessName, rating ?? 0, language, selectedTopics, promptTopics, industry || "");
+    if (!regenerate) {
+      const cached = resultCache.get(key);
+      if (cached && cached.expiresAt > Date.now()) {
+        return res.json({ talkingPoints: cached.value, cached: true });
+      }
+    }
+
+    // If no AI provider keys are configured at all, use deterministic parser immediately without burning owner credits
+    if (!hasAnyAiProvider()) {
+      const talkingPoints = deriveTalkingPoints(highlights, selectedTopics);
+      return res.json({ talkingPoints, provider: "fallback", usage: null, costUsd: 0 });
     }
 
     // Meter against the business owner (public flow has no user token).
@@ -365,10 +410,14 @@ ${languageInstruction}
 Produce 2-5 short reminder bullets grounded strictly in what the customer wrote above. If the customer notes above are non-empty, return at least 2 bullets — never an empty list. Respond with this exact JSON shape: {"talkingPoints": ["first reminder", "second reminder"]}. Every single word must be in the language stated in the MANDATORY OUTPUT LANGUAGE section.`;
 
     let talkingPoints: string[] = [];
-    let tpProvider = "gemini";
+    let tpProvider: string = "fallback";
+    let tpBaseProvider: AiProvider = "fallback";
+    let tpModel: string | undefined;
     let tpUsage: { inputTokens: number; outputTokens: number } | undefined;
     try {
       const generated = await generateWithFailover(prompt, SYSTEM_PROMPT, {
+        task: "talking-points",
+        language,
         responseMimeType: "application/json",
         responseSchema: {
           type: "OBJECT",
@@ -382,6 +431,8 @@ Produce 2-5 short reminder bullets grounded strictly in what the customer wrote 
         },
       });
       tpProvider = generated.provider;
+      tpBaseProvider = generated.provider;
+      tpModel = generated.model;
       tpUsage = generated.usage;
 
       const parsed = JSON.parse(generated.text);
@@ -393,6 +444,7 @@ Produce 2-5 short reminder bullets grounded strictly in what the customer wrote 
       console.warn("AI talking points generation failed on all providers, falling back to deterministic parser:", err);
       talkingPoints = deriveTalkingPoints(highlights, selectedTopics);
       tpProvider = "fallback";
+      tpBaseProvider = "fallback";
     }
     // Empty AI output for non-empty input is a quality miss, not a valid answer:
     // fill deterministically from the customer's own words (never fabricate).
@@ -408,7 +460,7 @@ Produce 2-5 short reminder bullets grounded strictly in what the customer wrote 
       if (firstKey) resultCache.delete(firstKey);
     }
 
-    res.json({ talkingPoints, provider: tpProvider, usage: tpUsage ?? null, costUsd: estimateCostUsd(tpProvider.startsWith("openrouter") ? "openrouter" : "gemini", tpUsage) });
+    res.json({ talkingPoints, provider: tpProvider, model: tpModel ?? null, usage: tpUsage ?? null, costUsd: estimateCostUsd(tpBaseProvider, tpUsage) });
   } catch (err) {
     if (err instanceof z.ZodError) {
       return res.status(400).json({ error: "Invalid input", details: err.errors });
@@ -429,17 +481,26 @@ const generateReviewSchema = z.object({
   talkingPoints: z.array(z.string()).optional().default([]),
   businessSlug: z.string().max(200).optional(),
   industry: z.string().max(100).optional(),
+  regenerate: z.boolean().optional().default(false),
 });
 
 router.post("/generate-review", aiBurstLimiter, generateReviewLimiter, aiDailyLimiter, async (req: Request, res: Response) => {
   try {
-    const { highlights, selectedTopics, businessName, promptTopics, rating, language, talkingPoints, businessSlug, industry } = generateReviewSchema.parse(req.body);
+    const { highlights, selectedTopics, businessName, promptTopics, rating, language, talkingPoints, businessSlug, industry, regenerate } = generateReviewSchema.parse(req.body);
 
-    // Cache check: return cached review if we've seen this exact input recently
+    // Cache check: return cached review on first load unless user clicked "Regenerate with AI"
     const gKey = reviewCacheKey(highlights, businessName, rating ?? 0, language, selectedTopics, industry || "");
-    const gCached = reviewResultCache.get(gKey);
-    if (gCached && gCached.expiresAt > Date.now()) {
-      return res.json({ review: gCached.value, cached: true });
+    if (!regenerate) {
+      const gCached = reviewResultCache.get(gKey);
+      if (gCached && gCached.expiresAt > Date.now()) {
+        return res.json({ review: gCached.value, cached: true });
+      }
+    }
+
+    // Zero-key resilience: if no provider API key is configured, return compliant deterministic draft without charging credits
+    if (!hasAnyAiProvider()) {
+      const review = buildFallbackReview({ highlights, businessName, rating, talkingPoints, selectedTopics, language });
+      return res.json({ review, provider: "fallback", usage: null, costUsd: 0 });
     }
 
     // Meter against the business owner (public flow has no user token).
@@ -514,12 +575,18 @@ ${languageInstruction}
 Write a short, natural, authentic-sounding review draft (2-5 sentences) in the exact language specified above. Make it sound like a real customer sharing their genuine experience — casual, specific, and unique. Vary the opening — NEVER start with "I recently visited" or "I recently went to". Every generation should sound different.`;
 
     let review = "";
-    let reviewProvider = "gemini";
+    let reviewProvider: AiProvider = "fallback";
+    let reviewModel: string | undefined;
     let reviewUsage: { inputTokens: number; outputTokens: number } | undefined;
     try {
-      const generated = await generateWithFailover(prompt, SYSTEM_PROMPT);
+      const generated = await generateWithFailover(prompt, SYSTEM_PROMPT, {
+        task: "review",
+        language,
+        temperature: regenerate ? 0.85 : 0.65,
+      });
       review = generated.text.trim().replace(/^["']|["']$/g, "");
       reviewProvider = generated.provider;
+      reviewModel = generated.model;
       reviewUsage = generated.usage;
     } catch (err) {
       console.warn("AI review generation failed on all providers, falling back to deterministic builder:", err);
@@ -534,7 +601,7 @@ Write a short, natural, authentic-sounding review draft (2-5 sentences) in the e
       if (firstKey) reviewResultCache.delete(firstKey);
     }
 
-    res.json({ review, provider: reviewProvider, usage: reviewUsage ?? null, costUsd: estimateCostUsd(reviewProvider === "openrouter" ? "openrouter" : "gemini", reviewUsage) });
+    res.json({ review, provider: reviewProvider, model: reviewModel ?? null, usage: reviewUsage ?? null, costUsd: estimateCostUsd(reviewProvider, reviewUsage) });
   } catch (err) {
     if (err instanceof z.ZodError) {
       return res.status(400).json({ error: "Invalid input", details: err.errors });
@@ -639,24 +706,26 @@ router.get("/insights/:businessId", authRequired, requireSubscription, aiBurstLi
     const reviews = mapReviews(googleReviews, feedbackReviews);
     const previousReviews = mapReviews(prevGoogleReviews, prevFeedbackReviews);
 
-    const { data: result, provider, usage } = await generateInsights(reviews, business.name, previousReviews, trendDays);
-    const costUsd = estimateCostUsd(provider === "fallback" ? "gemini" : (provider as "gemini" | "openrouter"), usage);
+    const { data: result, provider, model, usage } = await generateInsights(reviews, business.name, previousReviews, trendDays);
+    const costUsd = estimateCostUsd(provider as AiProvider, usage);
 
-    const response = { ...result, provider, usage, costUsd };
+    const response = { ...result, provider, model: model ?? null, usage, costUsd };
     insightsCache.set(cacheKey, { result: response, expiresAt: Date.now() + INSIGHTS_CACHE_TTL });
     if (insightsCache.size > 500) {
       const firstKey = insightsCache.keys().next().value;
       if (firstKey) insightsCache.delete(firstKey);
     }
 
-    await consumeCredits(req, 2);
+    if (provider !== "fallback") {
+      await consumeCredits(req, 2);
+    }
 
     await prisma.activityLog.create({
       data: {
         userId,
         businessId,
         action: "insights_generated",
-        details: { reviewCount: reviews.length, period, provider, usage: usage ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } : null, costUsd },
+        details: { reviewCount: reviews.length, period, provider, model: model ?? null, usage: usage ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } : null, costUsd },
       },
     });
 
@@ -665,6 +734,11 @@ router.get("/insights/:businessId", authRequired, requireSubscription, aiBurstLi
     console.error("Insights API error:", err);
     res.status(500).json({ error: "Internal server error" });
   }
+});
+
+// Safe AI router diagnostics (no secrets exposed)
+router.get("/status", authRequired, (_req: AuthRequest, res: Response) => {
+  res.json(getAiRouterStatus());
 });
 
 router.patch("/:replyId", authRequired, async (req: AuthRequest, res: Response) => {
