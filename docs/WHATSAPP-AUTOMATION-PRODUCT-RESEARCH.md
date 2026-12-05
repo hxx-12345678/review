@@ -2,6 +2,8 @@
 
 _Research and product analysis, 5 December 2026. Public prices and platform rules change; re-check before quoting a customer._
 
+_Companion document: [P2/P3 product, cost, and pricing research](./P2-P3-PRODUCT-AND-PRICING-RESEARCH.md)._
+
 ## 1. Executive decision
 
 BEYONDVYU should be presented as **one platform with two product surfaces**:
