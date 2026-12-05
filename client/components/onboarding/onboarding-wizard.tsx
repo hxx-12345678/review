@@ -286,7 +286,7 @@ export function OnboardingWizard({ embedded, onComplete }: {
 
       <div className="mt-10 flex-1">
         {step === 0 && (
-          <StepShell title="Tell us about your business" subtitle="We'll use this to find your Google listing automatically.">
+          <StepShell title="Tell us about your business" subtitle="We'll use this to find your public Google review link automatically.">
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="biz-name">Business name</Label>
@@ -318,15 +318,15 @@ export function OnboardingWizard({ embedded, onComplete }: {
 
         {step === 1 && (
           <StepShell
-            title="Find your Google listing"
-            subtitle="Select your business from the search results so we can automatically connect your Google review link."
+            title="Add your Google review link"
+            subtitle="Select your business so we can add its public review link. This does not connect Google Business Profile or request ownership access; you can connect GBP separately in Settings."
           >
             {selectedPlace ? (
               <div className="space-y-4">
                 <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 p-4">
                   <div className="flex items-center gap-2 text-teal-700 dark:text-teal-300">
                     <Check className="size-5" />
-                    <span className="font-medium">Connected</span>
+                    <span className="font-medium">Review link ready</span>
                   </div>
                   <div className="mt-3 flex items-start gap-3 rounded-lg border border-border bg-card p-3">
                     <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -611,10 +611,10 @@ export function OnboardingWizard({ embedded, onComplete }: {
                   <Check className="size-4 text-primary" /> {topics.length} customer prompts configured
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="size-4 text-primary" /> {selectedPlace ? "Google listing connected" : "Google review link connected"}
+                  <Check className="size-4 text-primary" /> Google review link added
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="size-4 text-primary" /> Compliant AI talking points enabled
+                  <Check className="size-4 text-primary" /> AI talking points enabled for customer prompts
                 </li>
               </ul>
             </div>
@@ -658,7 +658,7 @@ export function OnboardingWizard({ embedded, onComplete }: {
               </p>
               <div className="mt-3 flex gap-2">
                 <Button variant="outline" size="sm" onClick={() => { setDuplicateWarning(null); setSelectedPlace(null); setGooglePlaceId(""); setGoogleUrl("")}}>
-                  Change Google listing
+                  Change review link
                 </Button>
                 {!duplicateWarning.isOwnBusiness && <Link href="/dashboard/settings"><Button variant="ghost" size="sm">Go to Settings</Button></Link>}
                 {duplicateWarning.isOwnBusiness && <Link href="/dashboard"><Button variant="ghost" size="sm">Go to dashboard</Button></Link>}

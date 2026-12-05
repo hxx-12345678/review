@@ -15,6 +15,7 @@ import {
   getCreditPacks,
   priceForCredits,
 } from "../utils/billing";
+import { withSanitizedFeatures } from "../utils/plan-features";
 import {
   loadEntitledSubscription,
   ensureFreeSubscription,
@@ -219,11 +220,13 @@ router.get("/plans", authOptional, async (req: AuthRequest, res: Response) => {
       targetCurrency = isUsVisitor ? "USD" : "INR";
     }
 
-    const allPlans = await prisma.subscriptionPlan.findMany({
-      where: { active: true, currency: targetCurrency },
-      orderBy: { sortOrder: "asc" },
-      select: PLAN_PUBLIC_SELECT,
-    });
+    const allPlans = (
+      await prisma.subscriptionPlan.findMany({
+        where: { active: true, currency: targetCurrency },
+        orderBy: { sortOrder: "asc" },
+        select: PLAN_PUBLIC_SELECT,
+      })
+    ).map(withSanitizedFeatures);
     if (!userId) {
       return res.json({ plans: allPlans, currency: targetCurrency });
     }
@@ -274,7 +277,19 @@ router.get("/subscription", authRequired, async (req: AuthRequest, res: Response
       orderBy: { createdAt: "desc" },
     });
 
-    res.json({ subscription: sub || null, previous: previous || null });
+    const sanitizeSubscription = (value: any) =>
+      value
+        ? {
+            ...value,
+            plan: value.plan ? withSanitizedFeatures(value.plan) : value.plan,
+            pendingPlan: value.pendingPlan ? withSanitizedFeatures(value.pendingPlan) : value.pendingPlan,
+          }
+        : null;
+
+    res.json({
+      subscription: sanitizeSubscription(sub),
+      previous: sanitizeSubscription(previous),
+    });
   } catch (err) {
     console.error("Get subscription error:", err);
     res.status(500).json({ error: "Internal server error" });

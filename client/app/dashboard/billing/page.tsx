@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, Receipt, Loader2, AlertCircle, IndianRupee, Download, ArrowUpDown, XCircle, Calendar, Building2, ExternalLink, Sparkles } from "lucide-react";
+import { Check, Receipt, Loader2, AlertCircle, IndianRupee, Download, ArrowUpDown, Calendar, Building2, ExternalLink, Sparkles, Info, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +47,47 @@ type Balance = {
   autoRechargeAmount: number;
 };
 
+// The plan rows are seeded in the database and are insert-only, so production
+// may still contain feature strings from older versions. Normalise them in the
+// UI instead of repeating claims the product cannot support today.
+const PLAN_FEATURE_REPLACEMENTS: Record<string, string | null> = {
+  "Team roles (5 users)": null,
+  "Team roles (15 users)": null,
+  "Full Multi-Unit Command Center": "Multi-location dashboards",
+  "Closed-Loop Guest Recovery": "Feedback-to-resolution workflow",
+  "Complaint-to-Task Engine (2h/12h SLA)": "Task workflow with 24h/48h follow-up targets",
+  "Table & Server attribution analytics": "Touchpoint attribution analytics",
+  "Multi-unit unified inbox": "Per-location review inbox",
+  "WhatsApp review collection": "WhatsApp review requests (own WABA)",
+  "Operational Task SLA alerts": "Task & resolution workflow",
+  "Dedicated account manager": "Priority support",
+  "Dedicated support": "Priority support",
+  "VIP Priority SLA": "Priority support",
+  "Custom AI training on your data": "Custom onboarding & workflow configuration",
+};
+
+function sanitizePlanFeatures(features: string[]): string[] {
+  return features.flatMap((feature) => {
+    const replacement = PLAN_FEATURE_REPLACEMENTS[feature];
+    if (replacement === null) return [];
+    return [replacement ?? feature];
+  });
+}
+
+/** Monthly and yearly rows of the same plan family share an identity. */
+function planFamily(slug: string): string {
+  return String(slug || "").replace(/-yearly(?=-|$)/, "");
+}
+
+function locationLabel(limit: number): string {
+  if (limit >= 999999) return "Unlimited locations";
+  return limit === 1 ? "1 location" : `Up to ${limit} locations`;
+}
+
+function creditsLabel(limit: number): string {
+  return limit >= 999999 ? "Unlimited AI credits" : `${limit.toLocaleString()} AI credits/mo`;
+}
+
 export default function BillingPageWrapper() {
   return (
     <Suspense fallback={<BillingSkeleton />}>
@@ -58,7 +99,7 @@ export default function BillingPageWrapper() {
 function BillingSkeleton() {
   return (
     <>
-      <PageHeader title="Billing" description="Manage your plan, credits, and payment details." />
+      <PageHeader title="Billing" description="Manage your plan, AI credits, renewal date and invoices." />
       <div className="p-4 sm:p-6 lg:p-8">
         <div className="h-8 w-48 animate-pulse rounded bg-muted" />
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -200,6 +241,11 @@ function BillingPage() {
   const activeCurrency = useMemo(() => {
     return businesses[0]?.currency || (businesses[0]?.country === "US" ? "USD" : "INR");
   }, [businesses]);
+
+  // Credit top-ups and auto-recharge currently create INR Razorpay payment
+  // links only. Showing them to a USD account would display a converted price
+  // the checkout cannot honour, so route international accounts to support.
+  const canTopUp = activeCurrency === "INR";
 
   function formatPrice(subunits: number, currency = activeCurrency) {
     return formatCurrency(subunits, currency);
@@ -417,7 +463,7 @@ function BillingPage() {
 
   return (
     <>
-      <PageHeader title="Billing" description="Manage your plan, credits, and payment details." />
+      <PageHeader title="Billing" description="Manage your plan, AI credits, renewal date and invoices." />
 
       <div className="space-y-6 p-4 sm:p-6 lg:p-8">
         {success === "true" && paymentId && (
@@ -501,6 +547,76 @@ function BillingPage() {
           </div>
         )}
 
+        {/* ── AT A GLANCE ── */}
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Current plan</p>
+                <Badge variant="secondary" className="text-[11px]">
+                  {subscription?.cancelledAt ? "Cancelling" : subscription?.status || "free"}
+                </Badge>
+              </div>
+              <p className="mt-2 text-lg font-semibold">
+                {subscription?.plan?.name?.replace(/ \(Monthly\)$/, "") || "Free"}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {subscription?.plan && subscription.plan.slug !== "free"
+                  ? `${formatPrice(subscription.plan.price)}/${subscription.plan.interval}`
+                  : "No card required"}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">AI credits left</p>
+                <Sparkles className="size-4 text-primary" />
+              </div>
+              <p className={cn("mt-2 text-lg font-semibold tabular-nums", totalRemaining <= 0 && "text-red-600")}>
+                {totalRemaining.toLocaleString()}
+              </p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className={cn("h-full rounded-full", exhausted ? "bg-red-500" : warning ? "bg-amber-500" : "bg-primary")}
+                  style={{ width: `${monthlyPct}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {monthlyUsed.toLocaleString()} of {monthlyLimit.toLocaleString()} monthly credits used
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  {subscription?.cancelledAt ? "Access until" : "Next renewal"}
+                </p>
+                <Calendar className="size-4 text-muted-foreground" />
+              </div>
+              <p className="mt-2 text-lg font-semibold">
+                {subscription?.currentPeriodEnd && subscription?.plan?.slug !== "free"
+                  ? new Date(subscription.currentPeriodEnd).toLocaleDateString(undefined, {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                    })
+                  : "No renewal"}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {subscription?.plan?.slug === "free"
+                  ? "Upgrade when you need more locations or AI actions."
+                  : subscription?.cancelledAt
+                    ? "Your plan will not renew after this date."
+                    : "Cancel anytime from this page."}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
         {/* ── CREDIT USAGE CARD ── */}
         {balance && (
           <Card className={cn(exhausted && "border-red-500/40", warning && "border-amber-500/40")}>
@@ -534,17 +650,48 @@ function BillingPage() {
                     style={{ width: `${monthlyPct}%` }}
                   />
                 </div>
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Monthly credits reset on your billing date. Unused monthly credits do not roll over.
+                </p>
               </div>
 
               {/* Total remaining */}
-              <div className="flex items-center justify-between rounded-lg bg-muted/50 p-3 text-sm">
-                <span className="font-medium">Total available</span>
-                <span className={cn("font-bold text-lg tabular-nums", totalRemaining <= 0 ? "text-red-500" : "text-foreground")}>
-                  {totalRemaining}
-                </span>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="flex items-center justify-between rounded-lg bg-muted/50 p-3 text-sm">
+                  <span className="font-medium">Monthly remaining</span>
+                  <span className="font-bold tabular-nums">{Math.max(0, monthlyLimit - monthlyUsed).toLocaleString()}</span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-muted/50 p-3 text-sm">
+                  <span className="font-medium">Top-up balance</span>
+                  <span className="font-bold tabular-nums">{topUpBalance.toLocaleString()}</span>
+                </div>
+              </div>
+
+              <div className="rounded-lg border p-3">
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  <Info className="size-4 text-muted-foreground" />
+                  What uses credits
+                </p>
+                <ul className="mt-2 space-y-1.5 text-xs text-muted-foreground">
+                  <li className="flex items-center justify-between gap-3">
+                    <span>AI reply draft</span>
+                    <span className="font-medium text-foreground">1 credit</span>
+                  </li>
+                  <li className="flex items-center justify-between gap-3">
+                    <span>AI review insights</span>
+                    <span className="font-medium text-foreground">2 credits</span>
+                  </li>
+                  <li className="flex items-center justify-between gap-3">
+                    <span>AI visibility estimate (after the first free check)</span>
+                    <span className="font-medium text-foreground">2 credits</span>
+                  </li>
+                </ul>
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  A provider failure that falls back to a deterministic draft does not consume credits.
+                </p>
               </div>
             </CardContent>
-            {!isFreePlan && subscription?.plan?.slug !== "free" && (
+            {!isFreePlan && (
               <CardFooter className="flex-col gap-3">
                 <div className="flex w-full gap-2">
                   <Button variant="outline" size="sm" className="flex-1 gap-1.5" onClick={() => setChangePlanOpen(true)}>
@@ -565,7 +712,7 @@ function BillingPage() {
         )}
 
         {/* ── CREDIT TOP-UP ── */}
-        {creditPacks.length > 0 && (
+        {canTopUp && creditPacks.length > 0 && (
           <Card id="topup" className="scroll-mt-24">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -573,7 +720,7 @@ function BillingPage() {
                 Need more credits?
               </CardTitle>
               <CardDescription>
-                One-time top-ups are used after your monthly allowance. They don&apos;t expire while your account is active.
+                One-time top-ups are billed in INR. They are used after your monthly allowance and don&apos;t expire while your account is active.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -623,6 +770,26 @@ function BillingPage() {
                   <Loader2 className="size-3.5 animate-spin" /> Opening secure payment…
                 </p>
               )}
+            </CardContent>
+          </Card>
+        )}
+
+        {!canTopUp && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles className="size-5 text-primary" />
+                Need more AI capacity?
+              </CardTitle>
+              <CardDescription>
+                Self-serve credit top-ups are currently available in INR only. U.S. accounts can add capacity through an annual plan or by contacting support.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button variant="outline" className="gap-2" onClick={() => window.open("mailto:support@beyondvyu.com?subject=Additional%20AI%20capacity", "_blank")}>
+                <ExternalLink className="size-4" />
+                Contact support
+              </Button>
             </CardContent>
           </Card>
         )}
@@ -712,14 +879,36 @@ function BillingPage() {
 
         {/* ── AVAILABLE PLANS ── */}
         <div>
-          <h2 className="mb-4 text-lg font-medium">Available Plans</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="text-lg font-medium">Available Plans</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                You pay for locations and AI credits, not per seat. Every plan uses the same Google review path for every customer.
+              </p>
+            </div>
+            <a href="/pricing" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+              Compare public pricing
+            </a>
+          </div>
+          <div className="mb-4 flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
+            <MessageSquare className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <div className="text-xs leading-relaxed text-muted-foreground">
+              <p className="font-semibold text-foreground">WhatsApp automation is included on every plan.</p>
+              <p className="mt-0.5">
+                You connect your own WhatsApp Business Account and Meta bills message fees directly to
+                your business. The subscription does not include or mark up Meta fees. Live today:
+                template broadcasts, scheduled campaigns, feedback/opt-in automations and the two-way
+                inbox. Appointment or order triggers require an integration.
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {displayPlans.map((plan) => {
-              const baseSlug = (s: string) => s.replace(/-yearly$/, "");
+              const features = sanitizePlanFeatures(plan.features);
               // Compare by plan family, not row id: an annual subscriber must see
               // their plan as "Current" (and be unable to accidentally switch to
               // the monthly row and forfeit the prepaid year).
-              const isCurrentPlan = !!subscription && baseSlug(subscription.plan.slug) === baseSlug(plan.slug);
+              const isCurrentPlan = !!subscription && planFamily(subscription.plan.slug) === planFamily(plan.slug);
               const hasSubscription = !!subscription && subscription.plan.slug !== "free";
               const currentMonthly = hasSubscription
                 ? monthlyEquivalent(subscription!.plan.price, subscription!.plan.interval)
@@ -733,18 +922,24 @@ function BillingPage() {
                       {isCurrentPlan && <Badge>Current</Badge>}
                     </div>
                     <div className="mt-2 flex items-baseline gap-1">
-                      <span className="text-3xl font-semibold tracking-tight">{formatPrice(plan.price)}</span>
+                      <span className="text-3xl font-semibold tracking-tight">{formatPrice(plan.price, plan.currency || activeCurrency)}</span>
                       <span className="text-sm text-muted-foreground">/{plan.interval}</span>
                     </div>
                     <CardDescription>{plan.description}</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <div className="mb-3 rounded-lg bg-primary/5 px-3 py-2 text-sm">
-                      <span className="font-semibold">{plan.creditsLimit >= 999999 ? "Unlimited" : plan.creditsLimit.toLocaleString()}</span>
-                      <span className="text-muted-foreground"> credits/mo</span>
+                    <div className="mb-3 grid grid-cols-2 gap-2">
+                      <div className="rounded-lg bg-primary/5 px-3 py-2 text-sm">
+                        <p className="font-semibold">{creditsLabel(plan.creditsLimit)}</p>
+                        <p className="text-[11px] text-muted-foreground">Included each month</p>
+                      </div>
+                      <div className="rounded-lg bg-muted/60 px-3 py-2 text-sm">
+                        <p className="font-semibold">{locationLabel(plan.businessLimit)}</p>
+                        <p className="text-[11px] text-muted-foreground">Business locations</p>
+                      </div>
                     </div>
                     <ul className="space-y-2">
-                      {plan.features.map((f) => (
+                      {features.map((f) => (
                         <li key={f} className="flex items-start gap-2 text-sm text-muted-foreground">
                           <Check className="mt-0.5 size-4 shrink-0 text-primary" />
                           {f}
@@ -782,15 +977,20 @@ function BillingPage() {
                 <CardTitle className="text-base">Enterprise</CardTitle>
                 <Badge variant="secondary" className="text-xs">Custom</Badge>
               </div>
-              <CardDescription>For large teams with custom requirements</CardDescription>
+              <CardDescription>
+                For multi-location groups and franchises with procurement, security or consolidated-invoicing requirements.
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="mb-3 rounded-lg bg-primary/5 px-3 py-2 text-sm">
-                <span className="font-semibold">Unlimited</span>
-                <span className="text-muted-foreground"> credits &amp; businesses</span>
-              </div>
-              <ul className="space-y-2">
-                {["Custom credits & locations", "Dedicated account manager", "Custom AI training on your data", "Custom integrations & API access", "Custom SLA", "Priority phone & email support", "Custom contract & invoicing"].map((f) => (
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {[
+                  "Custom location & AI-credit volume",
+                  "Guided onboarding & workflow configuration",
+                  "Multi-location reporting setup",
+                  "Priority support with agreed response targets",
+                  "Security & data-processing review support",
+                  "Annual contract & consolidated invoicing",
+                ].map((f) => (
                   <li key={f} className="flex items-start gap-2 text-sm text-muted-foreground">
                     <Check className="mt-0.5 size-4 shrink-0 text-primary" />
                     {f}
@@ -805,7 +1005,7 @@ function BillingPage() {
                 onClick={() => window.open("mailto:sales@beyondvyu.com?subject=Enterprise%20Plan%20Inquiry", "_blank")}
               >
                 <ExternalLink className="size-4" />
-                Contact Sales
+                Talk to sales
               </Button>
             </CardFooter>
           </Card>
@@ -908,7 +1108,7 @@ function BillingPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 py-2">
-            {displayPlans.filter((p) => !subscription || p.slug.replace(/-yearly$/, "") !== subscription.plan.slug.replace(/-yearly$/, "")).map((plan) => {
+            {displayPlans.filter((p) => !subscription || planFamily(p.slug) !== planFamily(subscription.plan.slug)).map((plan) => {
               const isUpgrade = subscription && plan.price >= monthlyEquivalent(subscription.plan.price, subscription.plan.interval);
               return (
                 <button

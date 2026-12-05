@@ -15,21 +15,22 @@ export function CtaSection() {
 
         <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold tracking-wide text-white/80 backdrop-blur-sm">
           <Star className="size-3.5 fill-amber-300 text-amber-300" />
-          <span>QR + link + WhatsApp-ready</span>
+          <span>Customer feedback</span>
           <span className="text-white/40">·</span>
-          <span>Same review path for every customer</span>
+          <span>Review intelligence</span>
+          <span className="text-white/40">·</span>
+          <span>Business improvement</span>
         </div>
 
         <h2 className="speakable text-balance text-4xl font-bold tracking-[-0.025em] text-white sm:text-5xl lg:text-6xl">
-          Turn real customer experiences{" "}
-          <span className="text-gradient">into authentic</span>{" "}
-          Google reviews
+          Understand every customer experience.{" "}
+          <span className="text-gradient">Build a stronger business.</span>
         </h2>
 
         <p className="speakable mx-auto mt-5 max-w-xl text-pretty text-lg leading-relaxed text-white/70">
-          Set up your QR code in 2 minutes. Customers describe their visit in their own words — in 10
-          languages — then choose what to post to Google. Track review velocity and get a weekly digest, all
-          without gating or fake reviews.
+          Start with a guided QR, link or WhatsApp journey. Collect feedback in your customer&apos;s
+          language, see where the journey breaks down, and turn recurring problems into work you can track
+          to resolution.
         </p>
 
         <div className="mt-10 flex flex-col justify-center gap-4 sm:flex-row">

@@ -1,34 +1,34 @@
-import { Star, Search, TrendingUp, ThumbsUp, MessageSquareText, BarChart3, Timer, ShieldCheck, ArrowRight } from "lucide-react"
+import { BarChart3, MessageSquareText, Timer, Wrench, ArrowRight } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 
 const PAIN_POINTS = [
   {
     icon: Timer,
-    title: "You're losing reviews every day",
-    body: "Most happy customers never leave a review simply because nobody asked at the right moment. Without a point-of-experience system, unhappy moments become public reviews — while satisfied visits walk out silent.",
-    stat: "97%",
-    statLabel: "of consumers read reviews for local businesses (BrightLocal 2026)",
+    title: "Most customers never get asked",
+    body: "Happy customers walk out silent. Unhappy ones post publicly. Without a point-of-experience system, you only hear the loudest moments — not the full picture.",
+    stat: "Every visit",
+    statLabel: "is a chance to learn something",
     statColor: "text-amber-400",
     gradient: "from-amber-500/10 via-amber-500/[0.02] to-transparent",
     borderColor: "border-l-amber-500",
   },
   {
-    icon: Search,
-    title: "Your Google visibility depends on genuine reviews",
-    body: "Google says review count and score can contribute to local prominence, alongside relevance and distance. Fresh, genuine reviews build trust and keep your profile active — no shortcuts, no gating.",
-    stat: "6",
-    statLabel: "review sites the average consumer checks (BrightLocal 2026)",
+    icon: BarChart3,
+    title: "A star rating hides the reason",
+    body: "A 4.2 does not tell you whether the problem is wait time, cleanliness, staff or stock. You need recurring themes, not just a score.",
+    stat: "Themes",
+    statLabel: "not just stars",
     statColor: "text-emerald-400",
     gradient: "from-emerald-500/10 via-emerald-500/[0.02] to-transparent",
     borderColor: "border-l-emerald-500",
   },
   {
-    icon: ThumbsUp,
-    title: "Consumers trust specifics, not templates",
-    body: "Reviews convert browsers into customers when they describe real experiences — staff, cleanliness, waiting time, food quality. BEYONDVYU turns what customers already told you into their own words, never copy-paste templates.",
-    stat: "89%",
-    statLabel: "expect businesses to respond to reviews (BrightLocal 2025)",
+    icon: Wrench,
+    title: "Complaints repeat when no one owns them",
+    body: "Without an owner, due date and resolution note, the same issue shows up in next month's reviews — and the next month's.",
+    stat: "Closed loop",
+    statLabel: "from complaint to resolution",
     statColor: "text-blue-400",
     gradient: "from-blue-500/10 via-blue-500/[0.02] to-transparent",
     borderColor: "border-l-blue-500",
@@ -37,21 +37,21 @@ const PAIN_POINTS = [
 
 const SOLUTIONS = [
   {
-    icon: TrendingUp,
-    title: "Turn visits into authentic reviews",
-    body: "A QR code at billing, checkout or reception does what paper cards never could. Customers scan, describe their visit in their language, and post to Google in about a minute — the same path for every customer, never gated.",
+    icon: MessageSquareText,
+    title: "Customer feedback: a guided journey, not a blank box",
+    body: "QR, link and WhatsApp journeys in the customer's language. Every customer gets the same Google review path — no gating, no incentives, no staff-name prompts. The customer writes and approves every word.",
     gradient: "from-primary/10 via-primary/[0.02] to-transparent",
   },
   {
     icon: BarChart3,
-    title: "Actionable review intelligence, not another dashboard",
-    body: "Every interaction feeds sentiment, praise/complaint themes and review-velocity trends. Review intelligence summaries are generated directly in your dashboard with on-demand WhatsApp and email delivery when connected.",
+    title: "Review intelligence: see the whole journey",
+    body: "Track visits, feedback starts, submissions, Google review taps, synced Google reviews when your profile is connected, recurring themes and differences between locations. A tap is not a posted review — we keep those numbers separate.",
     gradient: "from-violet-500/10 via-violet-500/[0.02] to-transparent",
   },
   {
-    icon: ShieldCheck,
-    title: "Compliance-first by design",
-    body: "No review gating, no incentives, no staff-name prompts, and no posting on a customer's behalf. Designed to align strictly with Google review policies and FTC 16 CFR Part 465 rules.",
+    icon: Wrench,
+    title: "Business improvement: turn feedback into owned work",
+    body: "Recurring complaints become tasks with priority, due date, escalation and resolution notes. See resolution rate, overdue items and whether the same issue came back after it was marked resolved.",
     gradient: "from-sky-500/10 via-sky-500/[0.02] to-transparent",
   },
 ]
@@ -62,14 +62,15 @@ export function ValueProposition() {
       {/* Section header */}
       <div className="mx-auto w-full max-w-7xl px-4 pt-28 sm:px-6">
         <div className="mx-auto max-w-3xl text-center reveal">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Why BEYONDVYU</p>
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">From feedback to a stronger business</p>
           <div className="mx-auto mt-3 h-px w-16 bg-primary/40" />
           <h2 className="mt-6 text-balance text-4xl font-bold tracking-[-0.025em] text-foreground sm:text-5xl">
-            Your reputation <span className="text-gradient">is your revenue</span>
+            Every experience is a signal.{" "}
+            <span className="text-gradient">Most businesses never capture it.</span>
           </h2>
           <p className="mt-4 text-pretty text-lg leading-relaxed text-muted-foreground max-w-2xl mx-auto">
-            Online reviews decide whether customers choose you or your competitor. Yet most businesses leave their
-            reputation to chance. Here is why you need a system — and why BeyondVyu is the one.
+            Reviews decide whether customers choose you or someone else. BEYONDVYU connects the customer&apos;s
+            experience to the review they share — and to the work you do next.
           </p>
         </div>
 
@@ -97,13 +98,14 @@ export function ValueProposition() {
         </div>
       </div>
 
-      {/* Solutions grid (2 rows of bento) */}
+      {/* Solutions grid */}
       <div className="mx-auto w-full max-w-7xl px-4 pt-20 pb-28 sm:px-6">
         <div className="mx-auto max-w-3xl text-center reveal">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">What you get</p>
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">The platform</p>
           <div className="mx-auto mt-3 h-px w-16 bg-primary/40" />
           <h2 className="mt-6 text-balance text-3xl font-bold tracking-[-0.025em] text-foreground sm:text-4xl">
-            A complete review intelligence platform — <span className="text-gradient">in one QR code</span>
+            One multilingual platform for the full loop:{" "}
+            <span className="text-gradient">feedback, review intelligence and improvement.</span>
           </h2>
         </div>
 
@@ -112,7 +114,7 @@ export function ValueProposition() {
           {SOLUTIONS.map((item) => (
             <div
               key={item.title}
-              className={`group relative rounded-2xl border border-border/60 bg-card p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg overflow-hidden`}
+              className="group relative rounded-2xl border border-border/60 bg-card p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg overflow-hidden"
             >
               <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${item.gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-500`} aria-hidden="true" />
               <div className="relative z-10">
@@ -135,16 +137,17 @@ export function ValueProposition() {
               size="lg"
               className="btn-3d magnetic-child group rounded-xl bg-primary px-10 py-4 text-sm font-bold text-primary-foreground squishy"
             >
-              Start collecting reviews free
+              Start free — 2-minute setup
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
             </Button>
           </div>
           <p className="mt-4 text-sm text-muted-foreground">
-            Your happiest customers almost never review on their own — we ask every one of them, in their language. Start free · Set up in 2 minutes · No credit card
+            Start free · Set up in 2 minutes · No credit card
           </p>
           <p className="mx-auto mt-3 max-w-2xl text-[11px] leading-relaxed text-muted-foreground/70">
-            Review statistics cited from BrightLocal Local Consumer Review Survey 2025–2026 (US panel, n≈1,026).
-            Product performance varies by location, volume and execution — we measure visits → review starts → Google posts per location.
+            Product performance varies by location, volume and execution. Your dashboard reports your own visits,
+            feedback starts, submissions, Google review taps and resolution trend per location. A Google review tap
+            is not proof of a posted review; synced Google reviews require a connected Google Business Profile.
           </p>
         </div>
       </div>

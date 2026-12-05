@@ -1,36 +1,98 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Check, X } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Database,
+  Languages,
+  MessageSquareText,
+  Minus,
+  ShieldCheck,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { MarketingFooter } from "@/components/marketing/marketing-footer";
 import { Button } from "@/components/ui/button";
 import { JsonLd } from "@/components/json-ld";
 
 export const metadata: Metadata = {
-  title: "Google's Free Review QR vs BeyondVyu — Why Businesses Pay for a System",
+  title: "Google's Free Review QR vs BeyondVyu — Customer Journey Comparison",
   description:
-    "Google gives every business a free review link and QR code. BeyondVyu builds the guided multilingual flow, funnel analytics, velocity tracking and reply workflow around it. Same review path for every customer — no gating, no fake reviews.",
+    "Google gives you a review destination. BeyondVyu adds the guided multilingual customer journey, feedback intelligence, complaint workflow and location comparison. See the six differences — and what the current version does and doesn't do.",
   alternates: { canonical: "https://beyondvyu.com/google-review-qr-vs-beyondvyu" },
   openGraph: {
     title: "Google's Free Review QR vs BeyondVyu",
     description:
-      "Google gives you the destination. BeyondVyu builds the system that gets customers there consistently — and shows you where they drop off.",
+      "A free QR is a destination. BeyondVyu builds the customer journey, feedback intelligence and improvement workflow around it — with an honest look at current limits.",
     url: "https://beyondvyu.com/google-review-qr-vs-beyondvyu",
     type: "article",
   },
 };
 
-const ROWS: { label: string; google: string; vyu: string; googleOk: boolean }[] = [
-  { label: "Review QR / link", google: "Free link + generic QR from Google", vyu: "Custom QR, short link, touchpoint tracking & NFC-ready flows", googleOk: true },
-  { label: "Customer experience", google: "Blank review box, English-first", vyu: "Bilingual English & Spanish flow for US businesses, plus regional language support", googleOk: false },
-  { label: "Voice-to-text feedback", google: "Manual typing only", vyu: "Voice recording with live waveform & automatic AI transcription", googleOk: false },
-  { label: "Industry-tailored questions", google: "One-size-fits-all blank comment", vyu: "Adaptive questions for dental, auto repair, salons, restaurants & retail", googleOk: false },
-  { label: "Funnel analytics", google: "None — you never see drop-offs", vyu: "Visits → starts → Google posts, per touchpoint and staff", googleOk: false },
-  { label: "Touchpoint QRs", google: "One static code for entire business", vyu: "Billing, reception, table, counter, receipt — compared", googleOk: false },
-  { label: "Review velocity & health", google: "Not tracked", vyu: "Reviews/location/month with safe-cadence guidance & competitor gap", googleOk: false },
-  { label: "Feedback intelligence", google: "None", vyu: "Praise/complaint themes, sentiment trends, follow-ups", googleOk: false },
-  { label: "Reply workflow", google: "Manual, easy to miss", vyu: "Unified inbox + AI-assisted replies with tone control", googleOk: false },
-  { label: "FTC & Google Policy Alignment", google: "Compliant destination", vyu: "Designed for strict alignment with FTC 16 CFR Part 465 & Google policies (zero gating, customer owns review text)", googleOk: true },
+const ROWS: {
+  label: string;
+  google: string;
+  vyu: string;
+  googleIcon: "direct" | "none";
+}[] = [
+  {
+    label: "Customer journey",
+    google: "Direct review destination",
+    vyu: "Guided customer journey",
+    googleIcon: "direct",
+  },
+  {
+    label: "Feedback",
+    google: "No feedback intelligence",
+    vyu: "Feedback collection",
+    googleIcon: "none",
+  },
+  {
+    label: "Analytics",
+    google: "No touchpoint funnel",
+    vyu: "Journey analytics",
+    googleIcon: "none",
+  },
+  {
+    label: "Language",
+    google: "No multilingual guided flow",
+    vyu: "Multilingual experience",
+    googleIcon: "none",
+  },
+  {
+    label: "Complaints",
+    google: "No operational complaint workflow",
+    vyu: "Feedback-to-improvement potential",
+    googleIcon: "none",
+  },
+  {
+    label: "Insights",
+    google: "No dedicated business insights",
+    vyu: "Business intelligence",
+    googleIcon: "none",
+  },
+];
+
+const MEASURED = [
+  "QR scans and visits",
+  "Feedback starts and submissions",
+  "Google review taps (clicks to Google)",
+  "Synced Google reviews when your Google Business Profile is connected",
+  "Rating trend and review velocity per location",
+  "Recurring praise and complaint themes",
+  "Issues created, resolved, overdue and recurring",
+  "Resolution rate and differences between locations",
+];
+
+const NOT_CLAIMED = [
+  "A Google review tap is not proof that a review was posted.",
+  "We do not attribute a posted Google review to a specific feedback record unless it is synced back through your connected Google Business Profile.",
+  "The AI visibility check is a modeled estimate — not a live query of ChatGPT, Perplexity or Google AI.",
+  "Team roles and per-user permissions are not available in the current version.",
+  "US SMS A2P 10DLC registration, STOP suppression and US sales-tax handling are not fully implemented in-app.",
+  "Dynamic per-customer PDFs (for example bills or prescriptions) need an order/EHR integration.",
+  "WhatsApp carousel templates need per-card media upload and are not available yet.",
 ];
 
 export default function Page() {
@@ -38,39 +100,64 @@ export default function Page() {
     <div className="flex min-h-screen min-w-0 flex-col">
       <MarketingHeader />
       <main className="flex-1 min-w-0 pt-16">
-        <section className="mx-auto w-full max-w-4xl px-4 py-16 sm:px-6 sm:py-24">
+        <section className="mx-auto w-full max-w-5xl px-4 py-16 sm:px-6 sm:py-24">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
             The question every owner asks
           </p>
           <h1 className="speakable mt-4 text-balance text-3xl font-bold tracking-tight sm:text-5xl">
-            Google gives you the review link.{" "}
-            <span className="text-gradient">BeyondVyu builds the system around it.</span>
+            Google gives you a review link.{" "}
+            <span className="text-gradient">BeyondVyu gives you the full customer journey.</span>
           </h1>
           <p className="speakable mt-5 max-w-2xl text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
-            Your happiest customers almost never review on their own — and your
-            staff forgets to ask. A free QR doesn&apos;t fix either problem. What
-            fixes it is a repeatable workflow: every visit gets asked, every
-            customer gets guided in their language, and you see exactly where
-            they drop off.
+            A free QR is a destination. It does not guide a multilingual customer, capture what went
+            wrong, or turn a recurring complaint into an owned task. This page shows the difference —
+            and where the free QR is genuinely enough.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Button render={<Link href="/signup" />} nativeButton={false} size="lg">
-              Get my free Review Health Check
+              Start free — 2-minute setup
               <ArrowRight className="size-4" />
             </Button>
-            <Button render={<Link href="/contact" />} nativeButton={false} size="lg" variant="outline">
-              Talk to us
+            <Button render={<Link href="/health-check" />} nativeButton={false} size="lg" variant="outline">
+              Run a free review health check
             </Button>
           </div>
+          <p className="mt-4 text-sm text-muted-foreground">
+            No credit card · Free plan · Current-version limits disclosed below
+          </p>
 
-          <h2 className="mt-16 text-2xl font-bold tracking-tight">
-            Free QR vs a review system
-          </h2>
+          <div className="mt-14 rounded-2xl border border-border/60 bg-muted/20 p-6">
+            <h2 className="text-xl font-bold tracking-tight">Where the free QR is enough</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Google&apos;s free review link is a good product. If you only need a direct destination and
+              nothing else, use it. It is free, familiar and opens the Google review box without a
+              middle layer.
+            </p>
+            <ul className="mt-4 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+              {[
+                "You only need a direct link to Google reviews.",
+                "You do not need feedback themes or journey analytics.",
+                "You are not trying to compare locations or track resolution.",
+                "A single static QR at the counter is all you want.",
+              ].map((item) => (
+                <li key={item} className="flex items-start gap-2">
+                  <Check className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <h2 className="mt-16 text-2xl font-bold tracking-tight">The six differences that matter</h2>
+          <p className="mt-3 max-w-2xl text-muted-foreground">
+            These are the differences buyers actually ask about. The free QR wins on simplicity;
+            BeyondVyu wins on the journey around the review.
+          </p>
           <div className="mt-6 overflow-x-auto rounded-2xl border border-border/60">
-            <table className="w-full min-w-[560px] text-left text-sm">
+            <table className="w-full min-w-[620px] text-left text-sm">
               <thead>
                 <tr className="border-b border-border/60 bg-muted/40">
-                  <th className="px-4 py-3 font-semibold">Capability</th>
+                  <th className="px-4 py-3 font-semibold">Dimension</th>
                   <th className="px-4 py-3 font-semibold">Google&apos;s free QR</th>
                   <th className="px-4 py-3 font-semibold">BeyondVyu</th>
                 </tr>
@@ -81,10 +168,10 @@ export default function Page() {
                     <td className="px-4 py-3 font-medium">{r.label}</td>
                     <td className="px-4 py-3 text-muted-foreground">
                       <span className="flex items-start gap-2">
-                        {r.googleOk ? (
+                        {r.googleIcon === "direct" ? (
                           <Check className="mt-0.5 size-4 shrink-0 text-emerald-500" />
                         ) : (
-                          <X className="mt-0.5 size-4 shrink-0 text-muted-foreground/50" />
+                          <Minus className="mt-0.5 size-4 shrink-0 text-muted-foreground/50" />
                         )}
                         {r.google}
                       </span>
@@ -101,34 +188,70 @@ export default function Page() {
             </table>
           </div>
 
-          <h2 className="mt-16 text-2xl font-bold tracking-tight">
-            The funnel is the product
-          </h2>
+          <h2 className="mt-16 text-2xl font-bold tracking-tight">The journey is the product</h2>
           <p className="mt-3 max-w-2xl text-muted-foreground">
-            Don&apos;t buy &ldquo;more reviews.&rdquo; Buy a measurable operating
-            system: customer visits turn into review starts, starts turn into
-            Google posts — per location, per touchpoint, every week. Then the
-            same data tells you what customers praise, what they complain about,
-            and which branch needs attention.
+            Don&apos;t buy &ldquo;more reviews.&rdquo; Buy a measurable operating loop: customer
+            visits become feedback starts, submissions and Google review taps. When your Google
+            Business Profile is connected, synced reviews show what was actually posted. The same
+            data shows what customers praise, what they complain about, and which location needs
+            attention.
           </p>
-          <div className="mt-6 grid gap-3 sm:grid-cols-4">
-            {["Customer visits", "Review starts", "Choose Google", "Reviews posted"].map((s, i) => (
+          <div className="mt-6 grid gap-3 sm:grid-cols-5">
+            {["Customer visits", "Feedback starts", "Submissions", "Google review taps", "Synced Google reviews"].map((s, i) => (
               <div key={s} className="rounded-xl border border-border/60 bg-card p-4 text-center">
                 <div className="text-xs font-bold uppercase tracking-wider text-primary">Step {i + 1}</div>
                 <div className="mt-1 text-sm font-semibold">{s}</div>
               </div>
             ))}
           </div>
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            Taps and synced reviews are separate metrics. A tap means the customer opened Google; a
+            synced review means Google returned a review through your connected profile. We do not
+            claim the first is proof of the second.
+          </p>
 
-          <h2 className="mt-16 text-2xl font-bold tracking-tight">
-            How BeyondVyu compares to traditional enterprise suites
-          </h2>
+          <h2 className="mt-16 text-2xl font-bold tracking-tight">What we measure — and what we don&apos;t claim</h2>
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.04] p-5">
+              <h3 className="flex items-center gap-2 font-semibold">
+                <Check className="size-4 text-emerald-500" />
+                Measured today
+              </h3>
+              <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+                {MEASURED.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <Check className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.04] p-5">
+              <h3 className="flex items-center gap-2 font-semibold">
+                <ShieldCheck className="size-4 text-amber-500" />
+                Not claimed yet
+              </h3>
+              <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+                {NOT_CLAIMED.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <Minus className="mt-0.5 size-4 shrink-0 text-amber-500" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <h2 className="mt-16 text-2xl font-bold tracking-tight">How BeyondVyu compares to traditional enterprise suites</h2>
           <p className="mt-3 max-w-2xl text-muted-foreground">
-            Traditional enterprise reputation management suites often require quote-based sales negotiations, locked annual contracts, and complex software training. BeyondVyu is built specifically for independent local businesses: transparent monthly self-serve plans ($29–$99/mo), clean in-person QR &amp; link collection, voice-to-text feedback in English &amp; Spanish, and zero review gating.
+            Traditional reputation suites often require quote-based sales, annual contracts and
+            complex training. BeyondVyu is built for independent local businesses: transparent
+            monthly self-serve plans from $29 to $249/month, QR and link collection, multilingual
+            guidance, and no review gating.
           </p>
 
           <div className="mt-6 overflow-x-auto rounded-2xl border border-border/60">
-            <table className="w-full min-w-[560px] text-left text-sm">
+            <table className="w-full min-w-[620px] text-left text-sm">
               <thead>
                 <tr className="border-b border-border/60 bg-muted/40">
                   <th className="px-4 py-3 font-semibold">Feature</th>
@@ -139,46 +262,135 @@ export default function Page() {
               <tbody>
                 <tr className="border-b border-border/40">
                   <td className="px-4 py-3 font-medium">Pricing</td>
-                  <td className="px-4 py-3 text-primary font-semibold">Free to $29–$99/mo (no contract)</td>
-                  <td className="px-4 py-3 text-muted-foreground">Quote-based / custom contracts (often annual lock-in)</td>
+                  <td className="px-4 py-3 text-primary font-semibold">Free to $249/mo, no contract</td>
+                  <td className="px-4 py-3 text-muted-foreground">Quote-based / custom contracts, often annual lock-in</td>
                 </tr>
                 <tr className="border-b border-border/40">
-                  <td className="px-4 py-3 font-medium">Customer Review Guidance</td>
-                  <td className="px-4 py-3 text-primary">Bilingual (English &amp; Spanish) + Voice-to-Text</td>
-                  <td className="px-4 py-3 text-muted-foreground">Generic English SMS review links</td>
+                  <td className="px-4 py-3 font-medium">Customer guidance</td>
+                  <td className="px-4 py-3 text-primary">US English &amp; Spanish; India 11 language options; browser voice input</td>
+                  <td className="px-4 py-3 text-muted-foreground">Often a generic English SMS review link</td>
                 </tr>
                 <tr className="border-b border-border/40">
-                  <td className="px-4 py-3 font-medium">Industry Specificity</td>
-                  <td className="px-4 py-3 text-primary">Dental, Auto, Salon, Restaurant, Retail, Clinics</td>
+                  <td className="px-4 py-3 font-medium">Industry specificity</td>
+                  <td className="px-4 py-3 text-primary">Dental, auto, salon, restaurant, retail, clinics</td>
                   <td className="px-4 py-3 text-muted-foreground">Generic rating and feedback form</td>
                 </tr>
                 <tr className="border-b border-border/40">
-                  <td className="px-4 py-3 font-medium">FTC 16 CFR 465 Compliance</td>
-                  <td className="px-4 py-3 text-primary">Architected for zero review gating &amp; no suppression</td>
-                  <td className="px-4 py-3 text-muted-foreground">Often relies on multi-step filtering or gating</td>
+                  <td className="px-4 py-3 font-medium">Review-integrity guardrails</td>
+                  <td className="px-4 py-3 text-primary">Same path, no gating, customer owns final text</td>
+                  <td className="px-4 py-3 text-muted-foreground">May rely on multi-step filtering or gating</td>
                 </tr>
                 <tr className="border-b border-border/40 last:border-0">
-                  <td className="px-4 py-3 font-medium">Setup Time</td>
-                  <td className="px-4 py-3 text-primary">Under 2 minutes, self-serve</td>
-                  <td className="px-4 py-3 text-muted-foreground">Days to weeks with mandatory sales demo</td>
+                  <td className="px-4 py-3 font-medium">Setup time</td>
+                  <td className="px-4 py-3 text-primary">Self-serve in minutes</td>
+                  <td className="px-4 py-3 text-muted-foreground">Days to weeks with a sales demo</td>
                 </tr>
               </tbody>
             </table>
           </div>
-
-          <h2 className="mt-16 text-2xl font-bold tracking-tight">
-            Trust is the moat, not AI
-          </h2>
-          <p className="mt-3 max-w-2xl text-muted-foreground">
-            Anyone can add AI. Almost nobody constrains it: same review path for
-            every customer, no incentives, no gating, no staff-name prompts, no
-            posting on anyone&apos;s behalf — the customer writes and approves
-            the final review. AI only reminds them of what they already said.
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            &ldquo;Designed to align&rdquo; is a product-design statement, not a legal certification. Review
+            platforms can change their policies; you remain responsible for your own review practices.
           </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+
+          <div className="mt-16 rounded-2xl border border-primary/20 bg-primary/[0.03] p-6">
+            <h2 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+              <ShieldCheck className="size-5 text-primary" />
+              AI, data and trust
+            </h2>
+            <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+              AI is used to draft reminder talking points, reply suggestions, themes and the modeled
+              visibility estimate. The customer still owns the review. We do not send card data to AI
+              providers, and we redact email addresses and phone numbers before AI requests by default.
+            </p>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-border/60 bg-background p-4">
+                <h3 className="flex items-center gap-2 text-sm font-semibold">
+                  <MessageSquareText className="size-4 text-primary" />
+                  What AI processes
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  Feedback text, review drafts, reply drafts, themes and the business profile fields
+                  needed for the estimate. No card numbers, CVV, bank details or WhatsApp access tokens.
+                </p>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-background p-4">
+                <h3 className="flex items-center gap-2 text-sm font-semibold">
+                  <Database className="size-4 text-primary" />
+                  Who processes it
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  Depending on configuration and language: Google Gemini, OpenRouter-routed DeepSeek,
+                  Groq, Sarvam AI and Anthropic. Provider retention and training terms vary by plan.
+                  We do not claim that every provider is zero-retention.
+                </p>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-background p-4">
+                <h3 className="flex items-center gap-2 text-sm font-semibold">
+                  <Trash2 className="size-4 text-primary" />
+                  Storage and deletion
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  Feedback, drafts, replies and insights are stored in our database. You can delete a
+                  business from the dashboard; account deletion is available by email. Meta deletion
+                  callbacks are recorded with a status page. Tax records may be retained as required
+                  by law.
+                </p>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-background p-4">
+                <h3 className="flex items-center gap-2 text-sm font-semibold">
+                  <Users className="size-4 text-primary" />
+                  Consent
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  Account creation requires data-processing and privacy/terms consent. Marketing
+                  consent is separate. Customer feedback consent and WhatsApp opt-in are separate from
+                  marketing consent.
+                </p>
+              </div>
+            </div>
+            <p className="mt-4 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+              We are reviewing our DPDP and cross-border disclosures with a privacy professional.
+              This page describes current practices; it is not a legal compliance certification.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3 text-sm">
+              <Link href="/trust" className="font-medium text-primary underline underline-offset-2">
+                Read the AI &amp; data trust page
+              </Link>
+              <Link href="/privacy" className="font-medium text-primary underline underline-offset-2">
+                Privacy policy
+              </Link>
+              <Link href="/data-deletion" className="font-medium text-primary underline underline-offset-2">
+                Data deletion
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-12 rounded-2xl border border-border/60 bg-card p-6">
+            <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight">
+              <Languages className="size-5 text-primary" />
+              Language coverage, precisely
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              US businesses currently offer English and Spanish. India offers 11 options: English,
+              Spanish, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada.
+              The language selector and AI drafts are implemented; native-language UI strings and
+              keyword analytics coverage vary. Test the exact journeys you plan to sell before a demo.
+            </p>
+          </div>
+
+          <h2 className="mt-16 text-2xl font-bold tracking-tight">Ready to see the full journey?</h2>
+          <p className="mt-3 max-w-2xl text-muted-foreground">
+            Start with a free QR, collect your first feedback, and use the dashboard to see what
+            customers praise, what recurs, and whether the fix held.
+          </p>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <Button render={<Link href="/signup" />} nativeButton={false} size="lg">
               Start free — 2-minute setup
               <ArrowRight className="size-4" />
+            </Button>
+            <Button render={<Link href="/contact" />} nativeButton={false} size="lg" variant="outline">
+              Talk to us
             </Button>
           </div>
           <p className="mt-4 text-sm text-muted-foreground">
@@ -210,39 +422,47 @@ export default function Page() {
               name: "Why not just use Google's free review QR?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Google's free QR opens a blank review box with no guidance, no funnel analytics, no multilingual guidance, no per-touchpoint conversion tracking, and no velocity monitoring. BeyondVyu builds the complete guided system around your Google review link so more customers actually finish leaving their review.",
+                text: "Google's free QR is a direct review destination. BeyondVyu adds the guided customer journey around it: feedback collection, a multilingual guided flow, journey analytics, recurring issue tracking, complaint follow-up and location comparison. Use the free QR if you only need the destination.",
               },
             },
             {
               "@type": "Question",
-              name: "Is BeyondVyu an affordable alternative to traditional enterprise platforms?",
+              name: "Does BeyondVyu gate reviews or push only happy customers to Google?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes. While traditional enterprise platforms require custom sales demos and annual contract commitments, BeyondVyu provides policy-aligned QR-based collection, voice-to-text input, native English & Spanish support, and AI reply drafting starting on a generous Free tier and transparent monthly plans ($29–$99/month) with no long-term contracts.",
+                text: "No. Every customer gets the same Google review path regardless of rating. Private feedback is offered alongside the public option, never as a gate that hides it. There are no incentives and no staff-name prompts.",
               },
             },
             {
               "@type": "Question",
-              name: "How is BeyondVyu architected to comply with FTC rules against review gating?",
+              name: "What does journey analytics mean?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "BeyondVyu is built from the ground up to support authentic, policy-aligned review collection without review gating or suppression. All customers receive the exact same direct Google review link regardless of star rating or feedback sentiment. Private operational feedback is collected alongside public routing, never as a gate that hides Google reviews.",
+                text: "It means tracking visits and QR scans, feedback starts, submissions, Google review taps, and — when your Google Business Profile is connected — synced Google reviews. A Google review tap is not proof that a review was posted; taps and synced reviews are reported separately.",
               },
             },
             {
               "@type": "Question",
-              name: "Does BeyondVyu write reviews for customers?",
+              name: "Is the AI visibility check a live query of ChatGPT, Perplexity or Google AI?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "No. Customers describe their visit in their own words (or speak via microphone), then edit and approve the final review text. AI only creates reminder talking points drawn strictly from what the customer said.",
+                text: "No. It is a modeled estimate: one configured AI model simulates how each engine might answer common customer questions, using your business profile, feedback and synced reviews. Results vary by model and prompt and are not a live query of each AI engine.",
               },
             },
             {
               "@type": "Question",
-              name: "Can BeyondVyu be customized for dental clinics, auto repair shops, or salons?",
+              name: "Does BeyondVyu support team roles and permissions?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes. BeyondVyu dynamically tailors feedback questions based on the business vertical — such as gentle care and hygiene for dental, transparent diagnostics and fair turnaround for auto repair, stylist skill and ambiance for salons, and food quality and atmosphere for restaurants.",
+                text: "Not in the current version. One account manages its business locations. Team roles and per-user permissions are not implemented and are not sold as a current feature.",
+              },
+            },
+            {
+              "@type": "Question",
+              name: "How much does BeyondVyu cost?",
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: "There is a Free plan for one location. Paid US plans are $29/month Starter, $59/month Growth, $99/month Pro and $249/month Restaurant Group (up to 5 locations). India pricing is shown in INR at checkout. Plans are priced per location, not per seat.",
               },
             },
           ],

@@ -171,7 +171,7 @@ secure review link, and shows the result in the dashboard.
 1. Open `https://beyondvyu.com/login` and sign in.
 2. Select the reviewer business. The current production test account has
    `Caesars Palace` (slug `caesars-palace`).
-3. Open **WhatsApp Automation & Marketing**.
+3. Open **WhatsApp automation**.
 4. Show the connected number card: verified name, phone number, status, and
    quality rating.
 5. Open **Contacts**.
@@ -243,7 +243,7 @@ the Tech Provider capability.
 
 1. Open `https://beyondvyu.com/login` and sign in.
 2. Select the reviewer business.
-3. Open **WhatsApp Automation & Marketing**.
+3. Open **WhatsApp automation**.
 4. Briefly show the connected WhatsApp number and verified name.
 5. Open **Templates**.
 6. Show the existing templates and click **Sync from Meta** if needed.
@@ -297,7 +297,7 @@ This account has no SMS OTP or 2FA and has full access to the demo business
 
 1. Sign in at https://beyondvyu.com/login with the credentials above.
 2. Select the business "Caesars Palace".
-3. Open "WhatsApp Automation & Marketing" in the left navigation.
+3. Open "WhatsApp automation" in the left navigation.
 4. On the overview, confirm the connected WhatsApp Business number and its
    verified name/status. This number is connected through Meta Embedded Signup.
 5. Open the "Templates" tab. Confirm that the Utility template named

@@ -234,6 +234,35 @@ export function WhatsAppHeader({
           </Button>
         </div>
       )}
+
+      {/* Launch checklist. Every item is derived from a real connection or
+          webhook-backed message status, so this never claims a delivery that
+          Meta has not confirmed. */}
+      <div className="mt-3 rounded-xl border border-border/70 bg-background/70 p-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Launch checklist
+        </p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <ReadinessItem done={!!isConnected} label="WhatsApp Business Account connected" />
+          <ReadinessItem done={!!connection?.numberRegistered} label="Phone number registered with Meta" />
+          <ReadinessItem done={stats.approvedTemplates > 0} label="At least one approved template" />
+          <ReadinessItem done={stats.optedIn > 0} label="At least one opted-in customer" />
+          <ReadinessItem done={stats.delivered > 0} label="First message confirmed delivered" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ReadinessItem({ done, label }: { done: boolean; label: string }) {
+  return (
+    <div className={`flex items-center gap-2 text-xs ${done ? "text-foreground" : "text-muted-foreground"}`}>
+      {done ? (
+        <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+      ) : (
+        <Clock className="size-3.5 shrink-0 text-muted-foreground/60" />
+      )}
+      <span>{label}</span>
     </div>
   )
 }

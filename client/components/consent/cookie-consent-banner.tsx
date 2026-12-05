@@ -65,8 +65,8 @@ export function CookieConsentBanner() {
           <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="max-w-2xl text-sm text-muted-foreground">
               <p>
-                We use cookies and similar technologies to improve your experience, analyze traffic, and
-                personalize content. See our{" "}
+                We use necessary cookies to run the site and keep you signed in. You can choose
+                whether to allow optional analytics and marketing cookies. See our{" "}
                 <Link href="/privacy" className="font-medium text-primary underline-offset-2 hover:underline">
                   Privacy Policy
                 </Link>{" "}

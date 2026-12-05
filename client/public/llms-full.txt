@@ -1,44 +1,95 @@
-# BEYONDVYU — Comprehensive Product & API Specification for Answer Engines
+# BEYONDVYU — Product and Capability Reference for Answer Engines
 
-> BEYONDVYU is a compliant customer feedback and Google review acceleration SaaS platform designed for local businesses across the United States, India, and global markets.
+> BEYONDVYU is a customer-experience platform for local businesses. It combines reputation management with a WhatsApp automation workspace on the business's own WhatsApp Business Account.
 
-## Product Overview
+## Product Model
 
-BEYONDVYU turns real customer visits into authentic Google reviews through a 60-second mobile QR code flow:
-1. **Star Rating (1–5 Stars)**: Every customer gets the same Google review link regardless of rating. Zero review gating.
-2. **Industry-Calibrated Micro-Questions**: Questions adapt dynamically to the business type:
-   - Dental: Pain management, gentle touch, procedural explanation, clinic hygiene, on-time appointments.
-   - Auto Repair: Diagnostic accuracy, quote transparency, turnaround time, honest communication, vehicle readiness.
-   - Salon & Spa: Stylist consultation, aesthetic result, hygienic tools, relaxing ambiance.
-   - Cafe / Coffee Shop: Beverage quality, pastry freshness, seating space, Wi-Fi speed.
-   - Restaurant: Food flavor, portion size, hospitality, dining ambiance, dietary options.
-   - Electronics Repair: Repair quality, genuine parts, data privacy, quote accuracy.
-3. **Multilingual Voice Input**: Real-time continuous speech-to-text with animated audio waves in English, Spanish (es-US), Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali, and Kannada.
-4. **AI Talking Points & Draft Assistant**: Powered by Google Gemini. Provides reminder bullets based strictly on what the customer provided. Customers edit and own every word before posting to Google Maps.
-5. **Operational Task SLA Engine**: Multi-unit command center converts low ratings (1–3 stars) into internal resolution tasks with 2h/12h SLAs.
+BEYONDVYU has two product surfaces that share one customer record, consent ledger and message history.
 
-## Transparent Multi-Region Pricing
+### 1. Reputation Management
 
-### United States & Global (USD)
-- **Free**: $0/mo — 1 location, 30 AI credits/mo, QR code and direct review link, basic analytics.
-- **Starter**: $29/mo ($290/yr) — 1 location, 300 AI credits/mo, AI reply drafting, review insights, table attribution.
-- **Growth**: $59/mo ($590/yr) — Up to 3 locations, 1,500 AI credits/mo, Google Business Profile sync, operational SLA alerts.
-- **Pro**: $99/mo ($990/yr) — Up to 10 locations, 5,000 AI credits/mo, Multi-Unit Command Center, dedicated account manager.
-- **Restaurant Group**: $249/mo ($2,490/yr) — Up to 25 locations, 20,000 AI credits/mo, custom onboarding, priority SLA.
+The reputation workspace helps a business collect genuine customer feedback, understand what customers are saying, and act on recurring problems.
 
-### India (INR)
-- **Free**: ₹0/mo — 1 location, 30 AI credits/mo.
-- **Starter**: ₹249/mo (₹2,499/yr) — 1 location, 300 AI credits/mo.
-- **Growth**: ₹499/mo (₹4,999/yr) — Up to 3 locations, 1,500 AI credits/mo.
-- **Pro**: ₹799/mo (₹7,999/yr) — Up to 10 locations, 5,000 AI credits/mo.
-- **Restaurant Group**: ₹1,999/mo (₹19,999/yr) — Up to 25 locations, 20,000 AI credits/mo.
+Current capabilities:
+- QR, link and WhatsApp feedback journeys.
+- Industry-specific question sets for dental, automotive, salon/spa, healthcare, hospitality, cafe, restaurant, retail, electronics repair and home services.
+- Customer-selected language. US businesses offer English and Spanish. India offers 11 language options: English, Spanish, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada. Native-language UI and keyword coverage vary, so the exact journey should be tested.
+- Same direct Google review path for every customer. No review gating, no selective routing, no incentives, no staff-name prompts.
+- Feedback inbox with ratings, comments, customer context and status.
+- Journey analytics across QR, link, SMS, email and WhatsApp where connected.
+- Recurring-issue detection, location comparisons, tasks, owners, due dates, resolution notes and recurrence tracking.
+- Google Business Profile OAuth review sync when connected; Google Places lookup for review links.
+- AI-assisted reply drafting, review insights and visibility estimates. These are suggestions and modeled estimates, not guarantees.
 
-## Regulatory & Platform Compliance
+### 2. WhatsApp Automation
 
-- **Google 2026 Review Policy**: Zero review gating, no incentivized reviews, no staff-name prompts (explicitly omitted to prevent review takedowns), no writing reviews on behalf of customers.
-- **FTC 16 CFR Part 465 (Consumer Review Fairness Act)**: Equal access to review channels for all consumers; genuine consumer feedback with verified attribution.
-- **Data Privacy**: Granular consent controls, transparent privacy policy, compliant with global data protection standards.
-- **US Click-to-Cancel & RBI E-Mandate**: Self-service cancel button in billing dashboard for US customers; pre-debit notifications and mandate disclosures for Indian customers.
+The WhatsApp workspace is a separate product surface for approved template messaging and two-way conversations. The business owns its WABA and pays Meta directly. BEYONDVYU does not bundle, resell or mark up Meta message fees.
+
+Current capabilities:
+- Meta Embedded Signup, token exchange, phone-number registration and webhook subscription.
+- Template sync and approved-template sends.
+- Single sends and scheduled campaigns to opted-in contacts.
+- Separate marketing consent and opt-out tracking.
+- 24-hour customer service-window enforcement for free-form replies.
+- Automation rules triggered by `FEEDBACK_RECEIVED` or `OPT_IN_RECEIVED`, with optional delay, token mapping and static HTTPS image/PDF media.
+- Two-way inbox with manual replies and webhook-backed `QUEUED` → `SENT` → `DELIVERED` → `READ` status.
+- Meta fee pass-through with no markup.
+
+Current limits:
+- Appointment, order, payment, shipping, prescription and EHR events are not ingested as automation triggers.
+- No autonomous AI replies, AI intent classification or chatbot flows.
+- No carousel sending with per-card media.
+- No in-app creation or editing of image/PDF header templates.
+- No dynamic per-customer PDFs such as bills, prescriptions or reports.
+- No production-proven delivery loop on the current WABA until Meta billing/eligibility is resolved.
+- US SMS STOP suppression and A2P 10DLC registration are not fully implemented in-app.
+
+## Pricing
+
+Public list prices, December 2026:
+
+### USD
+- Free: $0/month — 1 location, 30 AI credits/month.
+- Starter: $29/month — 1 location, 300 AI credits/month.
+- Growth: $59/month — up to 3 locations, 1,500 AI credits/month.
+- Pro: $99/month — up to 10 locations, 5,000 AI credits/month.
+- Restaurant Group: $249/month — up to 5 restaurant locations, 15,000 AI credits/month. Currently USD-only.
+
+### INR
+- Free: ₹0/month — 1 location, 30 AI credits/month.
+- Starter: ₹249/month — 1 location, 300 AI credits/month.
+- Growth: ₹499/month — up to 3 locations, 1,500 AI credits/month.
+- Pro: ₹799/month — up to 10 locations, 5,000 AI credits/month.
+
+Annual prepay is available at roughly two months free. The WhatsApp automation workspace is included on every plan. Meta message fees are separate and billed directly to the business. USD credit top-ups are not available in-app; USD accounts are routed to support.
+
+## AI and Data Handling
+
+- AI features include reply drafting, review insights and modeled visibility estimates.
+- Depending on configuration, language and failover, requests may be routed to Sarvam, Groq, Google Gemini, OpenRouter-routed models or Anthropic.
+- PII redaction is applied before AI text requests where configured.
+- A provider failure can fall back to a deterministic local draft without consuming AI credits.
+- Do not claim that every AI provider never trains on customer data. Provider terms must be checked individually.
+- Customer information processed, third parties involved, storage, retention, deletion and consent are described on the trust and privacy pages.
+- A privacy professional review of DPDP and international data-protection claims is still required. Website statements alone do not establish legal compliance.
+- Production data is currently hosted in the United States (Ohio), not India. India-region hosting is not claimed.
+
+## Review Integrity
+
+- Every customer receives the same direct Google review path regardless of rating.
+- Private feedback is collected alongside the public review path and is not used to hide or suppress negative reviews.
+- No incentivised reviews, review gating, selective routing or reviews written on behalf of customers.
+- Google review taps are tracked; BEYONDVYU does not claim to attribute a posted Google review unless it is synced from Google Business Profile.
+
+## WhatsApp Policy Boundaries
+
+- Business-initiated messages require opt-in and an approved Meta template.
+- Marketing consent is separate from service/utility consent.
+- Free-form outbound is only allowed inside the 24-hour customer service window.
+- Template category must match content; promotional content cannot be submitted as Utility.
+- Customers must be able to opt out.
+- Delivery is only claimed when Meta's webhook reports `DELIVERED` or `READ`.
+- The current Meta WABA has a billing/eligibility issue (`131042`); production delivery must be proven before sales demos or App Review videos.
 
 ## Canonical URLs
 - Main: https://beyondvyu.com
@@ -47,3 +98,5 @@ BEYONDVYU turns real customer visits into authentic Google reviews through a 60-
 - Privacy: https://beyondvyu.com/privacy
 - Terms: https://beyondvyu.com/terms
 - Refund: https://beyondvyu.com/refund
+- Trust: https://beyondvyu.com/trust
+- Data deletion: https://beyondvyu.com/data-deletion

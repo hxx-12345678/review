@@ -315,7 +315,7 @@ Meta signup popup requires HTTPS.
 
 ### E. Per-business onboarding
 
-1. The owner opens **Dashboard → WhatsApp Marketing** and clicks **Connect
+1. The owner opens **Dashboard → WhatsApp automation** and clicks **Connect
    WhatsApp**.
 2. They sign in to Meta and choose their business portfolio.
 3. They either connect an existing WhatsApp Business app number (coexistence)

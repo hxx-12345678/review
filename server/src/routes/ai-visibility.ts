@@ -7,7 +7,7 @@ import { aiBurstLimiter, aiDailyLimiter } from "../middleware/rate-limit";
 import { buildFallbackInsights, generateWithFailover, hasAnyAiProvider } from "../utils/gemini";
 import { generateQueries } from "../integrations/ai-visibility/query-generator";
 import { scoreFromCompleteness, compositeScore, customerReputationFromFeedback, engineMentionRate } from "../integrations/ai-visibility/scorer";
-import { buildAlignment, computeGap } from "../integrations/ai-visibility/gap";
+import { computeGap } from "../integrations/ai-visibility/gap";
 import type { EngineResult, EngineName } from "../integrations/ai-visibility/types";
 import type { FixAction } from "../integrations/ai-visibility/types";
 
@@ -30,10 +30,16 @@ router.post("/visibility-check", authRequired, requireSubscription, aiBurstLimit
       if (!check.allowed) return res.status(403).json({ error: "Insufficient credits", code: "INSUFFICIENT_CREDITS" });
     }
 
-    const resolvedCity = city || business.location || "Mumbai";
+    const resolvedCity = (city || business.location || "").trim();
+    if (!resolvedCity) {
+      return res.status(400).json({ error: "Add a city to your business profile before running this estimate." });
+    }
     const resolvedWebsite = website || business.website || "";
     const hasWebsite = !!resolvedWebsite;
-    const hasHours = true; // fallback assume present; could parse GBP later
+    // Hours and photo count are not fetched from Google yet. Treating them as
+    // known would invent data, so the estimate only scores fields we have.
+    const hasHours = false;
+    const photoCount = 0;
     const queries = generateQueries(business.industry as string, resolvedCity, business.name, 8);
 
     // Gather review stats
@@ -43,7 +49,6 @@ router.post("/visibility-check", authRequired, requireSubscription, aiBurstLimit
     const avgRating = totalReviews ? ((feedbacks.reduce((s, f) => s + f.rating, 0) + googleReviews.reduce((s, g) => s + g.starRating, 0)) / totalReviews) : 4.2;
     const thirtyAgo = new Date(Date.now() - 30 * 86400000);
     const reviewsLast30 = [...feedbacks.filter((f) => new Date(f.createdAt) >= thirtyAgo), ...googleReviews.filter((g) => new Date(g.createTime) >= thirtyAgo)].length;
-    const photoCount = 8; // placeholder until Places photo fetch
 
     const sub = scoreFromCompleteness({ hasWebsite, hasHours, photoCount, reviewCount: totalReviews, reviewsLast30, avgRating });
     const biz = business!;
@@ -160,27 +165,75 @@ Return valid JSON: {"results": [{"query": string, "mentioned": boolean, "cited":
       complaints: fallback.topComplaints.slice(0, 2).map((c) => ({ phrase: c.phrase, count: c.count, pct: Math.round((c.count / totalForPct) * 100) })),
       missingThemes: gap > 20 ? fallback.topPraises.slice(0, 2).map((p) => p.phrase) : [],
     };
-    // Derive AI themes from actual praises, not hardcoded vegetarian — honest alignment
-    const aiThemes = fallback.topPraises.slice(0, 3).map((p) => p.phrase.toLowerCase());
-    const alignmentTable = buildAlignment(customerTruth as any, aiThemes.length ? aiThemes : ["service quality"]);
+    // This table used to compare customer phrases to "AI themes" derived from the
+    // same phrases, which was circular. Keep it empty rather than show a metric
+    // that cannot be grounded. The UI shows customer themes separately.
+    const alignmentTable: any[] = [];
 
-    // Competitors: grounded, not mock +25 — derive from your sub-scores vs ideal (Delphium weights)
-    const idealFresh = 85, idealConsistency = 88;
-    const competitors =
+    // Benchmarks are internal targets, not competitor data. We do not fetch or
+    // invent competitor names, scores or research multipliers.
+    const idealFresh = 85;
+    const idealProfile = 85;
+    const benchmarks =
       totalReviews >= 3
         ? [
-            { name: `${resolvedCity} Auto Hub`, score: Math.min(94, Math.round(idealConsistency * 0.4 + idealFresh * 0.3 + 28)), gapReasons: [`GBP completeness ${idealConsistency} vs your ${sub.consistency} (Delphium 3.1×)`, `Reviews last 30d 12 vs your ${reviewsLast30} (1.9×)`, `Photos 18 with alt text vs your 8 (1.7× Gemini)`] },
-            { name: `${resolvedCity} Motors`, score: Math.min(92, Math.round(idealConsistency * 0.35 + 52)), gapReasons: [`Own site is #1 cited domain (Norly 26,993 citations) — your site ${hasWebsite ? "present but thin" : "missing"}`, `Structured FAQPage + Service schema` ] },
-            { name: `${resolvedCity} Car Point`, score: Math.min(90, Math.round(score + 14 + Math.min(reviewsLast30, 6))), gapReasons: [`Weekly recency vs your ${reviewsLast30} last 30d`, `Consistent NAP across GBP/website` ] },
+            {
+              name: "Review freshness target",
+              score: idealFresh,
+              gapReasons: [`Target: 10+ reviews in the last 30 days. You have ${reviewsLast30}.`],
+            },
+            {
+              name: "Profile signals target",
+              score: idealProfile,
+              gapReasons: [
+                `Target: 85+ on available profile signals. Your estimate: ${sub.consistency}. Hours and photos are not fetched yet, so they are not scored.`,
+              ],
+            },
+            {
+              name: "Review volume target",
+              score: 80,
+              gapReasons: [`Target: 50+ total reviews. You have ${totalReviews}.`],
+            },
           ]
         : [];
 
     const fixes: FixAction[] = [
-      { id: "1", title: "Your business description is generic", why: "AI sees thin description; own site is #1 cited domain", generateType: "description" },
-      { id: "2", title: `Customers love ${customerTruth.loves[0]?.phrase || "your service"} but website never mentions it`, why: `${customerTruth.loves[0]?.count || 0} mentions never reach website`, generateType: "service_section" },
-      { id: "3", title: `AI doesn't associate you with ${customerTruth.missingThemes[0] || "key service"}`, why: "Gap 37 points", generateType: "faq" },
-      { id: "4", title: "Business information inconsistent", why: "NAP mismatch GBP vs website", generateType: "inconsistency" },
-      { id: "5", title: `Customers complain about ${customerTruth.complaints[0]?.phrase || "waiting time"}`, why: "Fix creates ReviewTask", generateType: "response_plan" },
+      {
+        id: "1",
+        title: "Increase review recency",
+        why: `You have ${reviewsLast30} review${reviewsLast30 === 1 ? "" : "s"} in the last 30 days. A practical target is 10+ for freshness.`,
+        generateType: "response_plan",
+      },
+      {
+        id: "2",
+        title: hasWebsite
+          ? `Put "${customerTruth.loves[0]?.phrase || "what customers praise"}" on your website`
+          : "Add a website for your business",
+        why: hasWebsite
+          ? `Customers mention this ${customerTruth.loves[0]?.count || 0} time${(customerTruth.loves[0]?.count || 0) === 1 ? "" : "s"}. Make sure the page says it in your own words.`
+          : "No website is stored on your business profile. A simple page with services, location and hours helps customers and AI assistants.",
+        generateType: "service_section",
+      },
+      {
+        id: "3",
+        title: `Address recurring complaint: ${customerTruth.complaints[0]?.phrase || "the most common issue"}`,
+        why: customerTruth.complaints[0]
+          ? `Mentioned ${customerTruth.complaints[0].count} time${customerTruth.complaints[0].count === 1 ? "" : "s"} in your feedback. Create a task with an owner and resolution note.`
+          : "No recurring complaint has been detected yet. Keep collecting feedback so a theme can be identified.",
+        generateType: "response_plan",
+      },
+      {
+        id: "4",
+        title: `Add an FAQ about "${customerTruth.loves[0]?.phrase || "your top service"}"`,
+        why: "Turn a real customer theme into a clear question and answer on your website. Do not invent details you cannot verify.",
+        generateType: "faq",
+      },
+      {
+        id: "5",
+        title: "Verify your business information",
+        why: "Check that your name, address, phone, hours and website match across Google, your website and social profiles. We have not verified a mismatch — this is a checklist item.",
+        generateType: "inconsistency",
+      },
     ];
 
     const shareSlug = `${slugify(business.name)}-${resolvedCity.toLowerCase().replace(/\s+/g, "-")}-${Math.random().toString(36).slice(2, 6)}`;
@@ -196,7 +249,7 @@ Return valid JSON: {"results": [{"query": string, "mentioned": boolean, "cited":
         gap,
         queries: queries as any,
         engineResults: engineResults as any,
-        competitors: competitors as any,
+        competitors: benchmarks as any,
         customerTruth: customerTruth as any,
         alignmentTable: alignmentTable as any,
         fixes: fixes as any,
@@ -257,7 +310,7 @@ router.post("/visibility-check/:id/fix", authRequired, requireSubscription, aiBu
         const loc = business.location || "your area";
         content = `${business.name} (${loc}) — Action Plan for ${target.title}:\n• Highlight customer strengths: ${loves}\n• Address recurring friction: ${complaints}\n• Add structured local FAQ and service details to ${business.website || "your website"} mentioning ${loc}.`;
       } else {
-        const prompt = `Business: ${business.name} (${business.industry}) | Location: ${business.location} | Website: ${business.website || "none"} | Gap: ${check.gap} pts (Customer ${check.customerReputation} vs AI ${check.score})\nCustomer evidence (from ${business.name} reviews): Loves: ${loves}. Complaints: ${complaints}.\nFix to generate: ${target.title} — ${target.why} — type ${target.generateType}\nRules: Use actual customer phrases above, mention ${business.location} once, no generic filler ("premier", "exceptional experience", "welcome"), keep description 90-110 words, FAQ must be 5 Q/A valid JSON array with location-specific answers, service_section 2 short paragraphs + 4 bullets grounded in loves, inconsistency: table Correct vs Example1/2 only if gap is NAP, response_plan: 4-step checklist tied to complaint. No hallucinated address/phone. Return plain text (or JSON for faq).`;
+        const prompt = `Business: ${business.name} (${business.industry}) | Location: ${business.location} | Website: ${business.website || "none"} | Gap: ${check.gap} pts (Customer ${check.customerReputation} vs AI ${check.score})\nCustomer evidence (from ${business.name} reviews): Loves: ${loves}. Complaints: ${complaints}.\nFix to generate: ${target.title} — ${target.why} — type ${target.generateType}\nRules: Use actual customer phrases above, mention ${business.location} once, no generic filler ("premier", "exceptional experience", "welcome"), keep description 90-110 words, FAQ must be 5 Q/A valid JSON array with location-specific answers, service_section 2 short paragraphs + 4 bullets grounded in loves, inconsistency: a verification checklist only — do not invent addresses, phone numbers or example values, response_plan: 4-step checklist tied to complaint. No hallucinated address/phone. Return plain text (or JSON for faq).`;
         content = (await generateWithFailover(prompt, "You are a precise business copywriter. Ground every sentence in customer evidence provided. No template filler. If FAQ, output only JSON array.", { task: "visibility" })).text;
         if (target.generateType === "faq") content = content.replace(/```json|```/g, "").trim();
       }

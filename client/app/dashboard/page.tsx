@@ -135,7 +135,8 @@ if (!biz) {
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Get started with your first business</h2>
           <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-            Add your business to start collecting Google reviews, generating QR codes, and tracking feedback.
+            Add your business to collect customer feedback, create QR and link journeys, and connect
+            your own WhatsApp Business number for template-based customer messaging.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3">
@@ -202,13 +203,14 @@ if (!biz) {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <p className="text-sm font-semibold text-foreground">WhatsApp Automation &amp; Marketing</p>
+                <p className="text-sm font-semibold text-foreground">WhatsApp automation</p>
                 <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  New
+                  Core product
                 </span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Send seasonal wishes and exclusive offers, review requests, and payment reminders directly to your customers.
+                Your own WABA for approved template campaigns, review requests, payment reminders,
+                offers and two-way replies. Appointment or order triggers need an integration.
               </p>
             </div>
           </div>

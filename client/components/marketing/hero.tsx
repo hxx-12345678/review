@@ -3,11 +3,11 @@ import {
   ArrowRight,
   BarChart3,
   CheckCircle2,
-  Languages,
+  MessageSquareText,
   Play,
-  QrCode,
   ShieldCheck,
   Sparkles,
+  Wrench,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ReviewShowcase } from "@/components/marketing/review-showcase"
@@ -37,28 +37,27 @@ export function Hero() {
             {/* Badge pill */}
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold tracking-wide text-white/80 backdrop-blur-sm">
               <ShieldCheck className="size-3.5 text-primary" />
-              Feedback → fix → proof · Policy-first by design
+              Customer feedback → review intelligence → business improvement
             </div>
 
             {/* Outcome-driven headline */}
             <h1 className="speakable mt-7 text-balance text-[2.3rem] font-bold leading-[1.05] tracking-[-0.03em] text-white sm:text-6xl lg:text-[4.15rem]">
-              Turn real customer experiences{" "}
-              <span className="text-gradient">into authentic Google reviews</span>
+              Understand every customer experience.{" "}
+              <span className="text-gradient">Build a stronger business.</span>
             </h1>
 
-            {/* Pain-point subheadline */}
+            {/* Positioning subheadline */}
             <p className="speakable mt-6 w-full max-w-xl text-pretty text-base leading-relaxed text-white/70 sm:text-lg">
-              Collect honest feedback by QR, WhatsApp or link in <strong className="text-white">60 seconds</strong>.
-              Fix what went wrong, see whether the fix held, and let every guest tell their story in their own words
-              — in English, Hinglish, Hindi or a regional language.
+              Collect genuine feedback, identify recurring problems, and make it easier for customers to share
+              their experiences through one simple multilingual platform.
             </p>
 
-            {/* Three proof points */}
+            {/* Three positioning pillars */}
             <div className="mt-6 grid max-w-xl grid-cols-3 gap-2 sm:gap-2.5">
               {[
-                { icon: QrCode, title: "60-second flow", sub: "QR, link or WhatsApp" },
-                { icon: Languages, title: "10 languages", sub: "guest's own words" },
-                { icon: ShieldCheck, title: "No gating", sub: "same path for everyone" },
+                { icon: MessageSquareText, title: "Customer feedback", sub: "Guided QR, link & WhatsApp" },
+                { icon: BarChart3, title: "Review intelligence", sub: "Themes, velocity & drop-off" },
+                { icon: Wrench, title: "Business improvement", sub: "Owned tasks & resolution" },
               ].map((item) => (
                 <div
                   key={item.title}
@@ -116,7 +115,7 @@ export function Hero() {
               <span aria-hidden="true">·</span>
               <span>UPI &amp; cards via Razorpay</span>
               <span aria-hidden="true">·</span>
-              <span>DPDP controls</span>
+              <span>Consent-first</span>
             </p>
           </div>
 

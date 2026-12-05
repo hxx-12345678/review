@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { MarketingFooter } from "@/components/marketing/marketing-footer";
 import { JsonLd } from "@/components/json-ld";
@@ -6,7 +7,7 @@ import { JsonLd } from "@/components/json-ld";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "BEYONDVYU Privacy Policy — how we collect, use, store, and protect your personal data in compliance with global privacy standards, GDPR, and the DPDP Act.",
+    "BEYONDVYU Privacy Policy — what personal data we collect, how we use it, which providers process it, where it is hosted, how long we keep it, and how deletion and consent work. Current practices, with review status disclosed.",
   alternates: { canonical: "https://beyondvyu.com/privacy" },
   robots: { index: true, follow: true },
 };
@@ -17,67 +18,94 @@ export default function PrivacyPage() {
       <MarketingHeader />
       <main className="mx-auto w-full max-w-3xl flex-1 min-w-0 overflow-hidden px-4 py-10 sm:px-6 sm:py-16">
         <h1 className="mb-2 text-3xl font-bold">Privacy Policy</h1>
-        <p className="mb-8 text-sm text-muted-foreground">
-          Last updated: September 22, 2026
+        <p className="mb-6 text-sm text-muted-foreground">
+          Last updated: December 4, 2026
         </p>
+
+        <div className="mb-8 rounded-2xl border border-amber-500/30 bg-amber-500/[0.06] p-4 text-sm leading-relaxed text-muted-foreground">
+          <strong className="text-foreground">Review status:</strong> this policy describes our current
+          practices. We are reviewing our DPDP Act and international data-protection disclosures with a
+          privacy professional. This page is not a legal compliance certification, and it does not
+          replace advice for your own business.
+        </div>
 
         <section className="mb-8 space-y-4">
           <h2 className="text-xl font-semibold">1. Overview</h2>
           <p>
-            BEYONDVYU (&ldquo;we,&rdquo; &ldquo;us,&rdquo; or &ldquo;our&rdquo;) is committed to
-            protecting your privacy. This policy explains how we collect, use, store, process, and
-            protect your personal data when you use our review management platform. It is designed
-            to comply with the <strong>Digital Personal Data Protection Act, 2023 (DPDP Act)</strong> of
-            India and is aligned with the <strong>DPDP Rules, 2025</strong> (notified November 2025;
-            core fiduciary duties enforceable in phases through May 2027), along with other
-            applicable privacy laws.
+            BEYONDVYU (&ldquo;we,&rdquo; &ldquo;us,&rdquo; or &ldquo;our&rdquo;) provides customer
+            feedback, review intelligence and business-improvement software. This policy explains what
+            personal data we collect, why we collect it, who processes it, where it is hosted, how long
+            we keep it, and how you can exercise your rights.
+          </p>
+          <p>
+            We aim to follow the <strong>Digital Personal Data Protection Act, 2023 (DPDP Act)</strong>{" "}
+            of India and other laws that apply to our users. Because our practices and provider terms
+            are still being reviewed, we describe them as they are today rather than claiming a
+            certification.
           </p>
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">2. Data Fiduciary &amp; Contact Information</h2>
+          <h2 className="text-xl font-semibold">2. Roles and contact</h2>
           <p>
-            BEYONDVYU is the <strong>Data Fiduciary</strong> under the DPDP Act. For any
-            privacy-related inquiries, grievances, or requests to exercise your rights:
+            For account and business data, BEYONDVYU generally acts as the{" "}
+            <strong>Data Fiduciary</strong> (the entity deciding why and how the data is processed). For
+            customer feedback that a business collects through BEYONDVYU, the business generally
+            decides the purpose and BEYONDVYU acts as a <strong>processor</strong> on the
+            business&apos;s behalf. The exact role can depend on the feature and the law that applies.
           </p>
           <ul className="list-disc space-y-1 pl-6 text-sm">
             <li>
-              <strong>Email:</strong>{" "}
+              <strong>Privacy contact:</strong>{" "}
               <a href="mailto:privacy@beyondvyu.com" className="text-primary underline-offset-2 hover:underline">
                 privacy@beyondvyu.com
               </a>
             </li>
             <li>
-              <strong>Grievance Officer:</strong> Contact us at privacy@beyondvyu.com —
-              complaints will be acknowledged within 24 hours and resolved within 30 days as
-              required by the DPDP Act.
+              <strong>Grievance Officer:</strong> contact us at privacy@beyondvyu.com. We aim to
+              acknowledge complaints within 24 hours and resolve them within 30 days.
             </li>
           </ul>
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">3. Personal Data We Collect</h2>
-          <p>We collect only the personal data necessary to provide our services:</p>
+          <h2 className="text-xl font-semibold">3. Personal data we collect</h2>
+          <p>We collect only the data needed to provide the service:</p>
           <ul className="list-disc space-y-1 pl-6 text-sm">
             <li>
-              <strong>Account Data:</strong> name, email address, phone number, and password
-              (password is hashed with bcrypt — never stored in plain text)
+              <strong>Account data:</strong> name, email address, phone number, and password. Passwords
+              are hashed with bcrypt (cost factor 12) and are never stored in plain text.
             </li>
             <li>
-              <strong>Business Data:</strong> business name, address, phone number, website, Google
-              Place ID, and Google Review URL
+              <strong>Business data:</strong> business name, address, phone number, website, industry,
+              Google Place ID, Google review URL, branding settings and template text.
             </li>
             <li>
-              <strong>Customer Feedback Data:</strong> ratings, comments, review drafts, and
-              feedback submitted through our platform
+              <strong>Customer feedback data:</strong> star rating, selected answers, free-text
+              comments, review drafts, touchpoint, optional customer name and optional private note.
             </li>
             <li>
-              <strong>Usage Data:</strong> QR code scans, page visits, feature interactions, and
-              platform activity logs
+              <strong>WhatsApp data:</strong> phone number, opt-in/opt-out status, message content,
+              template status and delivery events when you connect your own WhatsApp Business account.
             </li>
             <li>
-              <strong>Payment Data:</strong> Razorpay subscription and payment identifiers
-              <em> (we never store credit/debit card numbers, CVV, or bank account details)</em>
+              <strong>Usage data:</strong> QR scans, page visits, feature interactions, review clicks,
+              task activity and platform logs.
+            </li>
+            <li>
+              <strong>AI request data:</strong> the text needed for an AI feature (for example feedback
+              text, a prompt and the generated output). We redact email addresses and phone numbers
+              before AI requests by default. We do not send card numbers, CVV, bank details, passwords
+              or WhatsApp access tokens to AI providers.
+            </li>
+            <li>
+              <strong>Payment data:</strong> Razorpay subscription and payment identifiers, invoice
+              amount, currency, status and tax details. We never store card numbers, CVV, expiry dates
+              or bank account details.
+            </li>
+            <li>
+              <strong>Consent and deletion records:</strong> consent type, granted/withdrawn status,
+              context, IP address, user agent, and deletion-request status.
             </li>
           </ul>
         </section>
@@ -85,249 +113,266 @@ export default function PrivacyPage() {
         <section className="mb-8 space-y-4">
           <h2 className="text-xl font-semibold">4. Consent</h2>
           <p>
-            Under the DPDP Act, we collect your personal data only after obtaining your{" "}
-            <strong>free, specific, informed, unconditional, and unambiguous consent</strong>. You
-            are required to:
+            We use separate consent steps rather than one blanket checkbox:
           </p>
           <ul className="list-disc space-y-1 pl-6 text-sm">
             <li>
-              Explicitly consent to data processing before creating an account (no pre-ticked
-              checkboxes)
+              <strong>Account:</strong> data-processing consent and privacy/terms acceptance are
+              required at signup. Marketing email consent is optional and separate.
             </li>
             <li>
-              Accept our Privacy Policy and Terms of Service before using the platform
+              <strong>Customer feedback:</strong> the customer must check a consent box before
+              submitting feedback. The feedback is shared with the business whose flow they used.
+            </li>
+            <li>
+              <strong>WhatsApp:</strong> the customer opts in separately. Marketing messages require a
+              second, separate opt-in. A phone number typed without WhatsApp consent is not stored for
+              WhatsApp.
+            </li>
+            <li>
+              <strong>Cookies:</strong> necessary cookies are always on for authentication and
+              sessions. The cookie preferences panel records optional analytics/marketing choices.
             </li>
           </ul>
           <p className="mt-3">
-            You may <strong>withdraw your consent at any time</strong> with the same ease as you
-            gave it. Withdrawing consent does not affect the lawfulness of processing carried out
-            before the withdrawal. To withdraw consent, visit your account settings or email
-            privacy@beyondvyu.com.
+            You can withdraw consent at any time with the same ease as you gave it. Withdrawal does
+            not affect processing carried out before withdrawal. To withdraw, use the relevant
+            preference or email privacy@beyondvyu.com.
           </p>
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">5. Purpose of Data Processing</h2>
-          <p>We use your personal data only for the following purposes:</p>
+          <h2 className="text-xl font-semibold">5. Why we process data</h2>
           <ul className="list-disc space-y-1 pl-6 text-sm">
-            <li>To create and manage your account</li>
-            <li>To provide review management services (review requests, feedback collection, AI drafts)</li>
-            <li>To send service-related notifications (new feedback, review reminders)</li>
-            <li>To generate aggregated analytics and insights (anonymized where possible)</li>
-            <li>To comply with legal and regulatory obligations</li>
-            <li>
-              With separate, specific consent: to send marketing updates, tips, and product
-              announcements (you may opt out at any time)
-            </li>
+            <li>To create, secure and manage your account.</li>
+            <li>To provide feedback collection, QR/link flows, review handoff, reply drafting and dashboards.</li>
+            <li>To generate AI-assisted talking points, drafts, replies, themes and the modeled AI visibility estimate.</li>
+            <li>To send service messages (new feedback, task reminders, owner digests) and, with separate consent, marketing messages.</li>
+            <li>To produce aggregated analytics and business reports.</li>
+            <li>To detect abuse, prevent fraud and maintain platform security.</li>
+            <li>To comply with legal, tax and accounting obligations.</li>
           </ul>
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">6. Data Sharing &amp; Disclosure</h2>
+          <h2 className="text-xl font-semibold">6. Who processes data</h2>
           <p>
-            We <strong>do not sell</strong> your personal data. We share data only with:
+            We do not sell personal data. We share only what is needed for a feature, with:
           </p>
           <ul className="list-disc space-y-1 pl-6 text-sm">
             <li>
-              <strong>Razorpay</strong> (payment processing) — only Razorpay subscription/payment IDs are stored in our
-              database; no card numbers, CVV, or bank details. Razorpay, as payment system operator, stores payment data in India per RBI requirements.
+              <strong>Render</strong> — application hosting and PostgreSQL database, currently in the
+              United States (Ohio region).
             </li>
             <li>
-              <strong>Google</strong> — only when you choose to redirect customers to Google Reviews
-              or connect Google Business Profile (subject to Google&apos;s own terms and privacy policy)
+              <strong>Razorpay</strong> — payment processing, subscriptions and invoices. Razorpay, as
+              a payment system operator, stores payment data in India per RBI requirements. We store
+              only Razorpay identifiers and invoice metadata.
             </li>
             <li>
-              <strong>AI providers (Google Gemini, with OpenRouter-routed DeepSeek failover)</strong> — customer feedback text you choose to process with AI features
-              is transmitted for inference only to generate talking points, drafts, replies and insights. Primary inference is Google Gemini;
-              if it is rate-limited or unreachable, requests fail over to DeepSeek via OpenRouter — inference only in both cases.
-              We do not authorize use of your data to train models. See Terms §9 for details, retention, and your deletion rights.
+              <strong>Google</strong> — Google Business Profile / Places when you connect them, and
+              Google Gemini for some AI features. Google&apos;s own terms and privacy policy apply.
             </li>
             <li>
-              <strong>Meta / WhatsApp Business Platform</strong> — only if you connect a WhatsApp Business number and your
-              customers/owners have opted in. Message content follows Meta&apos;s template and data policies; per-message
-              rates apply. No auto-delivery happens until you connect and opt in.
+              <strong>AI providers</strong> — depending on configuration, language and failover:
+              Google Gemini, OpenRouter-routed DeepSeek, Groq, Sarvam AI and Anthropic. They receive
+              the text needed for the requested output. Provider retention and training terms vary by
+              plan; we do not claim that every provider is zero-retention or never trains on data.
             </li>
             <li>
-              <strong>SMS provider</strong> — phone numbers and message text for review requests you explicitly send.
-              Promotional SMS needs TRAI-registered headers/templates and recipient consent; transactional/service SMS
-              follows your provider&apos;s DLT requirements.
+              <strong>Meta / WhatsApp Business Platform</strong> — only when you connect your own
+              WhatsApp Business account and a customer/owner has opted in. Message content follows
+              Meta&apos;s template and data policies; per-message rates apply.
             </li>
             <li>
-              <strong>Service providers</strong> — hosting, email delivery, and analytics
-              under strict data processing agreements
+              <strong>SMS providers</strong> — Twilio for US numbers and our Indian DLT gateway for
+              India. Phone numbers and message text are shared to deliver messages you explicitly
+              send. US A2P 10DLC registration, STOP suppression and Indian DLT requirements are
+              handled separately from this policy.
+            </li>
+            <li>
+              <strong>Email provider</strong> — our configured SMTP provider processes email addresses
+              and message content for service and owner-digest email.
             </li>
             <li>
               <strong>Law enforcement</strong> — only when required by applicable law or valid legal
-              process
+              process.
             </li>
           </ul>
-        </section>
-
-        <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">7. Data Hosting &amp; Transfers</h2>
-          <p>
-            Our database infrastructure uses India-region cloud services (AWS ap-south-1 / Mumbai), and payment data
-            stays in India via Razorpay as required of payment system operators under the RBI April 2018 circular.
-          </p>
-          <p>
-            The DPDP Act (Section 16) does not impose a blanket &ldquo;all personal data must always stay in
-            India&rdquo; rule — it permits transfers outside India except to countries the Central Government
-            restricts. Where our subprocessors (e.g. Google AI inference, email delivery) process data outside
-            India, we rely on this framework plus contractual safeguards, data minimisation, and your consent.
-            AI inference data is not retained for training; deletion requests propagate per our processor terms.
+          <p className="mt-3">
+            We are reviewing our subprocessor contracts and will update this policy as those reviews
+            are completed.
           </p>
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">8. Data Security</h2>
-          <p>We implement industry-standard security measures:</p>
+          <h2 className="text-xl font-semibold">7. Hosting and cross-border processing</h2>
+          <p>
+            Our application and primary database are hosted by <strong>Render in the United States
+            (Ohio region)</strong>. Payment processing is handled by Razorpay, which stores payment
+            data in India as required of payment system operators. AI providers, email delivery and
+            some support tools may process data in other countries.
+          </p>
+          <p>
+            The DPDP Act does not impose a blanket rule that all personal data must stay in India; it
+            permits transfers except to countries the Central Government restricts. We are reviewing
+            our cross-border disclosures and contractual safeguards with a privacy professional. If
+            your business requires India-only hosting, contact us before signing up — the current
+            production database is not in India.
+          </p>
+        </section>
+
+        <section className="mb-8 space-y-4">
+          <h2 className="text-xl font-semibold">8. Security</h2>
+          <p>We use practical safeguards, including:</p>
           <ul className="list-disc space-y-1 pl-6 text-sm">
-            <li>Encryption at rest (AES-256) and in transit (TLS 1.3)</li>
-            <li>Passwords hashed using bcrypt with cost factor 12</li>
-            <li>Token-based authentication with session expiry</li>
-            <li>No raw PAN, CVV, or expiry stored anywhere</li>
-            <li>Content Security Policy (CSP) headers configured</li>
-            <li>Regular security audits and access controls</li>
+            <li>TLS for data in transit.</li>
+            <li>Encryption at rest provided by our cloud database/hosting provider.</li>
+            <li>Passwords hashed with bcrypt at cost factor 12.</li>
+            <li>Token-based authentication with session expiry.</li>
+            <li>No raw PAN, CVV or expiry stored anywhere.</li>
+            <li>Content Security Policy headers configured in report-only mode.</li>
+            <li>Access controls and audit logs for sensitive actions.</li>
           </ul>
+          <p className="mt-3">
+            No method of transmission or storage is completely secure. We do not claim that these
+            measures eliminate all risk.
+          </p>
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">9. Data Retention</h2>
+          <h2 className="text-xl font-semibold">9. Retention and deletion</h2>
           <p>
-            We retain your personal data for as long as your account is active. Upon account
-            deletion, we delete or anonymize your data within 30 days unless retention is required
-            by law (e.g., invoice records for tax purposes are retained for 7 years as required by
-            Indian tax law).
+            We retain account and business data while the account or business is active. After a
+            verified deletion request, we delete or anonymise applicable data within 30 days, except
+            records we must keep for tax, fraud prevention or legal obligations. Tax and invoice
+            records may be retained for the period required by applicable law; we do not state a fixed
+            number of years in this policy because the requirement depends on the jurisdiction and
+            record type.
           </p>
           <p>
-            To request deletion of data associated with your Facebook or Meta account, use the
-            instructions at{" "}
-            <a href="/data-deletion" className="font-medium text-primary underline underline-offset-2">
+            You can delete a business from the dashboard. The last business on an account cannot be
+            deleted there; use the email request below. Account deletion is available by emailing{" "}
+            <a href="mailto:privacy@beyondvyu.com" className="font-medium text-primary underline underline-offset-2">
+              privacy@beyondvyu.com
+            </a>
+            .
+          </p>
+          <p>
+            Meta data-deletion callbacks are recorded and expose a human-readable status page with a
+            confirmation code at{" "}
+            <Link href="/data-deletion" className="font-medium text-primary underline underline-offset-2">
               beyondvyu.com/data-deletion
-            </a>{" "}
-            or email support@beyondvyu.com. Meta data-deletion callbacks are recorded and expose a
-            human-readable status page with a confirmation code.
+            </Link>
+            . Because we do not store a Facebook profile, a callback may return a &ldquo;no matching
+            profile data&rdquo; status. WhatsApp business assets belong to the business that connected
+            them.
           </p>
-        </section>
-
-        <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">10. Your Rights (DPDP Act)</h2>
-          <p>Under the DPDP Act, you have the following rights:</p>
-          <ul className="list-disc space-y-1 pl-6 text-sm">
-            <li>
-              <strong>Right to know:</strong> information about the personal data collected and the
-              purpose of processing
-            </li>
-            <li>
-              <strong>Right to access:</strong> a summary of your personal data held by us and the
-              processing activities
-            </li>
-            <li>
-              <strong>Right to correction:</strong> update inaccurate or incomplete personal data
-            </li>
-            <li>
-              <strong>Right to erasure:</strong> delete your personal data (subject to legal
-              retention requirements)
-            </li>
-            <li>
-              <strong>Right to grievance redressal:</strong> lodge a complaint with our Grievance
-              Officer
-            </li>
-            <li>
-              <strong>Right to nominate:</strong> nominate a person to manage your data in case of
-              death or incapacity
-            </li>
-            <li>
-              <strong>Right to withdraw consent:</strong> at any time, with the same ease as you
-              gave it
-            </li>
-          </ul>
-          <p className="mt-3">
-            To exercise any of these rights, email us at privacy@beyondvyu.com. We will respond
-            within 30 days as required by the DPDP Act.
-          </p>
-        </section>
-
-        <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">11. Cookies &amp; Tracking</h2>
           <p>
-            We use cookies and similar technologies to improve your experience and analyze platform
-            usage. When you first visit our website, you will be asked to consent to non-necessary
-            cookies. You can categorize your preferences as follows:
-          </p>
-          <ul className="list-disc space-y-1 pl-6 text-sm">
-            <li>
-              <strong>Necessary:</strong> required for basic functionality (session management,
-              authentication). Always enabled.
-            </li>
-            <li>
-              <strong>Analytics:</strong> help us understand how you use our platform to improve it
-            </li>
-            <li>
-              <strong>Marketing:</strong> used to deliver relevant advertisements and track campaign
-              effectiveness
-            </li>
-          </ul>
-          <p className="mt-3">
-            You can change your cookie preferences at any time by clicking &ldquo;Cookie
-            Preferences&rdquo; in the footer. You may withdraw consent for analytics and marketing
-            cookies at any time.
+            AI provider retention depends on the provider and plan. Deletion requests are propagated
+            according to each provider&apos;s terms; we cannot guarantee immediate deletion from a
+            third party beyond what its terms allow.
           </p>
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">12. Children&apos;s Data</h2>
+          <h2 className="text-xl font-semibold">10. Your rights</h2>
+          <p>Under the DPDP Act, you have the right to:</p>
+          <ul className="list-disc space-y-1 pl-6 text-sm">
+            <li>Know what personal data is collected and why.</li>
+            <li>Access a summary of your personal data and processing activities.</li>
+            <li>Correct inaccurate or incomplete personal data.</li>
+            <li>Request erasure, subject to legal retention requirements.</li>
+            <li>Lodge a grievance with our Grievance Officer.</li>
+            <li>Nominate a person to manage your data in case of death or incapacity.</li>
+            <li>Withdraw consent at any time, with the same ease as you gave it.</li>
+          </ul>
+          <p className="mt-3">
+            Depending on where you live, you may also have rights under other laws. To exercise a
+            right, email privacy@beyondvyu.com. We may need to verify your identity before acting. We
+            aim to respond within 30 days.
+          </p>
+        </section>
+
+        <section className="mb-8 space-y-4">
+          <h2 className="text-xl font-semibold">11. Cookies and tracking</h2>
+          <p>
+            We use necessary cookies for authentication and session management. The cookie preferences
+            panel lets you record choices for optional analytics and marketing cookies. We currently do
+            not load advertising trackers. If we enable optional categories, we will honour the
+            preferences you saved.
+          </p>
+          <p>
+            You can change your preferences at any time by clicking &ldquo;Cookie preferences&rdquo;
+            in the footer. Necessary cookies cannot be disabled because the service cannot function
+            without them.
+          </p>
+        </section>
+
+        <section className="mb-8 space-y-4">
+          <h2 className="text-xl font-semibold">12. AI features and the modeled visibility estimate</h2>
+          <p>
+            AI features generate reminder talking points, review drafts, owner replies, themes and a
+            modeled AI visibility estimate. The customer or owner reviews and approves any content
+            before it is posted. AI never posts to Google or another platform on anyone&apos;s behalf.
+          </p>
+          <p>
+            We send only the text needed for the requested output. Email addresses and phone numbers
+            are redacted by default. We do not send payment card data, CVV, bank details, passwords or
+            WhatsApp access tokens. Provider retention and training terms vary by provider and plan;
+            we do not claim that every provider is zero-retention or never trains on data.
+          </p>
+          <p>
+            The AI visibility check is a modeled estimate, not a live query of ChatGPT, Perplexity or
+            Google AI. Results vary by model, prompt and the profile data available. AI output can be
+            wrong; verify it before acting.
+          </p>
+          <p>
+            Read the{" "}
+            <Link href="/trust" className="font-medium text-primary underline underline-offset-2">
+              AI &amp; data trust page
+            </Link>{" "}
+            for the provider list and current limitations.
+          </p>
+        </section>
+
+        <section className="mb-8 space-y-4">
+          <h2 className="text-xl font-semibold">13. Children&apos;s data</h2>
           <p>
             Our services are not directed at children under 18. We do not knowingly collect personal
-            data from children. If we become aware that a child has provided us with personal data,
-            we will delete it immediately.
+            data from children. If we become aware that a child has provided us with personal data, we
+            will delete it.
           </p>
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">13. Changes to This Policy</h2>
+          <h2 className="text-xl font-semibold">14. Changes to this policy</h2>
           <p>
-            We may update this Privacy Policy from time to time. Material changes will be notified
-            via email or through a notice on our platform. Continued use of BEYONDVYU after changes
-            constitutes acceptance of the updated policy.
+            We may update this policy. Material changes will be notified by email or a platform
+            notice. The &ldquo;last updated&rdquo; date at the top shows the current version.
           </p>
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">14. Data Breach Notification</h2>
+          <h2 className="text-xl font-semibold">15. Data breach notification</h2>
           <p>
-            If we become aware of a personal data breach, we will notify affected users{" "}
-            <strong>without delay</strong> in clear, plain language through your account or
-            registered contact details, describing what happened, its likely impact, what we are
-            doing about it, and how to protect yourself. We will also notify the{" "}
-            <strong>Data Protection Board of India</strong> without delay, with a detailed report
-            within 72 hours as required by the DPDP Rules, 2025.
+            If we become aware of a personal data breach, we will notify affected users without undue
+            delay in clear language, describing what happened, its likely impact, what we are doing,
+            and how to protect yourself. We will also notify the Data Protection Board of India and
+            other regulators where required, within the timelines required by applicable law.
           </p>
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">15. Grievance Redressal</h2>
+          <h2 className="text-xl font-semibold">16. Grievance redressal</h2>
           <p>
-            If you have any complaints or concerns regarding your personal data, please contact our
-            Grievance Officer:
-          </p>
-          <ul className="list-disc space-y-1 pl-6 text-sm">
-            <li>
-              <strong>Email:</strong>{" "}
-              <a href="mailto:privacy@beyondvyu.com" className="text-primary underline-offset-2 hover:underline">
-                privacy@beyondvyu.com
-              </a>
-            </li>
-            <li>
-              <strong>Acknowledgment:</strong> within 24 hours
-            </li>
-            <li>
-              <strong>Resolution:</strong> within 30 days
-            </li>
-          </ul>
-          <p className="mt-3">
-            If you are not satisfied with our response, you may file a complaint with the{" "}
-            <strong>Data Protection Board of India</strong> as provided under the DPDP Act.
+            If you have a complaint about your personal data, contact our Grievance Officer at{" "}
+            <a href="mailto:privacy@beyondvyu.com" className="text-primary underline-offset-2 hover:underline">
+              privacy@beyondvyu.com
+            </a>
+            . We aim to acknowledge within 24 hours and resolve within 30 days. If you are not
+            satisfied, you may complain to the Data Protection Board of India or another regulator
+            that applies to you.
           </p>
         </section>
       </main>

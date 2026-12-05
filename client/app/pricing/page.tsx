@@ -38,7 +38,13 @@ export default async function PricingPage() {
             Simple pricing per location, not per seat
           </h1>
           <p className="speakable mt-4 text-lg text-muted-foreground">
-            Start free. Upgrade when review volume grows. Every plan includes zero review gating, direct Google review collection, and AI-assisted drafting.
+            Start free and upgrade when volume grows. You pay for locations and included AI credits, not
+            team seats. Every plan includes the same Google review path for every customer, a multilingual
+            feedback journey, and feedback intelligence you can act on.
+          </p>
+          <p className="mt-3 text-sm text-muted-foreground">
+            WhatsApp message fees are billed by Meta to your own business account — never bundled or marked
+            up by BEYONDVYU.
           </p>
         </div>
 
@@ -64,8 +70,8 @@ export default async function PricingPage() {
         data={{
           "@context": "https://schema.org",
           "@type": "Product",
-          name: "BEYONDVYU Review Management Platform",
-          description: "Compliant customer feedback and Google review collection platform with AI-assisted drafting, multi-industry questions, and zero gating.",
+          name: "BEYONDVYU Customer Feedback & Review Intelligence Platform",
+          description: "Customer feedback, review intelligence and business improvement for local businesses: guided multilingual journeys, journey analytics, recurring issue tracking and feedback-to-resolution workflows. Same Google review path for every customer; no gating.",
           brand: {
             "@type": "Brand",
             name: "BEYONDVYU",
@@ -82,7 +88,7 @@ export default async function PricingPage() {
                 name: "Free Plan",
                 price: "0",
                 priceCurrency: "USD",
-                description: "1 location, 30 AI credits/mo, QR code and direct review link",
+                description: "1 location, 30 AI credits/mo, QR and direct review link, basic journey analytics",
               },
               {
                 "@type": "Offer",
@@ -96,21 +102,21 @@ export default async function PricingPage() {
                 name: "Growth Plan (US)",
                 price: "59",
                 priceCurrency: "USD",
-                description: "Up to 3 locations, 1,500 AI credits/mo, Google Business Profile sync",
+                description: "Up to 3 locations, 1,500 AI credits/mo, Google Business Profile sync, task and resolution workflow",
               },
               {
                 "@type": "Offer",
                 name: "Pro Plan (US)",
                 price: "99",
                 priceCurrency: "USD",
-                description: "Up to 10 locations, 5,000 AI credits/mo, Multi-Unit Command Center",
+                description: "Up to 10 locations, 5,000 AI credits/mo, multi-location dashboards, feedback-to-resolution workflow",
               },
               {
                 "@type": "Offer",
                 name: "Restaurant Group Plan (US)",
                 price: "249",
                 priceCurrency: "USD",
-                description: "Up to 25 locations, 20,000 AI credits/mo, SLA alerts, table attribution",
+                description: "Up to 5 restaurant locations, 15,000 AI credits/mo, task workflow, touchpoint attribution analytics",
               },
             ],
           },

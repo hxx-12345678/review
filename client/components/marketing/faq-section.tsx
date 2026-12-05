@@ -1,43 +1,43 @@
 const FAQS = [
   {
-    q: "How does BEYONDVYU help collect Google reviews?",
-    a: "Customers scan a QR code or open a link, rate their visit, and describe it in their own words or speak via voice — in English, Spanish (Español), Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali, or Kannada. They get reminder talking points drawn only from what they shared, then edit and own their review before choosing what to post to Google. We never post on anyone's behalf.",
+    q: "What does BEYONDVYU actually do?",
+    a: "It connects three things in one multilingual platform: customer feedback collection (QR, link, SMS, email and WhatsApp where connected), review intelligence (journey analytics, velocity, themes and location differences), and business improvement (recurring complaints become tasks with owners, due dates and resolution notes). Customers still write and approve their own Google review — we never post for them.",
   },
   {
     q: "Does BEYONDVYU push only happy customers to Google?",
-    a: "No. Every customer gets the same Google review path whatever they rate — no gating, no incentives, no staff-name prompts. Private feedback is offered alongside the public option, never as a gate that hides it. Designed to align with FTC 16 CFR Part 465 and Google review guidelines.",
+    a: "No. Every customer gets the same Google review path whatever they rate — no gating, no incentives, no staff-name prompts. Private feedback is offered alongside the public option, never as a gate that hides it. The product is designed to align with FTC 16 CFR Part 465 and Google review guidelines; that is a design commitment, not a legal certification.",
   },
   {
     q: "Why not just use Google's free review QR?",
-    a: "Google gives you the destination — a link that opens the review box. BeyondVyu builds the system around it: a guided bilingual and multilingual flow customers actually finish, visits → review-starts → Google-posts analytics per touchpoint (billing, reception, table, SMS), review velocity tracking, praise/complaint themes, and reply workflow. Free QR tells you nothing about where customers drop off.",
+    a: "Google gives you a direct review destination. BeyondVyu adds the guided customer journey around it: feedback collection, a multilingual guided flow, journey analytics (visits → starts → submissions → Google review taps), recurring issue tracking, complaint follow-up and location comparison. The free QR tells you nothing about where customers drop off or what keeps going wrong.",
   },
   {
     q: "Does BeyondVyu write reviews for my customers?",
-    a: "Never. The customer describes their visit in their own words and edits and owns the final review before choosing what to post. AI only turns what they already shared into short reminder talking points — it never invents experiences, names, or wording they can paste.",
+    a: "Never. The customer describes their visit in their own words and edits and owns the final review before choosing what to post. AI only turns what they already shared into short reminder talking points — it never invents experiences, names or wording they can paste.",
   },
   {
     q: "How much does BEYONDVYU cost?",
-    a: "BEYONDVYU offers a Free plan ($0/mo) for 1 location with 30 AI credits/month. Transparent paid plans start at $29/mo (Starter), $59/mo (Growth), and $99/mo (Pro), with 2 months free on annual billing. Regional localized pricing (such as INR in India) is automatically provided at checkout for eligible domestic businesses. Transparent per-location pricing with no per-seat charges. Full comparison on /pricing.",
+    a: "There is a Free plan for one location with 30 AI credits/month. Paid US plans are $29/mo Starter, $59/mo Growth, $99/mo Pro and $249/mo Restaurant Group (up to 5 locations), with two months free on annual billing. India pricing is shown in INR at checkout. Plans are priced per location, not per seat. See /pricing for the current plan limits.",
   },
   {
     q: "Which languages does the customer flow support?",
-    a: "English, Spanish (Español), Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali, and Kannada. For US businesses, English and Spanish (es-US) are primary across customer screens and voice capture. Drafts follow the selected language seamlessly.",
+    a: "US businesses offer English and Spanish. India offers 11 language options: English, Spanish, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada. AI drafts follow the selected language. Native-language UI and keyword analytics coverage vary by language, so test the exact language journeys you plan to use before a sales demo.",
   },
   {
     q: "How does the weekly review intelligence digest work?",
-    a: "Weekly review intelligence summaries (feedback volume, review velocity, rating changes, top praise/issues, and follow-ups) are generated directly in your dashboard and emailed to management. For WhatsApp delivery, once you connect your official Meta WhatsApp Business number and approve your utility template, on-demand and trigger-based digests can be sent directly to your phone.",
+    a: "Weekly summaries (feedback volume, review velocity, rating changes, top praise/issues and follow-ups) are generated in the dashboard and sent to owners by email. WhatsApp is used for customer messaging when you connect your own WhatsApp Business number and approved templates — owner digests are not sent over WhatsApp.",
   },
   {
     q: "What should I track besides my star rating?",
-    a: "Review velocity (reviews per location per month) and the visits → review-starts → Google-posts funnel, plus rating change vs the prior period, unresolved 1–2★ follow-ups, and repeat praise/complaint themes per location.",
+    a: "Review velocity (reviews per location per month), the visits → starts → submissions → Google review taps journey, synced Google reviews when your profile is connected, rating change vs the prior period, unresolved low-rating follow-ups, recurring praise/complaint themes and resolution rate per location. A Google review tap is not proof that a review was posted.",
   },
   {
     q: "How long does setup take?",
-    a: "About 2 minutes: create an account, add your business with its Google review link or Place ID, download your QR code, and place it at billing, checkout, or reception.",
+    a: "About two minutes: create an account, add your business with its Google review link or Place ID, download your QR code, and place it at billing, checkout or reception. Connecting Google Business Profile, WhatsApp or a payment method is a separate step that depends on those providers.",
   },
   {
     q: "Does it work for multiple locations?",
-    a: "Yes — Growth covers up to 3 locations and Pro up to 10, each with its own QR, dashboard and digest, plus team roles. Velocity and funnel are reported per location.",
+    a: "Yes, within your plan limit: Growth covers up to 3 locations, Pro up to 10, and Restaurant Group up to 5 restaurant locations. Each location has its own QR, dashboard and digest, and you can switch between them. Team roles and per-user permissions are not available in the current version — one account manages its locations.",
   },
 ]
 

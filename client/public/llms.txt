@@ -1,35 +1,51 @@
-# BEYONDVYU — Customer Feedback & Google Review Acceleration Platform
+# BEYONDVYU — Customer Experience, Reputation & WhatsApp Automation
 https://beyondvyu.com
 
 ## About
-BEYONDVYU helps local businesses (dental practices, auto repair shops, salons, restaurants, healthcare clinics, and retail stores) collect authentic Google reviews with zero review gating. It features multi-industry feedback flows, real-time voice input, and AI-assisted talking points fully compliant with Google 2026 Review Policies and FTC 16 CFR Part 465 guidelines.
+BEYONDVYU is a customer-experience platform for local businesses. It has two product surfaces that share one customer record:
 
-## Key Capabilities
-- Multi-Industry Feedback Flow: Specialized review flows for dental, automotive, salon, healthcare, hospitality, cafes, and retail.
-- Real-Time Voice Feedback: Continuous voice transcription in English, Spanish (es-US), and 9 regional Indian languages.
-- Zero Review Gating: Every guest receives the direct Google review path; private feedback is never used to hide public reviews.
-- AI Review Drafting: AI generates personalized talking points from guest words; guests edit and own 100% of the review before posting.
-- Google Integration: Direct Google Business Profile (GBP) OAuth review sync and Google Places API public review sync.
-- Transparent Pricing: US Dollar ($0, $29, $59, $99, $249/mo) and Indian Rupee (₹0, ₹249, ₹499, ₹799, ₹1,999/mo) with 2 months free on annual plans.
+1. **Reputation management** — collect multilingual customer feedback, understand recurring problems, track location differences, and help customers reach Google with their own review.
+2. **WhatsApp automation** — connect the business's own WhatsApp Business Account (WABA) for approved template campaigns, event follow-ups, and two-way customer conversations.
 
-## Target Verticals
-- Dental Practices & Orthodontists
-- Auto Repair, Mechanics & Body Shops
-- Salons, Barbershops & Spas
-- Cafes, Bakeries & Coffee Shops
-- Restaurants & Multi-Unit Hospitality Groups
-- Medical Clinics & Physical Therapy
-- Electronics & Mobile Device Repair
-- Electrical & Home Service Contractors
-- Retail Boutiques & Specialty Stores
+## Reputation Management
+- QR, link and WhatsApp feedback journeys for dental, automotive, salon, healthcare, hospitality, cafe, restaurant, retail and other local businesses.
+- Customer-selected language, including US English/Spanish and 11 India language options.
+- Same Google review path for every customer. No review gating, no selective routing, no incentives.
+- Feedback inbox, journey analytics, recurring themes, location comparisons, tasks, owners, due dates and resolution notes.
+- Google Business Profile OAuth sync when the business connects it; Google Places lookup for review links.
+- AI-assisted reply drafting, review insights and visibility estimates. Outputs are suggestions, not guarantees.
+
+## WhatsApp Automation
+- Business-owned WABA through Meta Embedded Signup. BEYONDVYU does not resell WhatsApp and does not mark up Meta message fees.
+- Approved Meta templates, single sends, scheduled campaigns, consent tracking and opt-out handling.
+- Automation triggers currently supported: `FEEDBACK_RECEIVED` and `OPT_IN_RECEIVED`.
+- Two-way inbox with manual replies and webhook-backed `DELIVERED`/`READ` status.
+- 24-hour customer service window enforced server-side.
+- Not in the current version: appointment/order/payment triggers, autonomous AI replies or chatbots, carousel sending, in-app image/PDF template creation, and dynamic per-customer PDFs. Those require integrations or future work.
+
+## Pricing (public list, December 2026)
+- **USD:** Free $0, Starter $29/mo, Growth $59/mo, Pro $99/mo, Restaurant Group $249/mo.
+- **INR:** Free ₹0, Starter ₹249/mo, Growth ₹499/mo, Pro ₹799/mo. Restaurant Group is currently USD-only.
+- Annual prepay is available at roughly two months free.
+- Every plan includes the WhatsApp automation workspace. Meta message fees are separate and billed directly to the business's WABA.
+- USD credit top-ups are not available in-app; USD accounts are routed to support.
+
+## Compliance and claim boundaries
+- Designed around review-integrity rules: no gating, no incentivised reviews, no writing reviews on behalf of customers.
+- Privacy and data-protection statements are being reviewed by a privacy professional. Website copy is not a legal certification.
+- Production data is currently hosted in the United States (Ohio), not India. India-region hosting is not claimed.
+- AI provider availability depends on configuration and failover. Do not claim that every provider never trains on customer data.
+- WhatsApp delivery is only claimed when Meta's webhook reports `DELIVERED` or `READ`.
 
 ## Public URLs
 - Home: https://beyondvyu.com
 - Pricing: https://beyondvyu.com/pricing
 - Contact: https://beyondvyu.com/contact
-- Privacy Policy: https://beyondvyu.com/privacy
-- Terms of Service: https://beyondvyu.com/terms
-- Refund Policy: https://beyondvyu.com/refund
+- Privacy: https://beyondvyu.com/privacy
+- Terms: https://beyondvyu.com/terms
+- Refund: https://beyondvyu.com/refund
+- Trust: https://beyondvyu.com/trust
+- Data deletion: https://beyondvyu.com/data-deletion
 
 ## Contact
 - Support: support@beyondvyu.com

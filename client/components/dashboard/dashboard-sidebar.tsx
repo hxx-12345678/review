@@ -22,16 +22,41 @@ import { OnboardingDialog } from "@/components/onboarding/onboarding-dialog"
 import { api } from "@/lib/api"
 import { isV2Visible } from "@/lib/feature-flags"
 
-const NAV: { href: string; label: string; icon: any; badge?: string }[] = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/dashboard/whatsapp", label: "WhatsApp Marketing", icon: MessageSquare, badge: "New" },
-  { href: "/dashboard/inbox", label: "Feedback inbox", icon: Inbox },
-  { href: "/dashboard/insights", label: "AI Insights", icon: BarChart3 },
-  { href: "/dashboard/reputation", label: "AI Reputation", icon: Sparkles },
-  { href: "/dashboard/qr", label: "QR & links", icon: QrCode },
-  { href: "/dashboard/billing", label: "Plan", icon: CreditCard },
-  { href: "/dashboard/settings", label: "Settings", icon: Settings },
+type NavItem = { href: string; label: string; icon: any; badge?: string }
+
+// Two product surfaces, one shared customer record. The sidebar mirrors the
+// product model instead of presenting WhatsApp as a marketing add-on.
+const NAV_GROUPS: { label?: string; items: NavItem[] }[] = [
+  {
+    items: [{ href: "/dashboard", label: "Overview", icon: LayoutDashboard }],
+  },
+  {
+    label: "Reputation management",
+    items: [
+      { href: "/dashboard/inbox", label: "Feedback inbox", icon: Inbox },
+      { href: "/dashboard/insights", label: "Insights", icon: BarChart3 },
+      { href: "/dashboard/reputation", label: "Reputation", icon: Sparkles },
+      { href: "/dashboard/qr", label: "QR & links", icon: QrCode },
+    ],
+  },
+  {
+    label: "WhatsApp automation",
+    items: [
+      { href: "/dashboard/whatsapp", label: "WhatsApp workspace", icon: MessageSquare, badge: "Core" },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { href: "/dashboard/billing", label: "Plan & billing", icon: CreditCard },
+      { href: "/dashboard/settings", label: "Settings", icon: Settings },
+    ],
+  },
 ]
+
+function isNavItemActive(pathname: string, href: string): boolean {
+  return pathname === href || (href !== "/dashboard" && pathname.startsWith(href))
+}
 
 const V2_NAV = [
   { href: "/v2", label: "v2 Overview", icon: LayoutDashboard },
@@ -63,30 +88,41 @@ export function DashboardSidebar() {
       </div>
 
       <nav className="flex-1 min-h-0 space-y-1 overflow-y-auto p-3" aria-label="Dashboard">
-        {NAV.map((item) => {
-          const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href))
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                active
-                  ? "bg-sidebar-primary/10 text-sidebar-primary"
-                  : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-              )}
-              aria-current={active ? "page" : undefined}
-            >
-              <item.icon className="size-4 shrink-0" />
-              <span className="flex-1 truncate">{item.label}</span>
-              {item.badge && (
-                <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  {item.badge}
-                </span>
-              )}
-            </Link>
-          )
-        })}
+        {NAV_GROUPS.map((group, groupIndex) => (
+          <div key={group.label || `group-${groupIndex}`} className={cn(groupIndex > 0 && "pt-3")}>
+            {group.label && (
+              <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+                {group.label}
+              </p>
+            )}
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const active = isNavItemActive(pathname, item.href)
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      active
+                        ? "bg-sidebar-primary/10 text-sidebar-primary"
+                        : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    )}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    <item.icon className="size-4 shrink-0" />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {item.badge && (
+                      <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+        ))}
         {isV2Visible(user?.email) && (
           <>
             <div className="my-2 border-t border-border" />
@@ -201,24 +237,41 @@ export function DashboardSidebar() {
           </Button>
         </div>
       <nav className="flex-1 space-y-1 p-3" aria-label="Dashboard">
-          {NAV.map((item) => {
-            const active = pathname === item.href
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-sidebar-primary/10 text-sidebar-primary"
-                    : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                )}
-              >
-                <item.icon className="size-4" />
-                {item.label}
-              </Link>
-            )
-          })}
+          {NAV_GROUPS.map((group, groupIndex) => (
+            <div key={group.label || `mobile-group-${groupIndex}`} className={cn(groupIndex > 0 && "pt-3")}>
+              {group.label && (
+                <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+                  {group.label}
+                </p>
+              )}
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const active = isNavItemActive(pathname, item.href)
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                        active
+                          ? "bg-sidebar-primary/10 text-sidebar-primary"
+                          : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      )}
+                      aria-current={active ? "page" : undefined}
+                    >
+                      <item.icon className="size-4 shrink-0" />
+                      <span className="flex-1 truncate">{item.label}</span>
+                      {item.badge && (
+                        <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
           {isV2Visible(user?.email) && (
             <>
               <div className="my-2 border-t border-border" />

@@ -2,7 +2,7 @@
   "id": "com.beyondvyu.app",
   "name": "BEYONDVYU",
   "short_name": "BEYONDVYU",
-  "description": "Turn happy customers into authentic Google reviews",
+  "description": "Customer feedback, review intelligence and WhatsApp automation for local businesses",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

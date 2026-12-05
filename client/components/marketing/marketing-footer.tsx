@@ -15,7 +15,7 @@ export function MarketingFooter() {
           <div className="lg:col-span-1">
             <Logo />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
-              The compliant way to grow authentic Google reviews for local businesses.
+              Customer feedback, review intelligence and business improvement in one multilingual platform.
             </p>
           </div>
 
@@ -35,6 +35,7 @@ export function MarketingFooter() {
           <FooterCol
             title="Trust & Compliance"
             links={[
+              { label: "AI & data trust", href: "/trust" },
               { label: "Privacy policy", href: "/privacy" },
               { label: "Cookie preferences", href: "#", onClick: () => window.dispatchEvent(new CustomEvent("beyondvyu:open-cookie-preferences")) },
               { label: "Terms of service", href: "/terms" },
