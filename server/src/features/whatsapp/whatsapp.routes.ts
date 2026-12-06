@@ -14,17 +14,23 @@ import {
   connectBusinessWhatsApp,
   createAutomationRule,
   createBusinessTemplate,
+  createReplySnippet,
   createWhatsAppCampaign,
   deleteAutomationRule,
+  deleteReplySnippet,
+  estimateWhatsAppCampaign,
   getPublicWhatsAppBusiness,
+  getWhatsAppAnalytics,
   getWhatsAppOverview,
   listAutomationRules,
   listBusinessContacts,
+  listReplySnippets,
   listWhatsAppConversationMessages,
   listWhatsAppConversations,
   processDueWhatsAppAutomations,
   registerConnectedPhoneNumber,
   registerPublicWhatsAppOptIn,
+  retryWhatsAppAutomation,
   scheduleTemplateAutomation,
   sendTemplateToContact,
   sendTextReply,
@@ -33,6 +39,8 @@ import {
   syncBusinessConnection,
   syncBusinessTemplates,
   updateBusinessTemplate,
+  updateContactTags,
+  updateReplySnippet,
   uploadWhatsAppMedia,
   upsertContactWithConsent,
 } from "./whatsapp.service";
@@ -47,6 +55,7 @@ const upload = multer({
 });
 
 const idSchema = z.string().min(1).max(100);
+const tagsSchema = z.array(z.string().min(1).max(40)).max(10);
 
 const connectSchema = z.object({
   businessId: idSchema,
@@ -102,6 +111,7 @@ const bulkContactSchema = z.object({
         name: z.string().max(100).optional().nullable(),
         marketingConsent: z.boolean().optional(),
         note: z.string().max(200).optional().nullable(),
+        tags: tagsSchema.optional(),
       }),
     )
     .min(1)
@@ -116,6 +126,12 @@ const contactSchema = z.object({
   marketingConsent: z.boolean().optional(),
   consentSource: z.string().max(60).optional(),
   consentNote: z.string().max(300).optional(),
+  tags: tagsSchema.optional(),
+});
+
+const contactTagsSchema = z.object({
+  businessId: idSchema,
+  tags: tagsSchema,
 });
 
 const sendSchema = z.object({
@@ -166,9 +182,29 @@ const campaignSchema = z.object({
   businessId: idSchema,
   templateId: idSchema,
   audience: z.enum(["ALL_OPTED_IN", "MARKETING_OPT_IN"]),
+  tags: tagsSchema.optional(),
   scheduledAt: z.string().min(1),
   variableMap: variableMapSchema,
   headerVariableMap: variableMapSchema,
+});
+
+const campaignEstimateSchema = z.object({
+  businessId: idSchema,
+  templateId: idSchema,
+  audience: z.enum(["ALL_OPTED_IN", "MARKETING_OPT_IN"]),
+  tags: tagsSchema.optional(),
+});
+
+const replySnippetSchema = z.object({
+  businessId: idSchema,
+  title: z.string().min(1).max(80),
+  body: z.string().min(1).max(4000),
+});
+
+const updateReplySnippetSchema = z.object({
+  businessId: idSchema,
+  title: z.string().min(1).max(80).optional(),
+  body: z.string().min(1).max(4000).optional(),
 });
 
 const publicOptInSchema = z.object({
@@ -387,6 +423,7 @@ router.post("/contacts", authRequired, async (req: AuthRequest, res: Response) =
       name: data.name,
       source: data.consentSource,
       note: data.consentNote,
+      tags: data.tags,
       consentConfirmed: data.consentConfirmed,
       marketingConsent: data.marketingConsent,
     });
@@ -418,6 +455,75 @@ router.post("/contacts/:contactId/opt-out", authRequired, async (req: AuthReques
     await assertBusiness(body.businessId, req.userId);
     const contact = await setContactOptOut(body.businessId, req.params.contactId as string);
     res.json({ success: true, contact });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.patch("/contacts/:contactId/tags", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const body = contactTagsSchema.parse(req.body);
+    await assertBusiness(body.businessId, req.userId);
+    const contact = await updateContactTags(
+      body.businessId,
+      String(req.params.contactId || ""),
+      body.tags,
+    );
+    res.json({ success: true, contact });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.get("/reply-snippets/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = req.params.businessId as string;
+    await assertBusiness(businessId, req.userId);
+    const snippets = await listReplySnippets(businessId);
+    res.json({ snippets });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.post("/reply-snippets", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const data = replySnippetSchema.parse(req.body);
+    await assertBusiness(data.businessId, req.userId);
+    const snippet = await createReplySnippet({
+      businessId: data.businessId,
+      title: data.title,
+      body: data.body,
+      createdBy: req.userId,
+    });
+    res.status(201).json({ success: true, snippet });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.patch("/reply-snippets/:snippetId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const data = updateReplySnippetSchema.parse(req.body);
+    await assertBusiness(data.businessId, req.userId);
+    const snippet = await updateReplySnippet({
+      businessId: data.businessId,
+      snippetId: String(req.params.snippetId || ""),
+      title: data.title,
+      body: data.body,
+    });
+    res.json({ success: true, snippet });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.delete("/reply-snippets/:snippetId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const body = z.object({ businessId: idSchema }).parse(req.body);
+    await assertBusiness(body.businessId, req.userId);
+    const result = await deleteReplySnippet(body.businessId, String(req.params.snippetId || ""));
+    res.json({ success: true, ...result });
   } catch (err) {
     handleError(res, err);
   }
@@ -537,6 +643,32 @@ router.delete("/automations/:automationId", authRequired, async (req: AuthReques
   }
 });
 
+router.post("/automations/:automationId/retry", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const body = z.object({ businessId: idSchema }).parse(req.body);
+    await assertBusiness(body.businessId, req.userId);
+    const automation = await retryWhatsAppAutomation(
+      body.businessId,
+      String(req.params.automationId || ""),
+    );
+    res.json({ success: true, automation });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.get("/analytics/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = req.params.businessId as string;
+    await assertBusiness(businessId, req.userId);
+    const days = Number(req.query.days || 30);
+    const analytics = await getWhatsAppAnalytics(businessId, days);
+    res.json({ analytics });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
 router.get("/conversations/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
   try {
     const businessId = req.params.businessId as string;
@@ -625,6 +757,22 @@ router.delete(
   },
 );
 
+router.post("/campaigns/estimate", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const data = campaignEstimateSchema.parse(req.body);
+    await assertBusiness(data.businessId, req.userId);
+    const estimate = await estimateWhatsAppCampaign({
+      businessId: data.businessId,
+      templateId: data.templateId,
+      audience: data.audience,
+      tags: data.tags,
+    });
+    res.json({ success: true, estimate });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
 router.post("/campaigns", authRequired, async (req: AuthRequest, res: Response) => {
   try {
     const data = campaignSchema.parse(req.body);
@@ -633,6 +781,7 @@ router.post("/campaigns", authRequired, async (req: AuthRequest, res: Response) 
       businessId: data.businessId,
       templateId: data.templateId,
       audience: data.audience,
+      tags: data.tags,
       scheduledAt: new Date(data.scheduledAt),
       variableMap: data.variableMap,
       headerVariableMap: data.headerVariableMap,

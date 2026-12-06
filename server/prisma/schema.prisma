@@ -151,6 +151,7 @@ model Business {
   whatsAppMessages        WhatsAppMessage[]
   whatsAppAutomations     WhatsAppAutomation[]
   whatsAppAutomationRules WhatsAppAutomationRule[]
+  whatsAppReplySnippets   WhatsAppReplySnippet[]
   reviewTasks             ReviewTask[]
   instagramMentions       InstagramMention[]
   crossPlatformMessages   CrossPlatformMessage[]
@@ -546,6 +547,11 @@ model WhatsAppContact {
   marketingOptInAt  DateTime?
   marketingOptOut   Boolean   @default(false)
   marketingOptOutAt DateTime?
+  /**
+   * Owner-managed labels used only to narrow an already-consented audience
+   * (for example "vip", "downtown", "wedding-2026"). Tags never imply consent.
+   */
+  tags              String[]  @default([])
   lastInboundAt     DateTime?
   lastOutboundAt    DateTime?
   createdAt         DateTime  @default(now())
@@ -596,6 +602,14 @@ model WhatsAppMessage {
   templateName     String?
   templateLanguage String?
   templateCategory String?
+  /**
+   * Attribution copied from the scheduled row. Campaigns share a batchId;
+   * event automations share an automationRuleId. Kept as scalar IDs rather
+   * than foreign keys so analytics survive rule/template cleanup.
+   */
+  campaignBatchId  String?
+  automationRuleId String?
+  automationId     String?
   status           String    @default("QUEUED") // QUEUED | SENT | DELIVERED | READ | RECEIVED | FAILED
   bodyPreview      String?
   errorCode        String?
@@ -616,52 +630,74 @@ model WhatsAppMessage {
   @@index([businessId, createdAt])
   @@index([businessId, contactId, createdAt])
   @@index([businessId, status])
+  @@index([businessId, campaignBatchId])
+  @@index([businessId, automationRuleId])
 }
 
 /**
  * A scheduled template send. Processed at most once by the due-message job.
  */
 model WhatsAppAutomation {
-  id              String    @id @default(cuid())
-  businessId      String
-  contactId       String
-  templateId      String
-  variables       String[]  @default([])
-  headerVariables String[]  @default([])
+  id               String    @id @default(cuid())
+  businessId       String
+  contactId        String
+  templateId       String
+  variables        String[]  @default([])
+  headerVariables  String[]  @default([])
   /**
    * Optional media attached to a document/image template. The URL must be a
    * public HTTPS asset that Meta can download at send time. Per-customer files
    * need an order/EHR integration that uploads a fresh media ID.
    */
-  mediaUrl        String?
-  mediaType       String? // IMAGE | DOCUMENT
-  mediaFilename   String?
-  purpose         String? // REVIEW_REQUEST | PAYMENT_REMINDER | OFFER | FEEDBACK | OWNER_REPORT | CAMPAIGN | CUSTOM
-  status          String    @default("SCHEDULED") // SCHEDULED | SENT | FAILED | CANCELLED | SKIPPED
-  scheduledAt     DateTime
-  sentAt          DateTime?
-  error           String?
-  createdBy       String?
+  mediaUrl         String?
+  mediaType        String? // IMAGE | DOCUMENT
+  mediaFilename    String?
+  purpose          String? // REVIEW_REQUEST | PAYMENT_REMINDER | OFFER | FEEDBACK | OWNER_REPORT | CAMPAIGN | CUSTOM
+  /**
+   * SCHEDULED and RETRYING are pending. PROCESSING is claimed by one worker.
+   * SENT, FAILED, SKIPPED and CANCELLED are terminal until an owner manually
+   * retries a FAILED row. Retrying is only for transient transport failures;
+   * consent, template, recipient and payment errors are terminal.
+   */
+  status           String    @default("SCHEDULED") // SCHEDULED | PROCESSING | RETRYING | SENT | FAILED | SKIPPED | CANCELLED
+  scheduledAt      DateTime
+  sentAt           DateTime?
+  error            String?
+  attempts         Int       @default(0)
+  maxAttempts      Int       @default(3)
+  lastAttemptAt    DateTime?
+  nextAttemptAt    DateTime?
+  lastErrorCode    String?
+  lastErrorClass   String? // RETRYABLE | TERMINAL | ACTION_REQUIRED
+  terminalReason   String?
+  createdBy        String?
   /**
    * Groups every row created by one bulk campaign so the owner can reason
    * about the whole send. Rows remain independently cancellable.
    */
-  batchId         String?
+  batchId          String?
+  /**
+   * Scalar attribution rather than a foreign key so historical analytics stay
+   * readable after the owner deletes a rule.
+   */
+  automationRuleId String?
   /**
    * Prevents the same trigger (for example one feedback submission) from
    * enqueueing the same automation rule twice.
    */
-  dedupeKey       String?   @unique
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  dedupeKey        String?   @unique
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   business Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
   contact  WhatsAppContact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
   template WhatsAppTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
 
   @@index([status, scheduledAt])
+  @@index([status, nextAttemptAt])
   @@index([businessId, scheduledAt])
   @@index([businessId, batchId])
+  @@index([businessId, automationRuleId])
 }
 
 model WhatsAppAutomationRule {
@@ -694,6 +730,24 @@ model WhatsAppAutomationRule {
 
   @@index([businessId, trigger, active])
   @@index([businessId, createdAt])
+}
+
+/**
+ * Owner-written canned replies shown only inside the 24-hour service window.
+ * They do not authorize marketing, bypass consent, or send automatically.
+ */
+model WhatsAppReplySnippet {
+  id         String   @id @default(cuid())
+  businessId String
+  title      String
+  body       String
+  createdBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, updatedAt])
 }
 
 model WhatsAppTemplate {

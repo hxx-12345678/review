@@ -47,7 +47,7 @@ const TEMPLATE_LIBRARY: LibraryTemplate[] = [
     group: "Healthcare & Clinics",
     groupEmoji: "🏥",
     title: "Doctor Appointment Reminder",
-    description: "Automated consultation slot alert with clinic address and prep notes.",
+    description: "Consultation slot reminder with clinic address and prep notes.",
     category: "UTILITY",
     useCase: "CUSTOM",
     name: "doctor_appointment_reminder",
@@ -457,6 +457,16 @@ const SECTORS = [
 
 const GROUPS = Array.from(new Set(TEMPLATE_LIBRARY.map((t) => t.group)))
 
+const USE_CASES = [
+  { id: "ALL", label: "All use cases" },
+  { id: "REVIEW_REQUEST", label: "Review request" },
+  { id: "FEEDBACK", label: "Feedback" },
+  { id: "PAYMENT_REMINDER", label: "Payment reminder" },
+  { id: "OFFER", label: "Offer / promotion" },
+  { id: "OWNER_REPORT", label: "Owner report" },
+  { id: "CUSTOM", label: "Operational / other" },
+] as const
+
 function categoryColor(category: "MARKETING" | "UTILITY") {
   return category === "MARKETING"
     ? "bg-purple-100 text-purple-800 border-purple-200"
@@ -512,6 +522,7 @@ export function WhatsAppTemplateLibrary({ onUse, businessName }: TemplateLibrary
   const [preview, setPreview] = useState<string | null>(null)
   const [selectedSector, setSelectedSector] = useState<string>("ALL")
   const [filterCategory, setFilterCategory] = useState<"ALL" | "MARKETING" | "UTILITY">("ALL")
+  const [filterUseCase, setFilterUseCase] = useState<string>("ALL")
 
   const filtered = TEMPLATE_LIBRARY.filter((t) => {
     const q = search.toLowerCase()
@@ -520,10 +531,12 @@ export function WhatsAppTemplateLibrary({ onUse, businessName }: TemplateLibrary
       t.title.toLowerCase().includes(q) ||
       t.description.toLowerCase().includes(q) ||
       t.group.toLowerCase().includes(q) ||
+      t.useCase.toLowerCase().includes(q) ||
       t.body.toLowerCase().includes(q)
     const matchCategory = filterCategory === "ALL" || t.category === filterCategory
     const matchSector = selectedSector === "ALL" || t.sector === selectedSector
-    return matchSearch && matchCategory && matchSector
+    const matchUseCase = filterUseCase === "ALL" || t.useCase === filterUseCase
+    return matchSearch && matchCategory && matchSector && matchUseCase
   })
 
   const visibleGroups = GROUPS.filter((g) => filtered.some((t) => t.group === g))
@@ -607,6 +620,32 @@ export function WhatsAppTemplateLibrary({ onUse, businessName }: TemplateLibrary
             {cat === "ALL" ? "All Types" : cat === "MARKETING" ? "Marketing 📢" : "Utility / Service ⚙️"}
           </button>
         ))}
+      </div>
+
+      <div className="flex flex-wrap gap-1.5 items-center">
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Use case
+        </span>
+        {USE_CASES.map((useCase) => (
+          <button
+            key={useCase.id}
+            type="button"
+            onClick={() => setFilterUseCase(useCase.id)}
+            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+              filterUseCase === useCase.id
+                ? "bg-foreground text-background border-foreground"
+                : "border-border text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            {useCase.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="rounded-xl border border-blue-200/70 bg-blue-50/70 px-3 py-2 text-[10px] text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/20 dark:text-blue-200">
+        Templates are send-ready, but only <strong>feedback received</strong> and{" "}
+        <strong>opt-in received</strong> can start an automation today. Appointment, order and
+        payment templates must be sent manually or through an integration you build.
       </div>
 
       {/* Template groups */}

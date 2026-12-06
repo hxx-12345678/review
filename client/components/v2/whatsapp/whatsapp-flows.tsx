@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
+  ArrowRight,
   CalendarClock,
   CheckCircle2,
   Clock,
@@ -31,6 +32,7 @@ import { WhatsAppInbox } from "./whatsapp-inbox"
 import { WhatsAppTemplateManager } from "./whatsapp-template-manager"
 import { WhatsAppAutomationsManager } from "./whatsapp-automations-manager"
 import { WhatsAppContactsManager } from "./whatsapp-contacts-manager"
+import { WhatsAppAnalytics } from "./whatsapp-analytics"
 
 declare global {
   interface Window {
@@ -61,20 +63,41 @@ interface Overview {
   contacts: { total: number; optedIn: number; marketingOptedIn: number; list: Contact[] }
   messages: any[]
   automations: any[]
+  automationRules: any[]
+  readiness: {
+    connected: boolean
+    numberRegistered: boolean
+    webhookSubscribed: boolean
+    approvedTemplate: boolean
+    optedInContact: boolean
+    billingHealthy: boolean
+    deliveryProof: boolean
+  }
+  deliveryProof: {
+    delivered: number
+    read: number
+    firstDeliveredAt: string | null
+    lastDeliveredAt: string | null
+    lastReadAt: string | null
+    source: string
+    note: string
+  }
   stats: {
     outboundSent: number
     delivered: number
+    deliveredOnly: number
     read: number
     failed: number
     inbound: number
+    pendingRetries: number
   }
 }
 
-type Tab = "send" | "inbox" | "templates" | "automations" | "contacts" | "activity"
+type Tab = "send" | "inbox" | "templates" | "automations" | "contacts" | "analytics" | "activity"
 
 const TABS: { id: Tab; label: string; icon: any; count?: (ov: Overview) => number }[] = [
-  { id: "send", label: "Send & Broadcast", icon: Send },
-  { id: "inbox", label: "Live Chat", icon: MessageSquare },
+  { id: "send", label: "Send message", icon: Send },
+  { id: "inbox", label: "Replies", icon: MessageSquare },
   {
     id: "templates",
     label: "Templates",
@@ -85,15 +108,16 @@ const TABS: { id: Tab; label: string; icon: any; count?: (ov: Overview) => numbe
     id: "automations",
     label: "Automations",
     icon: Zap,
-    count: (ov) => ov.automations.filter((a) => a.active !== false).length,
+    count: (ov) => ov.automationRules.filter((a) => a.active !== false).length,
   },
   {
     id: "contacts",
-    label: "Audience & Contacts",
+    label: "Customers",
     icon: Users,
     count: (ov) => ov.contacts.optedIn,
   },
-  { id: "activity", label: "Message Activity", icon: Clock },
+  { id: "analytics", label: "Results", icon: Radio },
+  { id: "activity", label: "Delivery log", icon: Clock },
 ]
 
 function loadFacebookSdk(appId: string, version: string): Promise<any> {
@@ -267,7 +291,15 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
           config_id: overview.platform.configId,
           response_type: "code",
           override_default_response_type: true,
-          extras: { setup: {}, sessionInfoVersion: "3" },
+          // Embedded Signup v4 (v2/v3 deprecated Oct 15, 2026). v4 sends
+          // session info for every flow, so no sessionInfoVersion is needed.
+          // featureType lets an existing WhatsApp Business app number onboard
+          // through coexistence; a new number can still be chosen.
+          extras: {
+            setup: {},
+            featureType:
+              overview.platform.esFeatureType || "whatsapp_business_app_onboarding",
+          },
         },
       )
     } catch (err: any) {
@@ -289,6 +321,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
     mediaUrl?: string
     documentFilename?: string
     consentConfirmed?: boolean
+    marketingConsent?: boolean
   }) {
     await api.v2.whatsapp.send({
       businessId,
@@ -303,6 +336,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
       mediaUrl: data.mediaUrl,
       documentFilename: data.documentFilename,
       consentConfirmed: data.consentConfirmed === true,
+      marketingConsent: data.marketingConsent,
     })
     await loadOverview()
   }
@@ -311,19 +345,22 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
   async function handleSendBroadcast(data: {
     templateId: string
     audience: "ALL_OPTED_IN" | "MARKETING_OPT_IN"
+    tags: string[]
     scheduledAt: string
     variables: string[]
     headerVariables: string[]
   }) {
-    await api.v2.whatsapp.createCampaign({
+    const response = await api.v2.whatsapp.createCampaign({
       businessId,
       templateId: data.templateId,
       audience: data.audience,
+      tags: data.tags,
       scheduledAt: data.scheduledAt,
       variableMap: data.variables.map((v) => ({ type: "TEXT", value: v })),
       headerVariableMap: data.headerVariables.map((v) => ({ type: "TEXT", value: v })),
     })
     await loadOverview()
+    return response.campaign
   }
 
   // Action: Sync Templates with Meta
@@ -365,7 +402,12 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
   }
 
   // Action: Add Contact
-  async function handleAddContact(data: { phone: string; name?: string; marketingConsent?: boolean }) {
+  async function handleAddContact(data: {
+    phone: string
+    name?: string
+    marketingConsent?: boolean
+    tags?: string[]
+  }) {
     await api.v2.whatsapp.addContact({
       businessId,
       phone: data.phone,
@@ -373,12 +415,18 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
       consentSource: "owner_manual",
       consentConfirmed: true,
       marketingConsent: data.marketingConsent,
+      tags: data.tags,
     })
     await loadOverview()
   }
 
   // Action: Bulk Add Contacts
-  async function handleBulkAddContacts(contacts: Array<{ phone: string; name?: string; marketingConsent?: boolean }>) {
+  async function handleBulkAddContacts(contacts: Array<{
+    phone: string
+    name?: string
+    marketingConsent?: boolean
+    tags?: string[]
+  }>) {
     const res = await api.v2.whatsapp.bulkAddContacts({
       businessId,
       contacts: contacts.map((c) => ({
@@ -389,6 +437,12 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
     })
     await loadOverview()
     return { added: res.added || 0, skipped: res.skipped || 0 }
+  }
+
+  // Action: Update contact tags
+  async function handleUpdateContactTags(contactId: string, tags: string[]) {
+    await api.v2.whatsapp.updateContactTags(businessId, contactId, tags)
+    await loadOverview()
   }
 
   if (loading) {
@@ -417,6 +471,89 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
 
   const isConnected = overview.connection && overview.connection.status === "CONNECTED"
 
+  // One task at a time. The owner should never have to read the whole setup
+  // checklist to know what to do next.
+  const nextStep: {
+    tone: "amber" | "red" | "blue" | "green"
+    title: string
+    description: string
+    label: string
+    onClick?: () => void
+    href?: string
+  } = !overview.readiness.numberRegistered
+    ? {
+        tone: "amber",
+        title: "Finish connecting your WhatsApp number",
+        description:
+          "Meta has not confirmed the number registration yet. Sync the status; if it still fails, reconnect the number.",
+        label: "Sync status",
+        onClick: handleSyncTemplates,
+      }
+    : !overview.readiness.webhookSubscribed
+      ? {
+          tone: "amber",
+          title: "Turn on delivery updates",
+          description:
+            "Without the webhook, the app cannot show DELIVERED or READ. Sync once to subscribe it.",
+          label: "Sync status",
+          onClick: handleSyncTemplates,
+        }
+      : !overview.readiness.approvedTemplate
+        ? {
+            tone: "amber",
+            title: "Get one message template approved",
+            description:
+              "Pick a ready-made template. Meta usually reviews it in 15–60 minutes. You cannot send until one is approved.",
+            label: "Choose a template",
+            onClick: () => setTab("templates"),
+          }
+        : !overview.readiness.optedInContact
+          ? {
+              tone: "amber",
+              title: "Add your first customer",
+              description:
+                "Add one customer who has agreed to receive WhatsApp messages. Consent is required before any send.",
+              label: "Add a customer",
+              onClick: () => setTab("contacts"),
+            }
+          : !overview.readiness.billingHealthy
+            ? {
+                tone: "red",
+                title: "Fix Meta billing",
+                description:
+                  "Meta is rejecting sends for a payment or eligibility reason. Top up your own WABA billing, then send one approved Utility template.",
+                label: "Open Meta Billing",
+                href:
+                  overview.platform.billingUrl ||
+                  "https://business.facebook.com/billing_hub/accounts/",
+              }
+            : !overview.readiness.deliveryProof
+              ? {
+                  tone: "blue",
+                  title: "Send one test message",
+                  description:
+                    "Send an approved Utility template to yourself or a consented customer. Delivery is proven only when Meta reports DELIVERED or READ.",
+                  label: "Send a test",
+                  onClick: () => setTab("send"),
+                }
+              : {
+                  tone: "green",
+                  title: "Ready to send",
+                  description:
+                    "Your number, template, consent and delivery loop are working. Send a review request or reply to a customer.",
+                  label: "Send a message",
+                  onClick: () => setTab("send"),
+                }
+
+  const nextStepTone =
+    nextStep.tone === "red"
+      ? "border-red-200 bg-red-50/70 text-red-950 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-100"
+      : nextStep.tone === "green"
+        ? "border-emerald-200 bg-emerald-50/70 text-emerald-950 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-100"
+        : nextStep.tone === "blue"
+          ? "border-blue-200 bg-blue-50/70 text-blue-950 dark:border-blue-900/50 dark:bg-blue-950/20 dark:text-blue-100"
+          : "border-amber-200 bg-amber-50/70 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-100"
+
   return (
     <div className="space-y-6">
       {/* 1. Sleek Command Header (Identity, Live Status & Stats) */}
@@ -427,7 +564,10 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
           optedIn: overview.contacts.optedIn,
           delivered: overview.stats.delivered,
           approvedTemplates: overview.templates.filter((t) => t.status === "APPROVED").length,
+          pendingRetries: overview.stats.pendingRetries,
         }}
+        readiness={overview.readiness}
+        deliveryProof={overview.deliveryProof}
         platformBillingUrl={overview.platform.billingUrl}
         onSync={handleSyncTemplates}
       />
@@ -461,6 +601,46 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
         </Card>
       ) : (
         <>
+          {/* One clear next action. This is deliberately a single task, not a
+              dashboard of everything the owner could do. */}
+          <div className={`rounded-xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${nextStepTone}`}>
+            <div className="flex items-start gap-2.5">
+              {nextStep.tone === "green" ? (
+                <CheckCircle2 className="size-4 shrink-0 mt-0.5" />
+              ) : (
+                <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+              )}
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide opacity-70">
+                  Next step
+                </p>
+                <p className="text-sm font-semibold">{nextStep.title}</p>
+                <p className="text-[11px] leading-relaxed opacity-90">{nextStep.description}</p>
+              </div>
+            </div>
+            {nextStep.href ? (
+              <a
+                href={nextStep.href}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-current/30 bg-white/70 px-3 py-2 text-xs font-semibold hover:bg-white dark:bg-black/20 dark:hover:bg-black/30"
+              >
+                {nextStep.label}
+                <ExternalLink className="size-3.5" />
+              </a>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0 gap-1.5 border-current/30 bg-white/70 text-current hover:bg-white dark:bg-black/20 dark:hover:bg-black/30"
+                onClick={nextStep.onClick}
+              >
+                {nextStep.label}
+                <ArrowRight className="size-3.5" />
+              </Button>
+            )}
+          </div>
+
           {/* 2. Modern Navigation Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b">
             {TABS.map((item) => {
@@ -539,7 +719,8 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
                 businessId={businessId}
                 businessName={businessName}
                 templates={overview.templates}
-                rules={overview.automations}
+                rules={overview.automationRules}
+                queue={overview.automations}
                 onRefresh={loadOverview}
               />
             )}
@@ -552,12 +733,16 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
                 contacts={overview.contacts.list}
                 onAddContact={handleAddContact}
                 onBulkAddContacts={handleBulkAddContacts}
+                onUpdateTags={handleUpdateContactTags}
                 onSelectForSend={(contactId) => {
                   setSendContactId(contactId)
                   setTab("send")
                 }}
               />
             )}
+
+            {/* Tab: Analytics */}
+            {tab === "analytics" && <WhatsAppAnalytics businessId={businessId} />}
 
             {/* Tab: Message Activity History */}
             {tab === "activity" && (

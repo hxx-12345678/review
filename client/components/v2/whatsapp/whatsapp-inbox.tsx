@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { CheckCheck, Clock, Loader2, MessageSquare, RefreshCw, Send, ShieldCheck, User } from "lucide-react"
+import { BookOpen, CheckCheck, Clock, Loader2, MessageSquare, RefreshCw, Save, Send, ShieldCheck, User } from "lucide-react"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
@@ -40,6 +40,12 @@ interface Message {
   createdAt: string
 }
 
+interface ReplySnippet {
+  id: string
+  title: string
+  body: string
+}
+
 function formatTime(value?: string | null) {
   if (!value) return ""
   const date = new Date(value)
@@ -60,6 +66,22 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
   const [reply, setReply] = useState("")
   const [sending, setSending] = useState(false)
   const [search, setSearch] = useState("")
+  const [snippets, setSnippets] = useState<ReplySnippet[]>([])
+  const [snippetsOpen, setSnippetsOpen] = useState(false)
+  const [savingSnippet, setSavingSnippet] = useState(false)
+
+  const loadSnippets = useCallback(async () => {
+    try {
+      const data = await api.v2.whatsapp.listReplySnippets(businessId)
+      setSnippets((data.snippets || []) as ReplySnippet[])
+    } catch {
+      // Snippets are a convenience; never block the inbox if they fail.
+    }
+  }, [businessId])
+
+  useEffect(() => {
+    loadSnippets()
+  }, [loadSnippets])
 
   const loadConversations = useCallback(async () => {
     try {
@@ -122,6 +144,30 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
       toast.error(err?.message || "Could not send reply")
     } finally {
       setSending(false)
+    }
+  }
+
+  async function saveCurrentAsSnippet() {
+    const body = reply.trim()
+    if (!body) {
+      toast.error("Type the reply you want to save first.")
+      return
+    }
+    const title = window.prompt("Snippet title (for example: Ask for order number)", "")
+    if (!title?.trim()) return
+    setSavingSnippet(true)
+    try {
+      await api.v2.whatsapp.createReplySnippet({
+        businessId,
+        title: title.trim(),
+        body,
+      })
+      toast.success("Reply snippet saved.")
+      await loadSnippets()
+    } catch (err: any) {
+      toast.error(err?.message || "Could not save this snippet")
+    } finally {
+      setSavingSnippet(false)
     }
   }
 
@@ -335,38 +381,89 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
             </div>
 
             {/* Bottom Message Input Bar */}
-            <div className="p-3 bg-[#F0F2F5] dark:bg-[#202C33] border-t border-slate-200 dark:border-slate-800 flex items-center gap-2">
-              {thread?.serviceWindowOpen ? (
-                <>
-                  <Input
-                    value={reply}
-                    onChange={(e) => setReply(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault()
-                        sendReply()
-                      }
-                    }}
-                    placeholder="Type a message to customer…"
-                    className="flex-1 bg-white dark:bg-[#2A3942] rounded-full px-4 text-xs h-10 border-none shadow-xs"
-                    disabled={sending}
-                  />
-                  <Button
-                    size="icon"
-                    className="size-10 rounded-full bg-[#00A884] hover:bg-[#008f70] text-white shrink-0 shadow-xs"
-                    disabled={sending || !reply.trim()}
-                    onClick={sendReply}
-                  >
-                    {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-                  </Button>
-                </>
-              ) : (
-                <div className="flex-1 bg-white/70 dark:bg-slate-800/70 p-2.5 rounded-xl text-xs text-muted-foreground flex items-center justify-between">
-                  <span>
-                    24h customer window is closed. Send an approved template from <strong>Send &amp; Broadcast</strong>.
-                  </span>
+            <div className="p-3 bg-[#F0F2F5] dark:bg-[#202C33] border-t border-slate-200 dark:border-slate-800 space-y-2">
+              {thread?.serviceWindowOpen && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSnippetsOpen((open) => !open)}
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                    >
+                      <BookOpen className="size-3" />
+                      Reply snippets ({snippets.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={saveCurrentAsSnippet}
+                      disabled={savingSnippet || !reply.trim()}
+                      className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 disabled:opacity-40"
+                    >
+                      <Save className="size-3" />
+                      Save current reply
+                    </button>
+                  </div>
+
+                  {snippetsOpen && (
+                    <div className="flex flex-wrap gap-1.5 rounded-xl bg-white/80 dark:bg-slate-900/50 p-2 max-h-28 overflow-y-auto">
+                      {snippets.length === 0 ? (
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                          No snippets yet. Type a reply, then tap “Save current reply”.
+                        </p>
+                      ) : (
+                        snippets.map((snippet) => (
+                          <button
+                            key={snippet.id}
+                            type="button"
+                            title={snippet.body}
+                            onClick={() => {
+                              setReply(snippet.body)
+                              setSnippetsOpen(false)
+                            }}
+                            className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-[10px] font-medium text-slate-700 dark:text-slate-200 hover:border-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300"
+                          >
+                            {snippet.title}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
+
+              <div className="flex items-center gap-2">
+                {thread?.serviceWindowOpen ? (
+                  <>
+                    <Input
+                      value={reply}
+                      onChange={(e) => setReply(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault()
+                          sendReply()
+                        }
+                      }}
+                      placeholder="Type a message to customer…"
+                      className="flex-1 bg-white dark:bg-[#2A3942] rounded-full px-4 text-xs h-10 border-none shadow-xs"
+                      disabled={sending}
+                    />
+                    <Button
+                      size="icon"
+                      className="size-10 rounded-full bg-[#00A884] hover:bg-[#008f70] text-white shrink-0 shadow-xs"
+                      disabled={sending || !reply.trim()}
+                      onClick={sendReply}
+                    >
+                      {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                    </Button>
+                  </>
+                ) : (
+                  <div className="flex-1 bg-white/70 dark:bg-slate-800/70 p-2.5 rounded-xl text-xs text-muted-foreground flex items-center justify-between">
+                    <span>
+                      24h customer window is closed. Send an approved template from <strong>Send &amp; Broadcast</strong>.
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
           </>
         )}

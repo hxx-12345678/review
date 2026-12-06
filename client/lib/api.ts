@@ -462,6 +462,7 @@ export const api = {
         marketingConsent?: boolean
         consentSource?: string
         consentNote?: string
+        tags?: string[]
       }) =>
         request<{ success: boolean; contact: any }>("/v2/whatsapp/contacts", {
           method: "POST",
@@ -475,6 +476,7 @@ export const api = {
           name?: string
           marketingConsent?: boolean
           note?: string
+          tags?: string[]
         }>
       }) =>
         request<{ success: boolean; added: number; skipped: number; total: number; errors: string[] }>(
@@ -489,6 +491,30 @@ export const api = {
           method: "POST",
           body: JSON.stringify({ businessId }),
         }),
+      updateContactTags: (businessId: string, contactId: string, tags: string[]) =>
+        request<{ success: boolean; contact: any }>(`/v2/whatsapp/contacts/${contactId}/tags`, {
+          method: "PATCH",
+          body: JSON.stringify({ businessId, tags }),
+        }),
+      listReplySnippets: (businessId: string) =>
+        request<{ snippets: any[] }>(`/v2/whatsapp/reply-snippets/${businessId}`),
+      createReplySnippet: (data: { businessId: string; title: string; body: string }) =>
+        request<{ success: boolean; snippet: any }>("/v2/whatsapp/reply-snippets", {
+          method: "POST",
+          body: JSON.stringify(data),
+        }),
+      updateReplySnippet: (snippetId: string, data: { businessId: string; title?: string; body?: string }) =>
+        request<{ success: boolean; snippet: any }>(`/v2/whatsapp/reply-snippets/${snippetId}`, {
+          method: "PATCH",
+          body: JSON.stringify(data),
+        }),
+      deleteReplySnippet: (businessId: string, snippetId: string) =>
+        request<{ success: boolean; deleted: boolean }>(`/v2/whatsapp/reply-snippets/${snippetId}`, {
+          method: "DELETE",
+          body: JSON.stringify({ businessId }),
+        }),
+      analytics: (businessId: string, days = 30) =>
+        request<{ analytics: any }>(`/v2/whatsapp/analytics/${businessId}?days=${days}`),
       uploadMedia: async (businessId: string, file: File) => {
         const token = typeof window !== "undefined" ? localStorage.getItem("beyondvyu_token") : null;
         const formData = new FormData();
@@ -556,6 +582,11 @@ export const api = {
           method: "DELETE",
           body: JSON.stringify({ businessId }),
         }),
+      retryAutomation: (businessId: string, automationId: string) =>
+        request<{ success: boolean; automation: any }>(`/v2/whatsapp/automations/${automationId}/retry`, {
+          method: "POST",
+          body: JSON.stringify({ businessId }),
+        }),
       processDue: () =>
         request<{ success: boolean; processed: number; sent: number; failed: number; skipped: number }>("/v2/whatsapp/process-due", {
           method: "POST",
@@ -594,17 +625,68 @@ export const api = {
           method: "DELETE",
           body: JSON.stringify({ businessId }),
         }),
+      estimateCampaign: (data: {
+        businessId: string
+        templateId: string
+        audience: "ALL_OPTED_IN" | "MARKETING_OPT_IN"
+        tags?: string[]
+      }) =>
+        request<{
+          success: boolean
+          estimate: {
+            templateId: string
+            templateName: string
+            category: string
+            audience: string
+            tags: string[]
+            recipientCount: number
+            willQueue: number
+            capped: boolean
+            capReason: "META_24H_LIMIT" | "BATCH_LIMIT" | null
+            messagingLimitTier: string | null
+            messagingLimit: number | null
+            usedLast24h: number
+            remainingLast24h: number | null
+            batchLimit: number
+            queueCapacity: number
+            warning: string | null
+            currency: string | null
+            ratePerDeliveredMessage: number | null
+            estimatedMaximum: number | null
+            pricingSource: string
+            disclaimer: string
+          }
+        }>("/v2/whatsapp/campaigns/estimate", {
+          method: "POST",
+          body: JSON.stringify(data),
+        }),
       createCampaign: (data: {
         businessId: string
         templateId: string
         audience: "ALL_OPTED_IN" | "MARKETING_OPT_IN"
+        tags?: string[]
         scheduledAt: string
         variableMap: Array<{ type: "TOKEN" | "TEXT"; value: string }>
         headerVariableMap: Array<{ type: "TOKEN" | "TEXT"; value: string }>
       }) =>
         request<{
           success: boolean
-          campaign: { batchId: string; queued: number; firstSendAt: string; lastSendAt: string }
+          campaign: {
+            batchId: string
+            requestedRecipients: number
+            queued: number
+            capped: boolean
+            capReason: "META_24H_LIMIT" | "BATCH_LIMIT" | null
+            messagingLimitTier: string | null
+            messagingLimit: number | null
+            usedLast24h: number
+            remainingLast24h: number | null
+            batchLimit: number
+            queueCapacity: number
+            warning: string | null
+            firstSendAt: string
+            lastSendAt: string
+          }
         }>("/v2/whatsapp/campaigns", {
           method: "POST",
           body: JSON.stringify(data),

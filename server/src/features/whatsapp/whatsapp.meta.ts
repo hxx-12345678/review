@@ -182,6 +182,28 @@ export async function registerBusinessPhoneNumber(
   });
 }
 
+/**
+ * Meta deprecated `messaging_limit_tier`; the portfolio-level 24-hour limit is
+ * now exposed as `whatsapp_business_manager_messaging_limit` (for example
+ * `TIER_250`). This is a best-effort read so a permissions or version issue
+ * never blocks connecting the number.
+ */
+export async function getMessagingLimit(
+  phoneNumberId: string,
+  token: string,
+): Promise<string | null> {
+  try {
+    const data = await graphFetch(
+      `${encodeURIComponent(phoneNumberId)}?fields=whatsapp_business_manager_messaging_limit`,
+      token,
+    );
+    const tier = data?.whatsapp_business_manager_messaging_limit;
+    return tier ? String(tier) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getBusinessPhoneNumber(
   phoneNumberId: string,
   token: string,

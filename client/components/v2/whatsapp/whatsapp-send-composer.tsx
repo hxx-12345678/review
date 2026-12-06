@@ -52,6 +52,8 @@ export interface Contact {
   name: string | null
   consentStatus: string
   marketingOptIn: boolean
+  marketingOptOut?: boolean
+  tags?: string[]
   createdAt?: string
 }
 
@@ -73,14 +75,21 @@ interface Props {
     mediaUrl?: string
     documentFilename?: string
     consentConfirmed?: boolean
+    marketingConsent?: boolean
   }) => Promise<void>
   onSendBroadcast: (data: {
     templateId: string
     audience: "ALL_OPTED_IN" | "MARKETING_OPT_IN"
+    tags: string[]
     scheduledAt: string
     variables: string[]
     headerVariables: string[]
-  }) => Promise<void>
+  }) => Promise<{
+    queued: number
+    requestedRecipients: number
+    capped: boolean
+    warning: string | null
+  }>
   initialTemplateId?: string
   initialContactId?: string
   onSwitchToTemplates: () => void
@@ -112,6 +121,7 @@ export function WhatsAppSendComposer({
   const [manualPhone, setManualPhone] = useState("")
   const [manualName, setManualName] = useState("")
   const [consentConfirmed, setConsentConfirmed] = useState(false)
+  const [marketingConsentConfirmed, setMarketingConsentConfirmed] = useState(false)
 
   // Sync initialContactId if prop changes
   useEffect(() => {
@@ -153,6 +163,84 @@ export function WhatsAppSendComposer({
   const currentTemplate = useMemo(() => {
     return templates.find((t) => t.id === selectedTemplateId) || sortedTemplates[0] || null
   }, [templates, selectedTemplateId, sortedTemplates])
+
+  const broadcastAudience: "ALL_OPTED_IN" | "MARKETING_OPT_IN" =
+    currentTemplate?.category === "MARKETING" ? "MARKETING_OPT_IN" : "ALL_OPTED_IN"
+
+  const availableTags = useMemo(() => {
+    const tags = new Set<string>()
+    for (const contact of optedInContacts) {
+      for (const tag of contact.tags || []) tags.add(tag)
+    }
+    return Array.from(tags).sort()
+  }, [optedInContacts])
+
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
+  const [estimate, setEstimate] = useState<{
+    templateName: string
+    category: string
+    recipientCount: number
+    willQueue: number
+    capped: boolean
+    capReason: "META_24H_LIMIT" | "BATCH_LIMIT" | null
+    messagingLimitTier: string | null
+    messagingLimit: number | null
+    usedLast24h: number
+    remainingLast24h: number | null
+    batchLimit: number
+    queueCapacity: number
+    warning: string | null
+    currency: string | null
+    ratePerDeliveredMessage: number | null
+    estimatedMaximum: number | null
+    disclaimer: string
+  } | null>(null)
+  const [estimateLoading, setEstimateLoading] = useState(false)
+  const [estimateError, setEstimateError] = useState("")
+
+  const segmentContacts = useMemo(() => {
+    return optedInContacts.filter((contact) => {
+      if (broadcastAudience === "MARKETING_OPT_IN" && (!contact.marketingOptIn || contact.marketingOptOut)) {
+        return false
+      }
+      if (selectedTags.length === 0) return true
+      const tags = new Set(contact.tags || [])
+      return selectedTags.every((tag) => tags.has(tag))
+    })
+  }, [optedInContacts, broadcastAudience, selectedTags])
+
+  useEffect(() => {
+    if (mode !== "BROADCAST" || !currentTemplate) {
+      setEstimate(null)
+      setEstimateError("")
+      return
+    }
+    let cancelled = false
+    setEstimateLoading(true)
+    setEstimateError("")
+    api.v2.whatsapp
+      .estimateCampaign({
+        businessId,
+        templateId: currentTemplate.id,
+        audience: broadcastAudience,
+        tags: selectedTags,
+      })
+      .then((response) => {
+        if (!cancelled) setEstimate(response.estimate as any)
+      })
+      .catch((err: any) => {
+        if (!cancelled) {
+          setEstimate(null)
+          setEstimateError(err?.message || "Could not estimate this audience")
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setEstimateLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [mode, businessId, currentTemplate?.id, broadcastAudience, selectedTags.join("|")])
 
   // Variables state
   const [bodyVars, setBodyVars] = useState<string[]>([])
@@ -335,6 +423,15 @@ export function WhatsAppSendComposer({
       toast.error("Confirm that this customer consented to receive WhatsApp messages.")
       return
     }
+    if (
+      !selectedContactId &&
+      mode === "SINGLE" &&
+      currentTemplate.category === "MARKETING" &&
+      !marketingConsentConfirmed
+    ) {
+      toast.error("Confirm separate marketing consent before sending a marketing template.")
+      return
+    }
 
     // Validate the attachment against the template's real header before
     // uploading, so we never attach a PDF to an image template (or vice versa).
@@ -398,20 +495,34 @@ export function WhatsAppSendComposer({
             ? effectiveFilename || localFile?.name || (isDocumentTemplate ? "Document.pdf" : undefined)
             : undefined,
           consentConfirmed: selectedContactId ? true : consentConfirmed,
+          marketingConsent:
+            !selectedContactId && currentTemplate.category === "MARKETING"
+              ? marketingConsentConfirmed
+              : undefined,
         })
         // Meta accepting the request is not proof of delivery. The webhook/
         // Message Activity page is the source of truth.
         toast.success("Message submitted to Meta. Delivery status will update in Message Activity.")
       } else {
         // Broadcast mode
-        await onSendBroadcast({
+        const campaign = await onSendBroadcast({
           templateId: currentTemplate.id,
-          audience: currentTemplate.category === "MARKETING" ? "MARKETING_OPT_IN" : "ALL_OPTED_IN",
+          audience: broadcastAudience,
+          tags: selectedTags,
           scheduledAt: new Date().toISOString(),
           variables: bodyVars,
           headerVariables: headerVars,
         })
-        toast.success(`Broadcast queued for ${optedInContacts.length} opted-in contacts.`)
+        if (campaign?.capped) {
+          toast.warning(
+            campaign.warning ||
+              `Only ${campaign.queued} of ${campaign.requestedRecipients} eligible customers were queued.`,
+          )
+        } else {
+          toast.success(
+            `Broadcast queued for ${campaign?.queued ?? estimate?.willQueue ?? segmentContacts.length} consented contacts. Delivery is not guaranteed.`,
+          )
+        }
       }
     } catch (err: any) {
       toast.error(err?.message || "Failed to send WhatsApp message")
@@ -456,7 +567,7 @@ export function WhatsAppSendComposer({
             } ${!canBroadcast ? "opacity-45 cursor-not-allowed" : ""}`}
           >
             <Radio className="size-3.5" />
-            Broadcast to Audience ({optedInContacts.length})
+            Broadcast to Audience ({segmentContacts.length})
           </button>
         </div>
 
@@ -573,22 +684,138 @@ export function WhatsAppSendComposer({
                         messages, and I can show how that consent was collected.
                       </span>
                     </label>
+
+                    {currentTemplate?.category === "MARKETING" && (
+                      <label className="flex items-start gap-2 rounded-lg border border-amber-200/70 bg-amber-50/60 dark:bg-amber-950/20 p-2.5 text-[11px] text-amber-950 dark:text-amber-100">
+                        <input
+                          type="checkbox"
+                          checked={marketingConsentConfirmed}
+                          onChange={(e) => setMarketingConsentConfirmed(e.target.checked)}
+                          className="mt-0.5 size-3.5 accent-emerald-600"
+                        />
+                        <span>
+                          This person also gave <strong>separate marketing consent</strong>. A
+                          general WhatsApp opt-in is not enough for offers or promotions.
+                        </span>
+                      </label>
+                    )}
                   </div>
                 )}
               </div>
             ) : (
-              <div className="rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/50 dark:border-emerald-800/40 p-3.5 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-200">
-                    All Opted-in Customers
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Queues for {optedInContacts.length} opted-in contacts. Meta can still reject or fail individual sends.
+              <div className="space-y-3">
+                <div className="rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/50 dark:border-emerald-800/40 p-3.5 flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-200">
+                      {broadcastAudience === "MARKETING_OPT_IN"
+                        ? "Marketing-opted-in customers only"
+                        : "All opted-in customers"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {estimate?.capped
+                        ? `${estimate.willQueue} of ${estimate.recipientCount} eligible customers will be queued now. Meta can still reject, fail or not deliver individual sends.`
+                        : `Queues for ${estimate?.willQueue ?? segmentContacts.length} consented contacts. Meta can still reject, fail or not deliver individual sends.`}
+                    </p>
+                  </div>
+                  <Badge variant="outline" className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900 border-emerald-300">
+                    {estimate?.capped
+                      ? `${estimate.willQueue} of ${estimate.recipientCount}`
+                      : `${estimate?.willQueue ?? segmentContacts.length} Recipients`}
+                  </Badge>
+                </div>
+
+                <div className="rounded-xl border bg-muted/25 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold">Narrow this segment by tag (optional)</p>
+                    {selectedTags.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTags([])}
+                        className="text-[10px] text-muted-foreground underline"
+                      >
+                        Clear tags
+                      </button>
+                    )}
+                  </div>
+                  {availableTags.length === 0 ? (
+                    <p className="text-[11px] text-muted-foreground">
+                      No contact tags yet. Add tags in Audience &amp; Contacts to build consented segments.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableTags.map((tag) => {
+                        const active = selectedTags.includes(tag)
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() =>
+                              setSelectedTags((current) =>
+                                active ? current.filter((item) => item !== tag) : [...current, tag],
+                              )
+                            }
+                            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                              active
+                                ? "border-emerald-600 bg-emerald-600 text-white"
+                                : "border-border bg-background text-muted-foreground hover:bg-muted"
+                            }`}
+                          >
+                            #{tag}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                  <p className="text-[10px] text-muted-foreground">
+                    Tags only narrow customers who already opted in. They never grant consent.
                   </p>
                 </div>
-                <Badge variant="outline" className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900 border-emerald-300">
-                  {optedInContacts.length} Recipients
-                </Badge>
+
+                <div className="rounded-xl border border-amber-200/70 bg-amber-50/60 dark:border-amber-900/50 dark:bg-amber-950/20 p-3 text-xs text-amber-950 dark:text-amber-100">
+                  <p className="font-semibold">Estimated Meta charge before you send</p>
+                  {estimateLoading ? (
+                    <p className="mt-1 text-[11px]">Calculating from the current consented segment…</p>
+                  ) : estimateError ? (
+                    <p className="mt-1 text-[11px] text-red-700 dark:text-red-300">{estimateError}</p>
+                  ) : estimate ? (
+                    <>
+                      <p className="mt-1 text-[11px]">
+                        {estimate.capped
+                          ? `${estimate.willQueue} of ${estimate.recipientCount} eligible customers will be queued`
+                          : `${estimate.recipientCount} recipients`}{" "}
+                        · {estimate.category} ·{" "}
+                        {estimate.estimatedMaximum == null || !estimate.currency ? (
+                          <strong>No published Meta rate configured for this country.</strong>
+                        ) : (
+                          <>
+                            up to{" "}
+                            <strong>
+                              {estimate.currency === "INR" ? "₹" : "$"}
+                              {estimate.estimatedMaximum.toFixed(2)}
+                            </strong>{" "}
+                            if every queued message is delivered.
+                          </>
+                        )}
+                      </p>
+                      {estimate.messagingLimit != null && (
+                        <p className="mt-1 text-[10px] text-amber-800 dark:text-amber-300">
+                          Meta 24-hour limit: {estimate.messagingLimit} unique customers · about{" "}
+                          {estimate.remainingLast24h ?? estimate.queueCapacity} left today.
+                        </p>
+                      )}
+                      {estimate.warning && (
+                        <p className="mt-1 text-[10px] font-medium text-amber-900 dark:text-amber-200">
+                          {estimate.warning}
+                        </p>
+                      )}
+                      <p className="mt-1 text-[10px] text-amber-800 dark:text-amber-300">
+                        {estimate.disclaimer}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="mt-1 text-[11px]">Choose an approved template and audience to estimate.</p>
+                  )}
+                </div>
               </div>
             )}
           </CardContent>

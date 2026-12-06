@@ -1,6 +1,6 @@
 # WhatsApp automation — architecture, policy, and setup
 
-Last verified: **18 November 2026**
+Last verified: **6 December 2026**
 
 This document records the official Meta rules used to design the multi-tenant
 WhatsApp feature, what the code now does, and the exact setup still required
@@ -10,6 +10,9 @@ For the Meta dashboard **Step 2 — Production setup** checklist, including
 webhook values, phone registration, payment, system-user tokens, the first
 template send, and publishing, see
 [`META-WHATSAPP-PRODUCTION-SETUP.md`](./META-WHATSAPP-PRODUCTION-SETUP.md).
+
+For the competitor feature audit and the December 2026 correctness fixes, see
+[`WHATSAPP-AUTOMATION-COMPETITOR-RESEARCH.md`](./WHATSAPP-AUTOMATION-COMPETITOR-RESEARCH.md).
 
 ## 1. Ownership and billing model
 
@@ -178,8 +181,10 @@ Consent rules enforced in code:
 Official Meta behaviour used here:
 
 - Coexistence is enabled with `featureType:
-  "whatsapp_business_app_onboarding"` and `sessionInfoVersion: "3"` in the
-  Embedded Signup `extras`.
+  "whatsapp_business_app_onboarding"` in the Embedded Signup `extras`.
+  Embedded Signup v4 sends session information for every flow, so the client
+  does not send `sessionInfoVersion` (v2/v3 were deprecated on October 15,
+  2026).
 - The business must use WhatsApp Business app **2.24.17 or higher**.
 - Meta converts the existing WhatsApp Business account into a
   backward-compatible Messaging account and keeps the same ID in `waba_id`.

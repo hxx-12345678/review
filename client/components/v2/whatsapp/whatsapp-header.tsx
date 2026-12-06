@@ -17,12 +17,33 @@ interface Props {
     numberRegistered: boolean
     paymentMethodConfirmedAt: string | null
     qualityRating: string | null
+    messagingLimitTier?: string | null
+    messagingLimit?: number | null
     lastError?: string | null
   } | null
   stats: {
     optedIn: number
     delivered: number
     approvedTemplates: number
+    pendingRetries: number
+  }
+  readiness: {
+    connected: boolean
+    numberRegistered: boolean
+    webhookSubscribed: boolean
+    approvedTemplate: boolean
+    optedInContact: boolean
+    billingHealthy: boolean
+    deliveryProof: boolean
+  }
+  deliveryProof: {
+    delivered: number
+    read: number
+    firstDeliveredAt: string | null
+    lastDeliveredAt: string | null
+    lastReadAt: string | null
+    source: string
+    note: string
   }
   platformBillingUrl?: string
   onSync: () => Promise<void>
@@ -32,6 +53,8 @@ export function WhatsAppHeader({
   businessName,
   connection,
   stats,
+  readiness,
+  deliveryProof,
   platformBillingUrl,
   onSync,
 }: Props) {
@@ -48,6 +71,7 @@ export function WhatsAppHeader({
   }
 
   const isConnected = connection && connection.status === "CONNECTED"
+  const allReady = Object.values(readiness).every(Boolean)
 
   return (
     <div className="rounded-2xl border border-emerald-900/10 bg-gradient-to-r from-emerald-50/60 via-white to-emerald-50/30 dark:from-emerald-950/20 dark:via-background dark:to-emerald-950/10 p-5 shadow-xs">
@@ -75,6 +99,9 @@ export function WhatsAppHeader({
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
               Meta WhatsApp Cloud API · you own this WABA · BEYONDVYU adds no Meta fee markup
+              {connection?.messagingLimit != null
+                ? ` · ${connection.messagingLimit.toLocaleString()} unique customers / 24h`
+                : ""}
             </p>
           </div>
         </div>
@@ -235,6 +262,48 @@ export function WhatsAppHeader({
         </div>
       )}
 
+      {/* Delivery proof. A queued or SENT message is never called delivered
+          until Meta's status webhook says DELIVERED or READ. */}
+      <div
+        className={`mt-4 rounded-xl border px-4 py-3 text-xs ${
+          deliveryProof.delivered > 0
+            ? "border-emerald-200 bg-emerald-50/70 text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-200"
+            : "border-amber-200 bg-amber-50/70 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200"
+        }`}
+      >
+        <p className="font-semibold">
+          {deliveryProof.delivered > 0
+            ? `Delivery proven: ${deliveryProof.delivered} message${deliveryProof.delivered === 1 ? "" : "s"} confirmed by Meta`
+            : "No Meta-confirmed delivery yet"}
+        </p>
+        <p className="mt-1 text-[11px] leading-relaxed">{deliveryProof.note}</p>
+        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] opacity-90">
+          <span>Source: {deliveryProof.source}</span>
+          {deliveryProof.lastDeliveredAt && (
+            <span>
+              Last delivered:{" "}
+              {new Date(deliveryProof.lastDeliveredAt).toLocaleString([], {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
+          )}
+          {deliveryProof.lastReadAt && (
+            <span>
+              Last read:{" "}
+              {new Date(deliveryProof.lastReadAt).toLocaleString([], {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
+          )}
+        </div>
+      </div>
+
       {/* Launch checklist. Every item is derived from a real connection or
           webhook-backed message status, so this never claims a delivery that
           Meta has not confirmed. */}
@@ -243,12 +312,50 @@ export function WhatsAppHeader({
           Launch checklist
         </p>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          <ReadinessItem done={!!isConnected} label="WhatsApp Business Account connected" />
-          <ReadinessItem done={!!connection?.numberRegistered} label="Phone number registered with Meta" />
-          <ReadinessItem done={stats.approvedTemplates > 0} label="At least one approved template" />
-          <ReadinessItem done={stats.optedIn > 0} label="At least one opted-in customer" />
-          <ReadinessItem done={stats.delivered > 0} label="First message confirmed delivered" />
+          {allReady ? (
+            <p className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-300 sm:col-span-2">
+              <CheckCircle2 className="size-3.5 shrink-0" />
+              Setup complete. Your number, template, consent and delivery loop are ready.
+            </p>
+          ) : (
+            <>
+              <ReadinessItem done={readiness.connected} label="WhatsApp Business Account connected" />
+              <ReadinessItem done={readiness.numberRegistered} label="Phone number registered with Meta" />
+              <ReadinessItem done={readiness.webhookSubscribed} label="Webhook subscribed to Meta" />
+              <ReadinessItem done={readiness.approvedTemplate} label="At least one approved template" />
+              <ReadinessItem done={readiness.optedInContact} label="At least one opted-in customer" />
+              <ReadinessItem done={readiness.billingHealthy} label="Meta billing healthy (no payment error)" />
+              <ReadinessItem done={readiness.deliveryProof} label="First message confirmed delivered" />
+            </>
+          )}
         </div>
+
+        {!readiness.billingHealthy && (
+          <div className="mt-3 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-[11px] text-red-900 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-200">
+            <p className="font-semibold">Meta billing is not healthy.</p>
+            <p className="mt-0.5">
+              Add or top up the payment method on your own WABA in Meta Billing. BEYONDVYU cannot
+              pay, bundle or mark up Meta message fees. After Meta clears the issue, send one
+              approved Utility template and wait for the DELIVERED or READ webhook.
+            </p>
+            <a
+              href={platformBillingUrl || "https://business.facebook.com/billing_hub/accounts/"}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1.5 inline-flex items-center gap-1 font-semibold underline"
+            >
+              Open Meta Billing <ExternalLink className="size-3" />
+            </a>
+          </div>
+        )}
+
+        {stats.pendingRetries > 0 && (
+          <p className="mt-2 text-[11px] text-amber-800 dark:text-amber-300">
+            {stats.pendingRetries} send{stats.pendingRetries === 1 ? "" : "s"} are retrying or
+            terminally failed. Open Automations to inspect the reason and retry only after fixing
+            the cause.
+          </p>
+        )}
       </div>
     </div>
   )

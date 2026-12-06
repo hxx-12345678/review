@@ -46,11 +46,29 @@ interface Rule {
   }
 }
 
+interface QueueItem {
+  id: string
+  status: string
+  attempts: number
+  maxAttempts: number
+  nextAttemptAt: string | null
+  lastAttemptAt: string | null
+  lastErrorCode: string | null
+  lastErrorClass: string | null
+  terminalReason: string | null
+  error: string | null
+  purpose: string | null
+  scheduledAt: string
+  contact: { id: string; name: string | null; phone: string } | null
+  template: { id: string; name: string; status: string } | null
+}
+
 interface Props {
   businessId: string
   businessName: string
   templates: Template[]
   rules: Rule[]
+  queue: QueueItem[]
   onRefresh: () => Promise<void>
 }
 
@@ -67,11 +85,13 @@ export function WhatsAppAutomationsManager({
   businessName,
   templates,
   rules,
+  queue,
   onRefresh,
 }: Props) {
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [sectorFilter, setSectorFilter] = useState<string>("ALL")
+  const [retryingId, setRetryingId] = useState<string | null>(null)
 
   // Static media follow-up form. Deliberately URL-based: a scheduled rule has
   // one file for every recipient. Per-customer bills need an order/EHR
@@ -360,6 +380,22 @@ export function WhatsAppAutomationsManager({
     }
   }
 
+  // Retry a terminal send only after the owner has fixed the cause. Consent,
+  // template and recipient failures are shown as terminal and are not retried
+  // automatically.
+  async function handleRetry(item: QueueItem) {
+    setRetryingId(item.id)
+    try {
+      await api.v2.whatsapp.retryAutomation(businessId, item.id)
+      toast.success("Message re-queued. Meta will still decide whether it can be delivered.")
+      await onRefresh()
+    } catch (err: any) {
+      toast.error(err?.message || "Could not retry this message")
+    } finally {
+      setRetryingId(null)
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Intro Header */}
@@ -624,6 +660,121 @@ export function WhatsAppAutomationsManager({
             </Card>
           )
         })}
+      </div>
+
+      {/* Scheduled and failed sends. Terminal states are explicit; only FAILED
+          can be manually re-queued after the owner fixes the cause. */}
+      <div className="space-y-3 pt-4 border-t">
+        <div>
+          <h4 className="text-sm font-bold text-foreground">Scheduled &amp; failed sends</h4>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Retries are automatic only for transient transport or rate-limit failures. Consent,
+            template, recipient and payment failures stay terminal until you fix the cause and
+            retry manually.
+          </p>
+        </div>
+
+        {queue.length === 0 ? (
+          <p className="rounded-xl border bg-muted/20 px-3 py-4 text-xs text-muted-foreground">
+            No scheduled or failed sends yet.
+          </p>
+        ) : (
+          <div className="rounded-xl border bg-card overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-muted/50 border-b text-muted-foreground uppercase tracking-wider text-[10px]">
+                  <tr>
+                    <th className="py-2.5 px-4">Recipient</th>
+                    <th className="py-2.5 px-4">Template</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4">Attempts</th>
+                    <th className="py-2.5 px-4">Next / reason</th>
+                    <th className="py-2.5 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {queue.map((item) => {
+                    const isFailed = item.status === "FAILED"
+                    const isPending = item.status === "SCHEDULED" || item.status === "RETRYING"
+                    return (
+                      <tr key={item.id} className="hover:bg-muted/30 transition">
+                        <td className="py-2.5 px-4">
+                          <p className="font-semibold text-foreground">
+                            {item.contact?.name || (item.contact?.phone ? `+${item.contact.phone}` : "Customer")}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {new Date(item.scheduledAt).toLocaleString([], {
+                              month: "short",
+                              day: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </p>
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[11px] text-muted-foreground">
+                          {item.template?.name || "—"}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              item.status === "SENT"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                                : isFailed
+                                  ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
+                                  : item.status === "SKIPPED"
+                                    ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                                    : "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
+                            }`}
+                          >
+                            {item.status}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 text-muted-foreground">
+                          {item.attempts}/{item.maxAttempts}
+                        </td>
+                        <td className="py-2.5 px-4 max-w-[280px]">
+                          {isPending && item.nextAttemptAt ? (
+                            <span className="text-[11px] text-muted-foreground">
+                              Next attempt{" "}
+                              {new Date(item.nextAttemptAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          ) : item.error ? (
+                            <span className="text-[11px] text-red-700 dark:text-red-300 break-words">
+                              {item.terminalReason ? `${item.terminalReason}: ` : ""}
+                              {item.error}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
+                          {isFailed ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={retryingId === item.id}
+                              onClick={() => handleRetry(item)}
+                              className="h-7 text-[11px]"
+                            >
+                              {retryingId === item.id ? "Re-queuing…" : "Retry"}
+                            </Button>
+                          ) : (
+                            <span className="text-[10px] text-muted-foreground">
+                              {isPending ? "Queued" : "No action"}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Active Rules List Table (if any custom rules exist) */}

@@ -7,6 +7,7 @@ import {
   createMessageTemplate,
   exchangeEmbeddedSignupCode,
   getBusinessPhoneNumber,
+  getMessagingLimit,
   getWaba,
   listMessageTemplates,
   listWabaPhoneNumbers,
@@ -22,16 +23,128 @@ import {
 export class WhatsAppServiceError extends Error {
   status: number;
   code: string;
+  /** Meta's numeric error code, when the failure came from the Graph API. */
+  metaCode: string | null;
 
-  constructor(message: string, status = 400, code = "WHATSAPP_ERROR") {
+  constructor(
+    message: string,
+    status = 400,
+    code = "WHATSAPP_ERROR",
+    metaCode?: string | number | null,
+  ) {
     super(message);
     this.name = "WhatsAppServiceError";
     this.status = status;
     this.code = code;
+    this.metaCode = metaCode == null ? null : String(metaCode);
   }
 }
 
 const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
+/**
+ * A single campaign batch stays small enough to finish in a few hours at the
+ * 30-second spacing used below. Meta's own 24-hour unique-recipient limit is
+ * applied on top of this cap.
+ */
+const CAMPAIGN_BATCH_LIMIT = 500;
+
+const STOP_KEYWORDS = ["stop", "stop all", "unsubscribe", "opt out"];
+const START_KEYWORDS = ["start", "unstop", "resume", "opt in"];
+const MARKETING_STOP_KEYWORDS = ["stop promotions", "stop marketing", "stop offers", "stop ads"];
+
+/** Normalize punctuation and spacing so "STOP." and "opt-out" behave like "stop". */
+export function normalizeWhatsAppKeyword(text: unknown): string {
+  return String(text || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s.!?,;:'"()[\]{}-]+/g, " ")
+    .trim();
+}
+
+export function isWhatsAppStopKeyword(text: unknown): boolean {
+  return STOP_KEYWORDS.includes(normalizeWhatsAppKeyword(text));
+}
+
+export function isWhatsAppStartKeyword(text: unknown): boolean {
+  return START_KEYWORDS.includes(normalizeWhatsAppKeyword(text));
+}
+
+export function isWhatsAppMarketingStopKeyword(text: unknown): boolean {
+  return MARKETING_STOP_KEYWORDS.includes(normalizeWhatsAppKeyword(text));
+}
+
+export function isWhatsAppConsentControlMessage(text: unknown): boolean {
+  const keyword = normalizeWhatsAppKeyword(text);
+  return (
+    STOP_KEYWORDS.includes(keyword) ||
+    START_KEYWORDS.includes(keyword) ||
+    MARKETING_STOP_KEYWORDS.includes(keyword)
+  );
+}
+
+/** Parse Meta's `TIER_250`, `TIER_1K`, `TIER_10K`, `TIER_100K` values. */
+export function parseMessagingLimitTier(tier?: string | null): number | null {
+  const match = String(tier || "")
+    .trim()
+    .toUpperCase()
+    .match(/^TIER_(\d+)(K)?$/);
+  if (!match) return null;
+  const base = Number(match[1]);
+  if (!Number.isFinite(base) || base <= 0) return null;
+  return match[2] ? base * 1000 : base;
+}
+
+/**
+ * How many recipients a new campaign can safely queue right now. Meta limits
+ * unique recipients messaged outside the customer service window in a moving
+ * 24-hour period at the portfolio level. We cannot see other numbers in the
+ * portfolio, so this is deliberately conservative and is labelled as such in
+ * the API response.
+ */
+export async function getCampaignQueueCapacity(businessId: string): Promise<{
+  messagingLimitTier: string | null;
+  messagingLimit: number | null;
+  usedLast24h: number;
+  remainingLast24h: number | null;
+  batchLimit: number;
+  queueCapacity: number;
+}> {
+  const connection = await prisma.whatsAppConnection.findUnique({
+    where: { businessId },
+    select: { messagingLimitTier: true },
+  });
+  const messagingLimit = parseMessagingLimitTier(connection?.messagingLimitTier);
+  const since = new Date(Date.now() - SERVICE_WINDOW_MS);
+  const recent = await prisma.whatsAppMessage.findMany({
+    where: {
+      businessId,
+      direction: "OUTBOUND",
+      messageType: "TEMPLATE",
+      status: { in: ["SENT", "DELIVERED", "READ"] },
+      contactId: { not: null },
+      createdAt: { gte: since },
+    },
+    distinct: ["contactId"],
+    select: { contactId: true },
+    take: 10000,
+  });
+  const usedLast24h = recent.length;
+  const remainingLast24h =
+    messagingLimit == null ? null : Math.max(0, messagingLimit - usedLast24h);
+  const queueCapacity =
+    remainingLast24h == null
+      ? CAMPAIGN_BATCH_LIMIT
+      : Math.min(CAMPAIGN_BATCH_LIMIT, remainingLast24h);
+
+  return {
+    messagingLimitTier: connection?.messagingLimitTier || null,
+    messagingLimit,
+    usedLast24h,
+    remainingLast24h,
+    batchLimit: CAMPAIGN_BATCH_LIMIT,
+    queueCapacity,
+  };
+}
 
 const META_PAYMENT_ERROR_MESSAGE =
   "Meta payment issue: add or top up your payment method in Meta Billing to resume WhatsApp messages (error 131042).";
@@ -92,7 +205,7 @@ export const WHATSAPP_PRICING = {
   india: {
     currency: "INR",
     effectiveFrom: "2026-10-01",
-    verifiedOn: "2026-11-17",
+    verifiedOn: "2026-12-05",
     freeServiceMessagesPerMonth: 1000,
     perDeliveredMessage: {
       MARKETING: 0.8631,
@@ -101,13 +214,70 @@ export const WHATSAPP_PRICING = {
       SERVICE: 0.1150,
       AUTHENTICATION_INTERNATIONAL: 2.4971,
     },
-    source: "https://developers.facebook.com/docs/whatsapp/pricing",
+    source: "https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/",
+  },
+  unitedStates: {
+    currency: "USD",
+    effectiveFrom: "2026-10-01",
+    verifiedOn: "2026-12-05",
+    freeServiceMessagesPerMonth: 1000,
+    perDeliveredMessage: {
+      MARKETING: 0.025,
+      UTILITY: 0.0034,
+      AUTHENTICATION: 0.0034,
+      SERVICE: 0.0034,
+      AUTHENTICATION_INTERNATIONAL: 0.0304,
+    },
+    source: "https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/",
   },
   other: {
     currency: null,
-    source: "https://developers.facebook.com/docs/whatsapp/pricing",
+    effectiveFrom: null,
+    verifiedOn: null,
+    freeServiceMessagesPerMonth: 1000,
+    perDeliveredMessage: {} as Record<string, number>,
+    source: "https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/",
   },
 } as const;
+
+export type WhatsAppPricingProfile = (typeof WHATSAPP_PRICING)[keyof typeof WHATSAPP_PRICING];
+
+/** Meta prices by the recipient's country, not the business's billing country. */
+export function getWhatsAppPricing(country?: string | null): WhatsAppPricingProfile {
+  return String(country || "").toUpperCase() === "IN"
+    ? WHATSAPP_PRICING.india
+    : String(country || "").toUpperCase() === "US"
+      ? WHATSAPP_PRICING.unitedStates
+      : WHATSAPP_PRICING.other;
+}
+
+/**
+ * Meta charges per delivered message. A queued send is therefore only an
+ * upper-bound estimate. Taxes, volume tiers and free-entry-point windows live
+ * in Meta Billing Hub and are never added by BEYONDVYU.
+ */
+export function estimateDeliveredMessageCost(input: {
+  country?: string | null;
+  category: string;
+  recipientCount: number;
+}): {
+  currency: string | null;
+  ratePerDeliveredMessage: number | null;
+  estimatedMaximum: number | null;
+  billableRecipientCount: number;
+} {
+  const pricing = getWhatsAppPricing(input.country);
+  const category = String(input.category || "").toUpperCase();
+  const rate = (pricing.perDeliveredMessage as Record<string, number>)[category];
+  const count = Math.max(0, Math.min(1_000_000, Math.floor(input.recipientCount || 0)));
+  return {
+    currency: pricing.currency,
+    ratePerDeliveredMessage: typeof rate === "number" ? rate : null,
+    estimatedMaximum:
+      typeof rate === "number" ? Number((rate * count).toFixed(4)) : null,
+    billableRecipientCount: count,
+  };
+}
 
 function serializeConnection(connection: any) {
   if (!connection) return null;
@@ -126,6 +296,7 @@ function serializeConnection(connection: any) {
     paymentMethodConfirmedAt: connection.paymentMethodConfirmedAt,
     qualityRating: connection.qualityRating,
     messagingLimitTier: connection.messagingLimitTier,
+    messagingLimit: parseMessagingLimitTier(connection.messagingLimitTier),
     lastSyncedAt: connection.lastSyncedAt,
     lastError: connection.lastError,
     connectedAt: connection.connectedAt,
@@ -208,9 +379,10 @@ export async function connectBusinessWhatsApp(input: {
     phoneNumberId = String(first.id);
   }
 
-  const [phone, waba] = await Promise.all([
+  const [phone, waba, messagingLimitTier] = await Promise.all([
     getBusinessPhoneNumber(phoneNumberId, token),
     getWaba(wabaId, token).catch(() => null),
+    getMessagingLimit(phoneNumberId, token),
   ]);
 
   // A coexistence number is already registered for Cloud API by Meta. We must
@@ -277,6 +449,7 @@ export async function connectBusinessWhatsApp(input: {
       webhookSubscribed,
       numberRegistered: isCoexistence,
       qualityRating: phone.quality_rating || null,
+      messagingLimitTier: messagingLimitTier || null,
       lastSyncedAt: new Date(),
       lastError: warnings.length ? warnings.join(" ") : null,
     },
@@ -294,6 +467,7 @@ export async function connectBusinessWhatsApp(input: {
       webhookSubscribed,
       numberRegistered: isCoexistence,
       qualityRating: phone.quality_rating || null,
+      messagingLimitTier: messagingLimitTier || null,
       lastSyncedAt: new Date(),
       lastError: warnings.length ? warnings.join(" ") : null,
     },
@@ -317,9 +491,10 @@ export async function syncBusinessConnection(businessId: string): Promise<{
   const { connection, token } = await requireBusinessConnection(businessId);
   const warnings: string[] = [];
 
-  const [phone, waba] = await Promise.all([
+  const [phone, waba, messagingLimitTier] = await Promise.all([
     getBusinessPhoneNumber(connection.phoneNumberId, token),
     getWaba(connection.wabaId, token).catch(() => null),
+    getMessagingLimit(connection.phoneNumberId, token),
   ]);
 
   const connectionStatus =
@@ -331,6 +506,7 @@ export async function syncBusinessConnection(businessId: string): Promise<{
       displayPhoneNumber: phone.display_phone_number || connection.displayPhoneNumber,
       verifiedName: phone.verified_name || connection.verifiedName,
       qualityRating: phone.quality_rating || connection.qualityRating,
+      messagingLimitTier: messagingLimitTier || connection.messagingLimitTier,
       status: connectionStatus,
       lastSyncedAt: new Date(),
       lastError: null,
@@ -926,12 +1102,52 @@ export function normalizeWhatsAppPhone(raw: string, country: "IN" | "US"): strin
   return normalized.digits;
 }
 
+/**
+ * Tags are owner labels, never a consent substitute. Keep them short and
+ * deterministic so broadcast segments cannot be silently widened by casing.
+ */
+export function normalizeContactTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of value.slice(0, 30)) {
+    const tag = String(raw ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+      .replace(/[^a-z0-9_-]/g, "")
+      .slice(0, 32);
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    result.push(tag);
+    if (result.length >= 10) break;
+  }
+  return result;
+}
+
+export async function updateContactTags(
+  businessId: string,
+  contactId: string,
+  tags: unknown,
+) {
+  const contact = await prisma.whatsAppContact.findFirst({
+    where: { id: contactId, businessId },
+    select: { id: true },
+  });
+  if (!contact) throw new WhatsAppServiceError("Contact not found.", 404, "CONTACT_NOT_FOUND");
+  return prisma.whatsAppContact.update({
+    where: { id: contact.id },
+    data: { tags: normalizeContactTags(tags) },
+  });
+}
+
 export async function upsertContactWithConsent(input: {
   businessId: string;
   phone: string;
   name?: string | null;
   source?: string;
   note?: string | null;
+  tags?: unknown;
   consentConfirmed: boolean;
   marketingConsent?: boolean;
   /** Only a customer-initiated opt-in (public form, START) may override STOP. */
@@ -949,6 +1165,7 @@ export async function upsertContactWithConsent(input: {
   const phone = normalizeWhatsAppPhone(input.phone, country);
   const now = new Date();
   const marketingConsent = input.marketingConsent === true;
+  const tags = normalizeContactTags(input.tags);
 
   // An owner attestation or bulk import must never override a customer's STOP.
   // Let the customer opt back in themselves through the sign-up page or by
@@ -978,6 +1195,7 @@ export async function upsertContactWithConsent(input: {
       consentAt: now,
       marketingOptIn: marketingConsent,
       marketingOptInAt: marketingConsent ? now : null,
+      tags,
     },
     update: {
       name: input.name?.trim() || undefined,
@@ -985,6 +1203,7 @@ export async function upsertContactWithConsent(input: {
       consentSource: input.source || "owner_attested",
       consentAt: now,
       optOutAt: null,
+      ...(input.tags === undefined ? {} : { tags }),
       // Never infer marketing consent from a service opt-in. Only an explicit
       // marketing checkbox or Meta's user_preferences event turns it on.
       ...(marketingConsent
@@ -1025,6 +1244,7 @@ export async function bulkUpsertContactsWithConsent(input: {
     name?: string | null;
     marketingConsent?: boolean;
     note?: string | null;
+    tags?: unknown;
   }>;
   consentConfirmed: boolean;
   source?: string;
@@ -1052,6 +1272,7 @@ export async function bulkUpsertContactsWithConsent(input: {
         name: item.name || null,
         source: input.source || "bulk_import",
         note: item.note || "Imported in bulk by business owner",
+        tags: item.tags,
         consentConfirmed: true,
         marketingConsent: item.marketingConsent ?? false,
       });
@@ -1250,6 +1471,72 @@ function renderPreview(
   return text.slice(0, 500);
 }
 
+export type WhatsAppSendFailureAction = "SKIP" | "RETRY" | "FAIL" | "ACTION_REQUIRED";
+
+/**
+ * Meta distinguishes transport/rate-limit problems from permanent template,
+ * recipient, consent and payment problems. Retrying a terminal error just
+ * burns send attempts and can look like spam; retrying a 429/5xx is safe.
+ */
+export function classifyWhatsAppSendError(err: any): {
+  action: WhatsAppSendFailureAction;
+  code: string | null;
+  terminalReason: string | null;
+} {
+  const code = String(err?.metaCode ?? err?.code ?? "").trim() || null;
+  const serviceCode = String(err?.code || "").toUpperCase();
+  const message = String(err?.message || "");
+  const numeric = Number(code);
+
+  if (["CONSENT_REQUIRED", "MARKETING_OPT_OUT", "TEMPLATE_NOT_APPROVED", "MEDIA_REQUIRED"].includes(serviceCode)) {
+    return { action: "SKIP", code, terminalReason: serviceCode };
+  }
+  if (
+    serviceCode === "META_PAYMENT_REQUIRED" ||
+    code === "131042" ||
+    /payment eligibility|payment method/i.test(message)
+  ) {
+    return { action: "ACTION_REQUIRED", code: code || "131042", terminalReason: "PAYMENT_OR_ELIGIBILITY" };
+  }
+  if (
+    ["SERVICE_WINDOW_CLOSED", "CAROUSEL_NOT_SUPPORTED", "NOT_FOUND", "INVALID_INPUT"].includes(serviceCode) ||
+    [131026, 131031, 131047, 131051, 131053, 368].includes(numeric) ||
+    (numeric >= 132000 && numeric <= 132999)
+  ) {
+    return { action: "FAIL", code, terminalReason: "MESSAGE_NOT_SENDABLE" };
+  }
+  if (numeric === 190 || /access token|session has expired|OAuth/i.test(message)) {
+    return { action: "ACTION_REQUIRED", code, terminalReason: "RECONNECT_REQUIRED" };
+  }
+  if (
+    numeric === 1 ||
+    numeric === 2 ||
+    numeric === 4 ||
+    numeric === 17 ||
+    numeric === 32 ||
+    numeric === 613 ||
+    numeric === 80007 ||
+    numeric === 130429 ||
+    numeric === 131048 ||
+    numeric === 131056 ||
+    /rate limit|too many requests|temporar|timeout|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up|network/i.test(
+      message,
+    ) ||
+    (numeric >= 500 && numeric <= 599)
+  ) {
+    return { action: "RETRY", code, terminalReason: null };
+  }
+
+  // Unknown Meta errors are treated as terminal. The owner can inspect the
+  // message and retry deliberately instead of the scheduler guessing.
+  return { action: "FAIL", code, terminalReason: "META_SEND_ERROR" };
+}
+
+export function retryDelayMs(attempt: number): number {
+  const safeAttempt = Math.max(1, Math.min(10, Math.floor(attempt || 1)));
+  return [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000][Math.min(safeAttempt - 1, 3)];
+}
+
 export async function sendTemplateToContact(input: {
   businessId: string;
   contactId: string;
@@ -1260,6 +1547,11 @@ export async function sendTemplateToContact(input: {
   mediaType?: "DOCUMENT" | "IMAGE";
   mediaUrl?: string;
   documentFilename?: string;
+  attribution?: {
+    campaignBatchId?: string | null;
+    automationRuleId?: string | null;
+    automationId?: string | null;
+  };
 }) {
   const [contact, template] = await Promise.all([
     prisma.whatsAppContact.findFirst({
@@ -1320,6 +1612,9 @@ export async function sendTemplateToContact(input: {
       templateName: template.name,
       templateLanguage: template.language,
       templateCategory: template.category,
+      campaignBatchId: input.attribution?.campaignBatchId || null,
+      automationRuleId: input.attribution?.automationRuleId || null,
+      automationId: input.attribution?.automationId || null,
       status: "QUEUED",
       bodyPreview: renderPreview(template.bodyText, variables),
       metadata: (input.mediaId || input.mediaUrl)
@@ -1384,6 +1679,7 @@ export async function sendTemplateToContact(input: {
         "Your Meta payment method needs attention. Add funds or update your card/UPI payment in Meta Billing, then try again.",
         502,
         "META_PAYMENT_REQUIRED",
+        "131042",
       );
     }
 
@@ -1395,7 +1691,7 @@ export async function sendTemplateToContact(input: {
         errorMessage,
       },
     });
-    throw new WhatsAppServiceError(errorMessage, 502, "SEND_FAILED");
+    throw new WhatsAppServiceError(errorMessage, 502, "SEND_FAILED", metaCode);
   }
 }
 
@@ -1546,6 +1842,7 @@ export async function sendTextReply(input: {
         "Your Meta payment method needs attention. Add funds or update your card/UPI payment in Meta Billing, then try again.",
         502,
         "META_PAYMENT_REQUIRED",
+        "131042",
       );
     }
 
@@ -1557,7 +1854,12 @@ export async function sendTextReply(input: {
         errorMessage: err?.message || "WhatsApp send failed",
       },
     });
-    throw new WhatsAppServiceError(err?.message || "WhatsApp send failed", 502, "SEND_FAILED");
+    throw new WhatsAppServiceError(
+      err?.message || "WhatsApp send failed",
+      502,
+      "SEND_FAILED",
+      metaCode,
+    );
   }
 }
 
@@ -1933,6 +2235,7 @@ export async function triggerWhatsAppAutomations(input: {
           mediaFilename: rule.mediaFilename || null,
           purpose: template.useCase || "CUSTOM",
           scheduledAt: new Date(Date.now() + rule.delayMinutes * 60_000),
+          automationRuleId: rule.id,
           dedupeKey,
         },
       });
@@ -1965,6 +2268,7 @@ export async function createWhatsAppCampaign(input: {
   businessId: string;
   templateId: string;
   audience: string;
+  tags?: unknown;
   scheduledAt: Date;
   variableMap?: unknown;
   headerVariableMap?: unknown;
@@ -2023,22 +2327,37 @@ export async function createWhatsAppCampaign(input: {
     throw new WhatsAppServiceError("Schedules can be at most one year ahead.", 400, "INVALID_SCHEDULE");
   }
 
-  const contacts = await prisma.whatsAppContact.findMany({
-    where: {
-      businessId: input.businessId,
-      consentStatus: "OPTED_IN",
-      ...(audience === "MARKETING_OPT_IN" ? { marketingOptIn: true, marketingOptOut: false } : {}),
-    },
-    orderBy: { createdAt: "asc" },
-    take: 200,
-  });
-  if (contacts.length === 0) {
+  const tags = normalizeContactTags(input.tags);
+  const audienceWhere = {
+    businessId: input.businessId,
+    consentStatus: "OPTED_IN",
+    ...(audience === "MARKETING_OPT_IN" ? { marketingOptIn: true, marketingOptOut: false } : {}),
+    ...(tags.length ? { tags: { hasSome: tags } } : {}),
+  };
+  const [eligibleCount, queue] = await Promise.all([
+    prisma.whatsAppContact.count({ where: audienceWhere }),
+    getCampaignQueueCapacity(input.businessId),
+  ]);
+  if (eligibleCount === 0) {
     throw new WhatsAppServiceError(
       "No customers match this audience yet. Add contacts or collect opt-ins first.",
       409,
       "EMPTY_AUDIENCE",
     );
   }
+  if (queue.queueCapacity <= 0) {
+    throw new WhatsAppServiceError(
+      "Meta's 24-hour unique-customer messaging limit is used up for this number. Try again after the moving 24-hour window resets, or raise the limit in Meta Business Suite.",
+      409,
+      "MESSAGING_LIMIT_REACHED",
+    );
+  }
+
+  const contacts = await prisma.whatsAppContact.findMany({
+    where: audienceWhere,
+    orderBy: { createdAt: "asc" },
+    take: queue.queueCapacity,
+  });
 
   const business = await prisma.business.findUnique({
     where: { id: input.businessId },
@@ -2073,12 +2392,126 @@ export async function createWhatsAppCampaign(input: {
   }
 
   await prisma.whatsAppAutomation.createMany({ data: rows });
+  const queued = rows.length;
+  const capped = queued < eligibleCount;
   return {
     batchId,
-    queued: rows.length,
+    requestedRecipients: eligibleCount,
+    queued,
+    capped,
+    capReason: capped
+      ? queue.queueCapacity < queue.batchLimit
+        ? "META_24H_LIMIT"
+        : "BATCH_LIMIT"
+      : null,
+    ...queue,
+    warning: capped
+      ? queue.queueCapacity < queue.batchLimit
+        ? `Queued ${queued} of ${eligibleCount} eligible customers. Meta's 24-hour limit leaves about ${queue.remainingLast24h ?? 0} unique customers today. Run another batch after the 24-hour window resets.`
+        : `Queued ${queued} of ${eligibleCount} eligible customers. This build queues at most ${queue.batchLimit} customers per batch. Run another batch for the rest.`
+      : null,
     firstSendAt: rows[0]?.scheduledAt,
     lastSendAt: rows[rows.length - 1]?.scheduledAt,
     audience,
+    tags,
+  };
+}
+
+export async function estimateWhatsAppCampaign(input: {
+  businessId: string;
+  templateId: string;
+  audience: string;
+  tags?: unknown;
+}) {
+  const template = await prisma.whatsAppTemplate.findFirst({
+    where: { id: input.templateId, businessId: input.businessId },
+  });
+  if (!template) throw new WhatsAppServiceError("Template not found.", 404, "TEMPLATE_NOT_FOUND");
+  if (template.status !== "APPROVED") {
+    throw new WhatsAppServiceError(
+      `This template is ${template.status.toLowerCase()} at Meta. Only approved templates can be sent.`,
+      409,
+      "TEMPLATE_NOT_APPROVED",
+    );
+  }
+  if (templateHasCarousel(template.components as unknown[])) {
+    throw new WhatsAppServiceError(
+      "Carousel templates need a separate image or video for each card. Broadcasts cannot provide per-card media yet.",
+      409,
+      "CAROUSEL_CAMPAIGN_NOT_SUPPORTED",
+    );
+  }
+  if (["IMAGE", "DOCUMENT"].includes(templateHeaderFormat(template.components as unknown[]) || "")) {
+    throw new WhatsAppServiceError(
+      "Broadcasts cannot attach a different image or PDF for every recipient yet. Send this media template individually from Send & Broadcast.",
+      409,
+      "MEDIA_CAMPAIGN_NOT_SUPPORTED",
+    );
+  }
+
+  const audience = String(input.audience || "ALL_OPTED_IN").toUpperCase();
+  if (!["ALL_OPTED_IN", "MARKETING_OPT_IN"].includes(audience)) {
+    throw new WhatsAppServiceError("Choose a valid audience.", 400, "INVALID_AUDIENCE");
+  }
+  if (template.category === "MARKETING" && audience !== "MARKETING_OPT_IN") {
+    throw new WhatsAppServiceError(
+      "Offers and other Marketing templates can only be sent to customers who separately opted in to promotions.",
+      400,
+      "MARKETING_AUDIENCE_REQUIRED",
+    );
+  }
+
+  const business = await prisma.business.findUnique({
+    where: { id: input.businessId },
+    select: { country: true, currency: true },
+  });
+  if (!business) throw new WhatsAppServiceError("Business not found.", 404, "BUSINESS_NOT_FOUND");
+
+  const tags = normalizeContactTags(input.tags);
+  const [recipientCount, queue] = await Promise.all([
+    prisma.whatsAppContact.count({
+      where: {
+        businessId: input.businessId,
+        consentStatus: "OPTED_IN",
+        ...(audience === "MARKETING_OPT_IN" ? { marketingOptIn: true, marketingOptOut: false } : {}),
+        ...(tags.length ? { tags: { hasSome: tags } } : {}),
+      },
+    }),
+    getCampaignQueueCapacity(input.businessId),
+  ]);
+  const willQueue = Math.min(recipientCount, queue.queueCapacity);
+  const cost = estimateDeliveredMessageCost({
+    country: business.country,
+    category: template.category,
+    recipientCount: willQueue,
+  });
+
+  return {
+    templateId: template.id,
+    templateName: template.name,
+    category: template.category,
+    audience,
+    tags,
+    recipientCount,
+    willQueue,
+    capped: willQueue < recipientCount,
+    capReason:
+      willQueue < recipientCount
+        ? queue.queueCapacity < queue.batchLimit
+          ? "META_24H_LIMIT"
+          : "BATCH_LIMIT"
+        : null,
+    ...queue,
+    ...cost,
+    warning:
+      willQueue < recipientCount
+        ? queue.queueCapacity < queue.batchLimit
+          ? `Only ${willQueue} of ${recipientCount} eligible customers can be queued now. Meta's ${queue.messagingLimit ?? queue.queueCapacity}-unique-customer 24-hour limit leaves about ${queue.remainingLast24h ?? 0} today. Run another batch after the 24-hour window resets.`
+          : `Only ${willQueue} of ${recipientCount} eligible customers can be queued now. This build queues at most ${queue.batchLimit} customers per batch. Run another batch for the rest.`
+        : null,
+    pricingSource: "https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/",
+    disclaimer:
+      "Upper-bound estimate only for the messages that will actually be queued. Meta charges per delivered message, not per send, and Meta Billing Hub remains the source of truth for taxes, volume tiers, free-entry-point windows and final charges. BEYONDVYU does not bill, bundle or mark up these Meta fees.",
   };
 }
 
@@ -2249,28 +2682,139 @@ export async function registerPublicWhatsAppOptIn(input: {
   return { contactId: contact.id, automationsQueued: result.queued };
 }
 
+/**
+ * A worker can stop after claiming a row but before writing the result (deploy,
+ * crash, database blip). Those rows would otherwise stay PROCESSING forever.
+ * If Meta already accepted the send we mark the row SENT; if a message row
+ * exists but its state is unclear we stop and ask the owner to check Message
+ * Activity before retrying, so a retry cannot silently duplicate a send.
+ */
+async function recoverStaleProcessingAutomations(now: Date): Promise<number> {
+  const staleBefore = new Date(now.getTime() - 10 * 60 * 1000);
+  const stale = await prisma.whatsAppAutomation.findMany({
+    where: {
+      status: "PROCESSING",
+      OR: [
+        { lastAttemptAt: { lt: staleBefore } },
+        { lastAttemptAt: null, updatedAt: { lt: staleBefore } },
+      ],
+    },
+    take: 100,
+    select: { id: true },
+  });
+  if (stale.length === 0) return 0;
+
+  const ids = stale.map((row) => row.id);
+  const messages = await prisma.whatsAppMessage.findMany({
+    where: { automationId: { in: ids }, direction: "OUTBOUND" },
+    select: { automationId: true, status: true, metaMessageId: true },
+  });
+  const sentIds = new Set<string>();
+  const uncertainIds = new Set<string>();
+  for (const message of messages) {
+    if (!message.automationId) continue;
+    if (
+      ["SENT", "DELIVERED", "READ"].includes(message.status) ||
+      Boolean(message.metaMessageId)
+    ) {
+      sentIds.add(message.automationId);
+    } else {
+      uncertainIds.add(message.automationId);
+    }
+  }
+  const retryIds = ids.filter((id) => !sentIds.has(id) && !uncertainIds.has(id));
+
+  const operations = [];
+  if (sentIds.size > 0) {
+    operations.push(
+      prisma.whatsAppAutomation.updateMany({
+        where: { id: { in: Array.from(sentIds) }, status: "PROCESSING" },
+        data: {
+          status: "SENT",
+          sentAt: now,
+          error: null,
+          nextAttemptAt: null,
+          lastErrorCode: null,
+          lastErrorClass: null,
+          terminalReason: null,
+        },
+      }),
+    );
+  }
+  if (uncertainIds.size > 0) {
+    operations.push(
+      prisma.whatsAppAutomation.updateMany({
+        where: { id: { in: Array.from(uncertainIds) }, status: "PROCESSING" },
+        data: {
+          status: "FAILED",
+          nextAttemptAt: null,
+          error:
+            "The worker stopped while sending this message. Check Message Activity before retrying so the customer does not receive it twice.",
+          lastErrorCode: "WORKER_TIMEOUT",
+          lastErrorClass: "TERMINAL",
+          terminalReason: "SEND_STATE_UNKNOWN",
+        },
+      }),
+    );
+  }
+  if (retryIds.length > 0) {
+    operations.push(
+      prisma.whatsAppAutomation.updateMany({
+        where: { id: { in: retryIds }, status: "PROCESSING" },
+        data: {
+          status: "RETRYING",
+          nextAttemptAt: now,
+          error: "The worker stopped before this message was sent. Retrying safely.",
+          lastErrorCode: "WORKER_TIMEOUT",
+          lastErrorClass: "RETRYABLE",
+          terminalReason: null,
+        },
+      }),
+    );
+  }
+  if (operations.length > 0) await prisma.$transaction(operations);
+  return stale.length;
+}
+
 export async function processDueWhatsAppAutomations(limit = 50): Promise<{
   processed: number;
   sent: number;
   failed: number;
   skipped: number;
+  retried: number;
+  recovered: number;
 }> {
+  const now = new Date();
+  const recovered = await recoverStaleProcessingAutomations(now);
   const due = await prisma.whatsAppAutomation.findMany({
-    where: { status: "SCHEDULED", scheduledAt: { lte: new Date() } },
-    orderBy: { scheduledAt: "asc" },
+    where: {
+      OR: [
+        { status: "SCHEDULED", scheduledAt: { lte: now } },
+        { status: "RETRYING", nextAttemptAt: { lte: now } },
+      ],
+    },
+    orderBy: [{ scheduledAt: "asc" }, { nextAttemptAt: "asc" }],
     take: limit,
   });
 
   let sent = 0;
   let failed = 0;
   let skipped = 0;
+  let retried = 0;
 
   for (const automation of due) {
     const claimed = await prisma.whatsAppAutomation.updateMany({
-      where: { id: automation.id, status: "SCHEDULED" },
-      data: { status: "PROCESSING" },
+      where: { id: automation.id, status: automation.status },
+      data: {
+        status: "PROCESSING",
+        attempts: { increment: 1 },
+        lastAttemptAt: now,
+      },
     });
     if (claimed.count === 0) continue;
+
+    const attempt = automation.attempts + 1;
+    const maxAttempts = Math.max(1, automation.maxAttempts || 3);
 
     try {
       await sendTemplateToContact({
@@ -2282,31 +2826,109 @@ export async function processDueWhatsAppAutomations(limit = 50): Promise<{
         mediaUrl: automation.mediaUrl || undefined,
         mediaType: (automation.mediaType as "IMAGE" | "DOCUMENT" | null) || undefined,
         documentFilename: automation.mediaFilename || undefined,
+        attribution: {
+          campaignBatchId: automation.batchId,
+          automationRuleId: automation.automationRuleId,
+          automationId: automation.id,
+        },
       });
-      await prisma.whatsAppAutomation.update({
-        where: { id: automation.id },
-        data: { status: "SENT", sentAt: new Date(), error: null },
-      });
-      sent++;
-    } catch (err: any) {
-      const isSkip =
-        err?.code === "CONSENT_REQUIRED" ||
-        err?.code === "MARKETING_OPT_OUT" ||
-        err?.code === "TEMPLATE_NOT_APPROVED" ||
-        err?.code === "MEDIA_REQUIRED";
       await prisma.whatsAppAutomation.update({
         where: { id: automation.id },
         data: {
-          status: isSkip ? "SKIPPED" : "FAILED",
-          error: err?.message || "Send failed",
+          status: "SENT",
+          sentAt: new Date(),
+          error: null,
+          nextAttemptAt: null,
+          lastErrorCode: null,
+          lastErrorClass: null,
+          terminalReason: null,
         },
       });
-      if (isSkip) skipped++;
-      else failed++;
+      sent++;
+    } catch (err: any) {
+      const failure = classifyWhatsAppSendError(err);
+      const errorMessage = String(err?.message || "Send failed").slice(0, 1000);
+      const terminal = failure.action === "SKIP" || failure.action === "FAIL" || failure.action === "ACTION_REQUIRED";
+      const canRetry = failure.action === "RETRY" && attempt < maxAttempts;
+
+      if (failure.action === "SKIP") {
+        await prisma.whatsAppAutomation.update({
+          where: { id: automation.id },
+          data: {
+            status: "SKIPPED",
+            error: errorMessage,
+            nextAttemptAt: null,
+            lastErrorCode: failure.code,
+            lastErrorClass: "TERMINAL",
+            terminalReason: failure.terminalReason,
+          },
+        });
+        skipped++;
+      } else if (canRetry) {
+        await prisma.whatsAppAutomation.update({
+          where: { id: automation.id },
+          data: {
+            status: "RETRYING",
+            error: errorMessage,
+            nextAttemptAt: new Date(Date.now() + retryDelayMs(attempt)),
+            lastErrorCode: failure.code,
+            lastErrorClass: "RETRYABLE",
+            terminalReason: null,
+          },
+        });
+        retried++;
+      } else {
+        await prisma.whatsAppAutomation.update({
+          where: { id: automation.id },
+          data: {
+            status: "FAILED",
+            error: errorMessage,
+            nextAttemptAt: null,
+            lastErrorCode: failure.code,
+            lastErrorClass: terminal ? "TERMINAL" : "RETRYABLE",
+            terminalReason:
+              failure.terminalReason ||
+              (failure.action === "RETRY" ? "RETRY_EXHAUSTED" : "META_SEND_ERROR"),
+          },
+        });
+        failed++;
+      }
     }
   }
 
-  return { processed: due.length, sent, failed, skipped };
+  return { processed: due.length, sent, failed, skipped, retried, recovered };
+}
+
+/**
+ * A failed row can be manually retried after the owner fixes the cause
+ * (for example adding funds in Meta Billing). Consent/template skips are not
+ * retried here because the cause is usually not something a button can fix.
+ */
+export async function retryWhatsAppAutomation(businessId: string, automationId: string) {
+  const automation = await prisma.whatsAppAutomation.findFirst({
+    where: { id: automationId, businessId },
+  });
+  if (!automation) throw new WhatsAppServiceError("Scheduled message not found.", 404, "NOT_FOUND");
+  if (automation.status !== "FAILED") {
+    throw new WhatsAppServiceError(
+      "Only a failed message can be retried. Retrying scheduled or skipped messages is not allowed.",
+      409,
+      "NOT_RETRYABLE",
+    );
+  }
+  return prisma.whatsAppAutomation.update({
+    where: { id: automation.id },
+    data: {
+      status: "SCHEDULED",
+      scheduledAt: new Date(),
+      nextAttemptAt: null,
+      attempts: 0,
+      error: null,
+      lastErrorCode: null,
+      lastErrorClass: null,
+      terminalReason: null,
+    },
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2332,8 +2954,9 @@ function messageCategory(message: { pricing: unknown; templateCategory: string |
  * can see roughly what their own Meta account is spending without BEYONDVYU
  * ever paying or marking up the bill.
  */
-async function estimateMetaSpend(businessId: string, currency: string | null) {
+async function estimateMetaSpend(businessId: string, country: string | null) {
   const monthStart = startOfMonthUtc();
+  const pricingProfile = getWhatsAppPricing(country);
   const messages = await prisma.whatsAppMessage.findMany({
     where: {
       businessId,
@@ -2345,7 +2968,7 @@ async function estimateMetaSpend(businessId: string, currency: string | null) {
     take: 20000,
   });
 
-  const rates = (WHATSAPP_PRICING.india.perDeliveredMessage as Record<string, number>) || {};
+  const rates = (pricingProfile.perDeliveredMessage as Record<string, number>) || {};
   const byCategory: Record<string, { deliveredBillable: number; deliveredFree: number; estimated: number }> = {};
   let estimatedSpend = 0;
   let deliveredBillable = 0;
@@ -2365,7 +2988,7 @@ async function estimateMetaSpend(businessId: string, currency: string | null) {
       continue;
     }
     const rate = rates[category];
-    if (currency !== "INR" || typeof rate !== "number") continue;
+    if (typeof rate !== "number") continue;
     deliveredBillable++;
     bucket.deliveredBillable++;
     bucket.estimated += rate;
@@ -2373,7 +2996,9 @@ async function estimateMetaSpend(businessId: string, currency: string | null) {
   }
 
   return {
-    currency,
+    currency: pricingProfile.currency,
+    ratesEffectiveFrom: pricingProfile.effectiveFrom,
+    ratesVerifiedOn: pricingProfile.verifiedOn,
     monthStart: monthStart.toISOString(),
     estimatedSpend: Number(estimatedSpend.toFixed(4)),
     deliveredBillable,
@@ -2381,7 +3006,7 @@ async function estimateMetaSpend(businessId: string, currency: string | null) {
     byCategory,
     sourceOfTruthUrl: "https://business.facebook.com/billing_hub/accounts/",
     disclaimer:
-      "Estimated from delivered-message webhooks using Meta's published India rates. Taxes, volume tiers, free entry point windows, and settlement are calculated by Meta. Your actual invoice is in Meta Billing Hub.",
+      "Estimated from delivered-message webhooks using Meta's published rates for this business country. Taxes, volume tiers, free entry point windows, and settlement are calculated by Meta. Your actual invoice is in Meta Billing Hub. BEYONDVYU does not bill, bundle, or mark up Meta message fees.",
   };
 }
 
@@ -2454,19 +3079,55 @@ export async function getWhatsAppOverview(businessId: string) {
 
   if (!business) throw new WhatsAppServiceError("Business not found.", 404, "BUSINESS_NOT_FOUND");
 
-  const [outboundSent, delivered, read, failed, inbound] = await Promise.all([
-    prisma.whatsAppMessage.count({ where: { businessId, direction: "OUTBOUND", status: "SENT" } }),
-    prisma.whatsAppMessage.count({ where: { businessId, direction: "OUTBOUND", status: "DELIVERED" } }),
-    prisma.whatsAppMessage.count({ where: { businessId, direction: "OUTBOUND", status: "READ" } }),
-    prisma.whatsAppMessage.count({ where: { businessId, direction: "OUTBOUND", status: "FAILED" } }),
-    prisma.whatsAppMessage.count({ where: { businessId, direction: "INBOUND" } }),
-  ]);
+  const [outboundSent, deliveredOnly, read, failed, inbound, pendingRetries, firstDelivery, lastDelivery, lastRead] =
+    await Promise.all([
+      prisma.whatsAppMessage.count({ where: { businessId, direction: "OUTBOUND", status: "SENT" } }),
+      prisma.whatsAppMessage.count({ where: { businessId, direction: "OUTBOUND", status: "DELIVERED" } }),
+      prisma.whatsAppMessage.count({ where: { businessId, direction: "OUTBOUND", status: "READ" } }),
+      prisma.whatsAppMessage.count({ where: { businessId, direction: "OUTBOUND", status: "FAILED" } }),
+      prisma.whatsAppMessage.count({ where: { businessId, direction: "INBOUND" } }),
+      prisma.whatsAppAutomation.count({
+        where: { businessId, status: { in: ["RETRYING", "FAILED"] } },
+      }),
+      prisma.whatsAppMessage.findFirst({
+        where: {
+          businessId,
+          direction: "OUTBOUND",
+          status: { in: ["DELIVERED", "READ"] },
+        },
+        orderBy: { createdAt: "asc" },
+        select: { createdAt: true, deliveredAt: true },
+      }),
+      prisma.whatsAppMessage.findFirst({
+        where: {
+          businessId,
+          direction: "OUTBOUND",
+          status: { in: ["DELIVERED", "READ"] },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true, deliveredAt: true },
+      }),
+      prisma.whatsAppMessage.findFirst({
+        where: { businessId, direction: "OUTBOUND", status: "READ" },
+        orderBy: { readAt: "desc" },
+        select: { readAt: true },
+      }),
+    ]);
 
-  const pricing =
-    business.country === "IN"
-      ? WHATSAPP_PRICING.india
-      : { ...WHATSAPP_PRICING.other, effectiveFrom: null, verifiedOn: null };
-  const metaBilling = await estimateMetaSpend(businessId, pricing.currency);
+  const delivered = deliveredOnly + read;
+  const pricing = getWhatsAppPricing(business.country);
+  const metaBilling = await estimateMetaSpend(businessId, business.country);
+  const approvedTemplates = templates.filter((template) => template.status === "APPROVED").length;
+  const paymentProblem = isPaymentErrorText(connection?.lastError);
+  const readiness = {
+    connected: connection?.status === "CONNECTED",
+    numberRegistered: connection?.numberRegistered === true,
+    webhookSubscribed: connection?.webhookSubscribed === true,
+    approvedTemplate: approvedTemplates > 0,
+    optedInContact: optedInCount > 0,
+    billingHealthy: Boolean(connection) && !paymentProblem,
+    deliveryProof: delivered > 0,
+  };
 
   return {
     business,
@@ -2481,7 +3142,28 @@ export async function getWhatsAppOverview(businessId: string) {
     messages,
     automations,
     automationRules,
-    stats: { outboundSent, delivered, read, failed, inbound },
+    readiness,
+    deliveryProof: {
+      delivered,
+      read,
+      firstDeliveredAt: firstDelivery?.deliveredAt || firstDelivery?.createdAt || null,
+      lastDeliveredAt: lastDelivery?.deliveredAt || lastDelivery?.createdAt || null,
+      lastReadAt: lastRead?.readAt || null,
+      source: "Meta message-status webhooks",
+      note:
+        delivered > 0
+          ? "Delivery is only shown after Meta's webhook reports DELIVERED or READ. It is not inferred from an accepted API request."
+          : "No Meta-confirmed delivery yet. A queued or SENT message is not proof of delivery.",
+    },
+    stats: {
+      outboundSent,
+      delivered,
+      deliveredOnly,
+      read,
+      failed,
+      inbound,
+      pendingRetries,
+    },
     pricing,
     billing: {
       meta: metaBilling,
@@ -2494,6 +3176,337 @@ export async function getWhatsAppOverview(businessId: string) {
       },
     },
   };
+}
+
+type WhatsAppAnalyticsGroup = {
+  key: string;
+  kind: "CAMPAIGN" | "AUTOMATION";
+  id: string;
+  name: string;
+  templateName: string | null;
+  submitted: number;
+  sent: number;
+  delivered: number;
+  read: number;
+  failed: number;
+  pending: number;
+  recipients: Set<string>;
+  responders: Set<string>;
+  responses: number;
+  firstSendAt: Date | null;
+  lastSendAt: Date | null;
+  firstSendByContact: Map<string, Date>;
+};
+
+function emptyAnalyticsGroup(input: {
+  key: string;
+  kind: "CAMPAIGN" | "AUTOMATION";
+  id: string;
+  name: string;
+  templateName: string | null;
+}): WhatsAppAnalyticsGroup {
+  return {
+    ...input,
+    submitted: 0,
+    sent: 0,
+    delivered: 0,
+    read: 0,
+    failed: 0,
+    pending: 0,
+    recipients: new Set(),
+    responders: new Set(),
+    responses: 0,
+    firstSendAt: null,
+    lastSendAt: null,
+    firstSendByContact: new Map(),
+  };
+}
+
+function analyticsGroupResult(group: WhatsAppAnalyticsGroup) {
+  const submitted = Math.max(group.submitted, 0);
+  const deliveredOrRead = group.delivered + group.read;
+  return {
+    key: group.key,
+    kind: group.kind,
+    id: group.id,
+    name: group.name,
+    templateName: group.templateName,
+    submitted,
+    sent: group.sent,
+    delivered: deliveredOrRead,
+    deliveredOnly: group.delivered,
+    read: group.read,
+    failed: group.failed,
+    pending: group.pending,
+    recipients: group.recipients.size,
+    responders: group.responders.size,
+    responses: group.responses,
+    deliveryRate: submitted > 0 ? Number((deliveredOrRead / submitted).toFixed(4)) : null,
+    readRate: submitted > 0 ? Number((group.read / submitted).toFixed(4)) : null,
+    responseRate:
+      group.recipients.size > 0 ? Number((group.responders.size / group.recipients.size).toFixed(4)) : null,
+    firstSendAt: group.firstSendAt,
+    lastSendAt: group.lastSendAt,
+  };
+}
+
+/**
+ * Per-campaign and per-rule delivery/read/response analytics. "Response" means
+ * a unique recipient sent an inbound message in the seven days after their
+ * first attributed send. It is not a review, appointment, order or revenue.
+ */
+export async function getWhatsAppAnalytics(businessId: string, days = 30) {
+  const safeDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
+  const since = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000);
+  const responseWindowMs = 7 * 24 * 60 * 60 * 1000;
+
+  const [messages, inboundMessages, rules, retryQueue] = await Promise.all([
+    prisma.whatsAppMessage.findMany({
+      where: { businessId, direction: "OUTBOUND", createdAt: { gte: since } },
+      orderBy: { createdAt: "asc" },
+      take: 20000,
+      select: {
+        id: true,
+        status: true,
+        contactId: true,
+        campaignBatchId: true,
+        automationRuleId: true,
+        templateName: true,
+        createdAt: true,
+      },
+    }),
+    prisma.whatsAppMessage.findMany({
+      where: { businessId, direction: "INBOUND", createdAt: { gte: since } },
+      orderBy: { createdAt: "asc" },
+      take: 20000,
+      select: { contactId: true, createdAt: true, bodyPreview: true },
+    }),
+    prisma.whatsAppAutomationRule.findMany({
+      where: { businessId },
+      select: { id: true, name: true, trigger: true },
+    }),
+    prisma.whatsAppAutomation.findMany({
+      where: { businessId, status: { in: ["RETRYING", "FAILED", "SKIPPED"] } },
+      orderBy: { updatedAt: "desc" },
+      take: 20,
+      include: {
+        contact: { select: { id: true, name: true, phone: true } },
+        template: { select: { id: true, name: true } },
+      },
+    }),
+  ]);
+
+  const inboundByContact = new Map<string, Date[]>();
+  for (const message of inboundMessages) {
+    if (!message.contactId) continue;
+    // STOP/START are consent controls, not engagement. Counting them as a
+    // "response" would inflate campaign response rates and mislead the owner.
+    if (isWhatsAppConsentControlMessage(message.bodyPreview)) continue;
+    const list = inboundByContact.get(message.contactId) || [];
+    list.push(message.createdAt);
+    inboundByContact.set(message.contactId, list);
+  }
+
+  const ruleNames = new Map(rules.map((rule) => [rule.id, rule.name]));
+  const groups = new Map<string, WhatsAppAnalyticsGroup>();
+
+  for (const message of messages) {
+    let key: string | null = null;
+    let kind: "CAMPAIGN" | "AUTOMATION" = "CAMPAIGN";
+    let id = "";
+    let name = "";
+    if (message.campaignBatchId) {
+      key = `campaign:${message.campaignBatchId}`;
+      kind = "CAMPAIGN";
+      id = message.campaignBatchId;
+      name = message.templateName || "Campaign";
+    } else if (message.automationRuleId) {
+      key = `rule:${message.automationRuleId}`;
+      kind = "AUTOMATION";
+      id = message.automationRuleId;
+      name = ruleNames.get(message.automationRuleId) || "Deleted automation";
+    }
+    if (!key) continue;
+
+    const group =
+      groups.get(key) ||
+      emptyAnalyticsGroup({
+        key,
+        kind,
+        id,
+        name,
+        templateName: message.templateName,
+      });
+    groups.set(key, group);
+
+    group.submitted++;
+    if (message.status === "DELIVERED") group.delivered++;
+    else if (message.status === "READ") group.read++;
+    else if (message.status === "FAILED") group.failed++;
+    else if (message.status === "SENT") group.sent++;
+    else group.pending++;
+
+    if (message.contactId) {
+      group.recipients.add(message.contactId);
+      const previous = group.firstSendByContact.get(message.contactId);
+      if (!previous || message.createdAt < previous) {
+        group.firstSendByContact.set(message.contactId, message.createdAt);
+      }
+    }
+    if (!group.firstSendAt || message.createdAt < group.firstSendAt) group.firstSendAt = message.createdAt;
+    if (!group.lastSendAt || message.createdAt > group.lastSendAt) group.lastSendAt = message.createdAt;
+  }
+
+  for (const group of groups.values()) {
+    for (const [contactId, firstSendAt] of group.firstSendByContact) {
+      const replies = inboundByContact.get(contactId) || [];
+      const inWindow = replies.filter((createdAt) => {
+        const delta = createdAt.getTime() - firstSendAt.getTime();
+        return delta >= 0 && delta <= responseWindowMs;
+      });
+      if (inWindow.length > 0) group.responders.add(contactId);
+      group.responses += inWindow.length;
+    }
+  }
+
+  const allGroups = Array.from(groups.values());
+  const campaigns = allGroups
+    .filter((group) => group.kind === "CAMPAIGN")
+    .sort((a, b) => (b.lastSendAt?.getTime() || 0) - (a.lastSendAt?.getTime() || 0))
+    .map(analyticsGroupResult);
+  const automations = allGroups
+    .filter((group) => group.kind === "AUTOMATION")
+    .sort((a, b) => (b.lastSendAt?.getTime() || 0) - (a.lastSendAt?.getTime() || 0))
+    .map(analyticsGroupResult);
+
+  const summary = allGroups.reduce(
+    (acc, group) => {
+      acc.submitted += group.submitted;
+      acc.sent += group.sent;
+      acc.delivered += group.delivered + group.read;
+      acc.read += group.read;
+      acc.failed += group.failed;
+      acc.pending += group.pending;
+      acc.recipients += group.recipients.size;
+      acc.responders += group.responders.size;
+      acc.responses += group.responses;
+      return acc;
+    },
+    {
+      submitted: 0,
+      sent: 0,
+      delivered: 0,
+      read: 0,
+      failed: 0,
+      pending: 0,
+      recipients: 0,
+      responders: 0,
+      responses: 0,
+    },
+  );
+
+  return {
+    range: { days: safeDays, from: since.toISOString(), to: new Date().toISOString() },
+    definition: {
+      delivered: "Meta webhook reported DELIVERED or READ.",
+      read: "Meta webhook reported READ.",
+      response:
+        "A unique recipient sent an inbound message within 7 days of the first attributed send. This is a WhatsApp reply, not a Google review or a purchase.",
+      attribution:
+        "Campaigns are grouped by batch ID; event automations by rule ID. Manual one-off template sends are not included in these groups.",
+    },
+    summary: {
+      ...summary,
+      deliveryRate: summary.submitted > 0 ? Number((summary.delivered / summary.submitted).toFixed(4)) : null,
+      readRate: summary.submitted > 0 ? Number((summary.read / summary.submitted).toFixed(4)) : null,
+      responseRate:
+        summary.recipients > 0 ? Number((summary.responders / summary.recipients).toFixed(4)) : null,
+    },
+    campaigns,
+    automations,
+    retryQueue: retryQueue.map((row) => ({
+      id: row.id,
+      status: row.status,
+      attempts: row.attempts,
+      maxAttempts: row.maxAttempts,
+      nextAttemptAt: row.nextAttemptAt,
+      lastAttemptAt: row.lastAttemptAt,
+      lastErrorCode: row.lastErrorCode,
+      lastErrorClass: row.lastErrorClass,
+      terminalReason: row.terminalReason,
+      error: row.error,
+      purpose: row.purpose,
+      batchId: row.batchId,
+      contact: row.contact,
+      template: row.template,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    })),
+  };
+}
+
+export async function listReplySnippets(businessId: string) {
+  return prisma.whatsAppReplySnippet.findMany({
+    where: { businessId },
+    orderBy: { updatedAt: "desc" },
+    take: 100,
+  });
+}
+
+export async function createReplySnippet(input: {
+  businessId: string;
+  title: string;
+  body: string;
+  createdBy?: string | null;
+}) {
+  const title = String(input.title || "").trim();
+  const body = String(input.body || "").trim();
+  if (!title) throw new WhatsAppServiceError("Add a short snippet title.", 400, "INVALID_SNIPPET");
+  if (!body) throw new WhatsAppServiceError("Add the reply text.", 400, "INVALID_SNIPPET");
+  if (title.length > 80) throw new WhatsAppServiceError("Snippet title is too long.", 400, "INVALID_SNIPPET");
+  if (body.length > 4000) {
+    throw new WhatsAppServiceError("Snippet text must be 4,000 characters or fewer.", 400, "INVALID_SNIPPET");
+  }
+  return prisma.whatsAppReplySnippet.create({
+    data: {
+      businessId: input.businessId,
+      title,
+      body,
+      createdBy: input.createdBy || null,
+    },
+  });
+}
+
+export async function updateReplySnippet(input: {
+  businessId: string;
+  snippetId: string;
+  title?: string;
+  body?: string;
+}) {
+  const snippet = await prisma.whatsAppReplySnippet.findFirst({
+    where: { id: input.snippetId, businessId: input.businessId },
+  });
+  if (!snippet) throw new WhatsAppServiceError("Reply snippet not found.", 404, "NOT_FOUND");
+  const title = input.title === undefined ? snippet.title : String(input.title || "").trim();
+  const body = input.body === undefined ? snippet.body : String(input.body || "").trim();
+  if (!title || !body) throw new WhatsAppServiceError("Snippet title and text are required.", 400, "INVALID_SNIPPET");
+  if (body.length > 4000) {
+    throw new WhatsAppServiceError("Snippet text must be 4,000 characters or fewer.", 400, "INVALID_SNIPPET");
+  }
+  return prisma.whatsAppReplySnippet.update({
+    where: { id: snippet.id },
+    data: { title: title.slice(0, 80), body },
+  });
+}
+
+export async function deleteReplySnippet(businessId: string, snippetId: string) {
+  const snippet = await prisma.whatsAppReplySnippet.findFirst({
+    where: { id: snippetId, businessId },
+    select: { id: true },
+  });
+  if (!snippet) throw new WhatsAppServiceError("Reply snippet not found.", 404, "NOT_FOUND");
+  await prisma.whatsAppReplySnippet.delete({ where: { id: snippet.id } });
+  return { deleted: true };
 }
 
 export async function listBusinessContacts(businessId: string) {

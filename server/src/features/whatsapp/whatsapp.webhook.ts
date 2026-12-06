@@ -2,6 +2,35 @@ import { Request, Response } from "express";
 import { prisma } from "../../config/database";
 import { getEnv } from "../../config/env";
 import { verifyMetaSignature } from "./whatsapp.meta";
+import {
+  isWhatsAppMarketingStopKeyword,
+  isWhatsAppStartKeyword,
+  isWhatsAppStopKeyword,
+  triggerWhatsAppAutomations,
+} from "./whatsapp.service";
+
+const TEMPLATE_STATUS_MAP: Record<string, string> = {
+  APPROVED: "APPROVED",
+  REJECTED: "REJECTED",
+  PAUSED: "PAUSED",
+  DISABLED: "DISABLED",
+  // Still sendable: flagged/locked templates are at risk or uneditable, not blocked.
+  FLAGGED: "APPROVED",
+  LOCKED: "APPROVED",
+  // Meta explicitly says a reinstated or unarchived template can be sent again.
+  REINSTATED: "APPROVED",
+  UNARCHIVED: "APPROVED",
+  IN_APPEAL: "PAUSED",
+  ARCHIVED: "DISABLED",
+  DELETED: "DISABLED",
+  PENDING_DELETION: "DISABLED",
+  PENDING: "PENDING",
+};
+
+export function canonicalTemplateStatus(event?: string | null): string | null {
+  if (!event) return null;
+  return TEMPLATE_STATUS_MAP[String(event).toUpperCase()] || null;
+}
 
 const STATUS_RANK: Record<string, number> = {
   QUEUED: 0,
@@ -141,9 +170,10 @@ async function handleInboundMessages(connection: any, value: any) {
     });
 
     // Simple, explicit keyword handling. A customer can always stop messages.
-    const keyword = text.trim().toLowerCase();
-    const isStop = ["stop", "stop all", "unsubscribe", "opt out", "opt-out"].includes(keyword);
-    const isStart = ["start", "unstop", "resume", "opt in", "opt-in"].includes(keyword);
+    // Punctuation and spacing are normalized so "STOP." and "opt-out" work too.
+    const isStop = isWhatsAppStopKeyword(text);
+    const isStart = isWhatsAppStartKeyword(text);
+    const isMarketingStop = isWhatsAppMarketingStopKeyword(text);
 
     if (isStop && contact.consentStatus !== "OPTED_OUT") {
       const now = new Date();
@@ -164,6 +194,24 @@ async function handleInboundMessages(connection: any, value: any) {
         source: "inbound_keyword",
         note: `Customer sent "${text.trim()}"`,
       });
+    } else if (isMarketingStop && !contact.marketingOptOut) {
+      // A marketing-only stop must not block service or Utility replies.
+      const now = new Date();
+      await prisma.whatsAppContact.update({
+        where: { id: contact.id },
+        data: {
+          marketingOptIn: false,
+          marketingOptOut: true,
+          marketingOptOutAt: now,
+        },
+      });
+      await recordConsent({
+        businessId: connection.businessId,
+        contactId: contact.id,
+        type: "MARKETING_OPT_OUT",
+        source: "inbound_keyword",
+        note: `Customer sent "${text.trim()}"`,
+      });
     } else if (isStart && contact.consentStatus !== "OPTED_IN") {
       await prisma.whatsAppContact.update({
         where: { id: contact.id },
@@ -171,10 +219,9 @@ async function handleInboundMessages(connection: any, value: any) {
           consentStatus: "OPTED_IN",
           consentAt: new Date(),
           optOutAt: null,
-          // A service resume does not imply marketing consent. Only Meta's
-          // marketing user_preferences event or an explicit checkbox does.
-          marketingOptOut: false,
-          marketingOptOutAt: null,
+          // A service resume does not imply marketing consent, and it must not
+          // erase an earlier marketing opt-out. Only Meta's marketing
+          // user_preferences event or an explicit checkbox changes marketing.
         },
       });
       await recordConsent({
@@ -183,6 +230,16 @@ async function handleInboundMessages(connection: any, value: any) {
         type: "OPT_IN",
         source: "inbound_keyword",
         note: `Customer sent "${text.trim()}"`,
+      });
+      // START is a customer-initiated opt-in, so a welcome/utility automation
+      // can run now. The dedupe key prevents repeat sends to the same contact.
+      await triggerWhatsAppAutomations({
+        businessId: connection.businessId,
+        trigger: "OPT_IN_RECEIVED",
+        contactId: contact.id,
+        context: { customerName: contact.name },
+      }).catch((err) => {
+        console.error("Inbound START automation failed:", err?.message || err);
       });
     }
   }
@@ -475,7 +532,8 @@ async function handleTemplateStatusUpdate(connection: any, value: any) {
   if (!template || template.businessId !== connection.businessId) return;
 
   const data: Record<string, any> = { lastSyncedAt: new Date() };
-  if (event) data.status = event;
+  const canonicalStatus = canonicalTemplateStatus(event);
+  if (canonicalStatus) data.status = canonicalStatus;
   if (value?.message_template_category) {
     data.category = String(value.message_template_category).toUpperCase();
   }
@@ -484,7 +542,7 @@ async function handleTemplateStatusUpdate(connection: any, value: any) {
     data.rejectedReason =
       [value?.reason, info?.reason, info?.recommendation].filter(Boolean).join(" — ") ||
       "Rejected by Meta";
-  } else if (["APPROVED", "REINSTATED", "UNARCHIVED"].includes(String(event))) {
+  } else if (canonicalStatus === "APPROVED") {
     data.rejectedReason = null;
   }
   if (value?.quality_score) data.qualityScore = value.quality_score;

@@ -4,9 +4,18 @@ import {
   buildReviewUrl,
   buildSendComponents,
   buildTemplateComponents,
+  classifyWhatsAppSendError,
   countPlaceholders,
+  isWhatsAppConsentControlMessage,
+  isWhatsAppMarketingStopKeyword,
+  isWhatsAppStartKeyword,
+  isWhatsAppStopKeyword,
+  normalizeWhatsAppKeyword,
+  parseMessagingLimitTier,
+  retryDelayMs,
   validateTemplatePolicy,
 } from "./whatsapp.service";
+import { canonicalTemplateStatus } from "./whatsapp.webhook";
 import { verifyMetaSignature } from "./whatsapp.meta";
 
 function expectThrow(fn: () => void, messagePart: string) {
@@ -231,5 +240,62 @@ expectThrow(
     ),
   "no image or document header",
 );
+
+// Retry and terminal-state classification ------------------------------------
+// Only transient transport/rate-limit failures are retried. Payment, consent,
+// template and recipient failures must stop and wait for a human fix.
+assert.deepStrictEqual(classifyWhatsAppSendError({ metaCode: "131042" }), {
+  action: "ACTION_REQUIRED",
+  code: "131042",
+  terminalReason: "PAYMENT_OR_ELIGIBILITY",
+});
+assert.strictEqual(classifyWhatsAppSendError({ code: "CONSENT_REQUIRED" }).action, "SKIP");
+assert.strictEqual(classifyWhatsAppSendError({ code: "MARKETING_OPT_OUT" }).action, "SKIP");
+assert.strictEqual(classifyWhatsAppSendError({ code: "TEMPLATE_NOT_APPROVED" }).action, "SKIP");
+assert.strictEqual(classifyWhatsAppSendError({ metaCode: "130429" }).action, "RETRY");
+assert.strictEqual(classifyWhatsAppSendError({ message: "socket hang up" }).action, "RETRY");
+assert.strictEqual(classifyWhatsAppSendError({ metaCode: "131026" }).action, "FAIL");
+assert.strictEqual(classifyWhatsAppSendError({ metaCode: "131026" }).terminalReason, "MESSAGE_NOT_SENDABLE");
+assert.strictEqual(classifyWhatsAppSendError({ metaCode: "999999" }).action, "FAIL");
+assert.strictEqual(classifyWhatsAppSendError({ metaCode: "999999" }).terminalReason, "META_SEND_ERROR");
+
+assert.strictEqual(retryDelayMs(1), 60_000);
+assert.strictEqual(retryDelayMs(2), 5 * 60_000);
+assert.strictEqual(retryDelayMs(3), 15 * 60_000);
+assert.strictEqual(retryDelayMs(4), 60 * 60_000);
+assert.strictEqual(retryDelayMs(99), 60 * 60_000, "Attempts are clamped to the last backoff step");
+
+// Opt-out and opt-in keyword normalization -----------------------------------
+assert.strictEqual(normalizeWhatsAppKeyword("  STOP.  "), "stop");
+assert.strictEqual(normalizeWhatsAppKeyword("opt-out"), "opt out");
+assert.strictEqual(isWhatsAppStopKeyword("STOP."), true);
+assert.strictEqual(isWhatsAppStopKeyword("unsubscribe!"), true);
+assert.strictEqual(isWhatsAppStopKeyword("please stop calling me"), false);
+assert.strictEqual(isWhatsAppStartKeyword("START."), true);
+assert.strictEqual(isWhatsAppStartKeyword("opt-in"), true);
+assert.strictEqual(isWhatsAppMarketingStopKeyword("stop promotions"), true);
+assert.strictEqual(isWhatsAppStopKeyword("stop promotions"), false, "Marketing stop must not block service");
+assert.strictEqual(isWhatsAppConsentControlMessage("STOP."), true);
+assert.strictEqual(isWhatsAppConsentControlMessage("I will stop by tomorrow"), false);
+
+// Meta messaging-limit tiers -------------------------------------------------
+assert.strictEqual(parseMessagingLimitTier("TIER_250"), 250);
+assert.strictEqual(parseMessagingLimitTier("TIER_1K"), 1000);
+assert.strictEqual(parseMessagingLimitTier("TIER_10K"), 10000);
+assert.strictEqual(parseMessagingLimitTier("TIER_100K"), 100000);
+assert.strictEqual(parseMessagingLimitTier("TIER_UNLIMITED"), null);
+assert.strictEqual(parseMessagingLimitTier(null), null);
+
+// Template status webhook events map to a sendable/non-sendable status --------
+assert.strictEqual(canonicalTemplateStatus("REINSTATED"), "APPROVED");
+assert.strictEqual(canonicalTemplateStatus("UNARCHIVED"), "APPROVED");
+assert.strictEqual(canonicalTemplateStatus("FLAGGED"), "APPROVED");
+assert.strictEqual(canonicalTemplateStatus("LOCKED"), "APPROVED");
+assert.strictEqual(canonicalTemplateStatus("PAUSED"), "PAUSED");
+assert.strictEqual(canonicalTemplateStatus("DISABLED"), "DISABLED");
+assert.strictEqual(canonicalTemplateStatus("ARCHIVED"), "DISABLED");
+assert.strictEqual(canonicalTemplateStatus("DELETED"), "DISABLED");
+assert.strictEqual(canonicalTemplateStatus("IN_APPEAL"), "PAUSED");
+assert.strictEqual(canonicalTemplateStatus("SOMETHING_NEW"), null);
 
 console.log("WhatsApp unit tests passed");
