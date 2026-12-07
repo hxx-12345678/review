@@ -705,7 +705,7 @@ Do not sell P3 until:
 | --- | --- | --- |
 | Meta `131042` / business eligibility | Cannot prove delivery or App Review | Top up Meta billing, verify business, retry one Utility template, wait for webhook |
 | Meta policy/category changes | Templates rejected; automation breaks | Category validation, policy monitoring, human review |
-| App Review/Embedded Signup v4 | Onboarding blocked | Fix v4 `extras: { setup: {} }`, remove hardcoded `sessionInfoVersion: "3"`, prepare reviewer instructions |
+| App Review/Embedded Signup v4 | Onboarding blocked | v4 `extras` is implemented and `sessionInfoVersion` is removed; verify with a real Embedded Signup run and prepare reviewer instructions |
 | Data localization/DPDP | Legal/commercial risk | Move production DB to India or implement compliant regional split; professional privacy review |
 | AI hallucination | Customer harm, refunds, complaints | Allowlist, confidence threshold, grounding, human handoff, evals |
 | AI cost overrun | Margin loss | Credits, caps, routing, kill switch, usage alerts |

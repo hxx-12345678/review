@@ -789,12 +789,12 @@ export function WhatsAppSendComposer({
                           <strong>No published Meta rate configured for this country.</strong>
                         ) : (
                           <>
-                            up to{" "}
+                            about{" "}
                             <strong>
                               {estimate.currency === "INR" ? "₹" : "$"}
                               {estimate.estimatedMaximum.toFixed(2)}
                             </strong>{" "}
-                            if every queued message is delivered.
+                            if every queued message is delivered at your country's published rate.
                           </>
                         )}
                       </p>
@@ -1001,7 +1001,7 @@ export function WhatsAppSendComposer({
                         Drag and drop your file here, or <span className="text-emerald-600 dark:text-emerald-400 underline">browse device</span>
                       </p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Supports PDF (prescriptions, tax invoices, bills) or JPG/PNG banners up to 16MB.
+                        Supports PDF up to 100 MB or JPG/PNG banners up to 5 MB.
                       </p>
                     </div>
                   </div>

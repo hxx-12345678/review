@@ -93,9 +93,10 @@ through `a6eeed2`; the full analysis is in
 - **Campaign results** group messages by campaign batch ID. **Automation results**
   group by automation rule ID. Manual one-off sends are not included in those
   groups.
-- **Estimated Meta charge** is an upper bound using published per-delivered-message
-  rates. Taxes, volume tiers, free entry points, and settlement are calculated by
-  Meta, not BEYONDVYU.
+- **Estimated Meta charge** is a planning estimate using the published rate for
+  the business's country. Meta charges by recipient country, so international
+  recipients, taxes, volume tiers, free entry points, and settlement can differ;
+  Meta Billing Hub is the source of truth, not BEYONDVYU.
 
 ## Consent and compliance checks
 

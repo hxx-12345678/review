@@ -103,7 +103,7 @@ These are the rules the code must respect. They are not marketing preferences.
 
 ## 3. Gap analysis: what was wrong, and what changed
 
-The audit found eight correctness gaps that could make a working-looking
+The audit found ten correctness gaps that could make a working-looking
 automation fail, mislead the owner, or send to the wrong person. They are fixed
 in the current working tree.
 

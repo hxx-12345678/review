@@ -172,6 +172,7 @@ const META_PAYMENT_ERROR_MESSAGE =
 function isPaymentEligibilityError(err: any): boolean {
   return (
     String(err?.code ?? "") === "131042" ||
+    String(err?.metaCode ?? "") === "131042" ||
     String(err?.subcode ?? "") === "131042" ||
     /\b131042\b/.test(String(err?.message ?? ""))
   );
@@ -262,7 +263,11 @@ export const WHATSAPP_PRICING = {
 
 export type WhatsAppPricingProfile = (typeof WHATSAPP_PRICING)[keyof typeof WHATSAPP_PRICING];
 
-/** Meta prices by the recipient's country, not the business's billing country. */
+/**
+ * Meta prices by recipient country, but we do not store each recipient's
+ * country. The estimate therefore uses the business's country as a planning
+ * proxy; the API response says international recipients can cost more.
+ */
 export function getWhatsAppPricing(country?: string | null): WhatsAppPricingProfile {
   return String(country || "").toUpperCase() === "IN"
     ? WHATSAPP_PRICING.india
@@ -272,9 +277,10 @@ export function getWhatsAppPricing(country?: string | null): WhatsAppPricingProf
 }
 
 /**
- * Meta charges per delivered message. A queued send is therefore only an
- * upper-bound estimate. Taxes, volume tiers and free-entry-point windows live
- * in Meta Billing Hub and are never added by BEYONDVYU.
+ * Meta charges per delivered message. A queued send is therefore only a
+ * planning estimate based on the business country's published rate. Taxes,
+ * volume tiers, recipient-country pricing and free-entry-point windows live in
+ * Meta Billing Hub and are never added by BEYONDVYU.
  */
 export function estimateDeliveredMessageCost(input: {
   country?: string | null;
@@ -2538,7 +2544,7 @@ export async function estimateWhatsAppCampaign(input: {
         : null,
     pricingSource: "https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/",
     disclaimer:
-      "Upper-bound estimate only for the messages that will actually be queued. Meta charges per delivered message, not per send, and Meta Billing Hub remains the source of truth for taxes, volume tiers, free-entry-point windows and final charges. BEYONDVYU does not bill, bundle or mark up these Meta fees.",
+      "Planning estimate for the messages that will actually be queued, using the published rate for this business's country. Meta charges per delivered message by recipient country, so international recipients, taxes, volume tiers, free-entry-point windows and final charges can differ. Meta Billing Hub is the source of truth. BEYONDVYU does not bill, bundle or mark up these Meta fees.",
   };
 }
 
