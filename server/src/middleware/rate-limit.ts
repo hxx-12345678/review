@@ -107,6 +107,17 @@ export const publicWhatsAppLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Signed external events are server-to-server. Each event does a source lookup
+// and an HMAC check before any work, so cap abusive floods without throttling a
+// normal order/booking integration.
+export const whatsAppEventLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  message: { error: "Too many event requests. Please retry shortly." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // ── Per-(IP + Business) Cooldown ──
 // Prevents the same IP from repeatedly hitting an expensive endpoint for the same
 // business within a short time window. Uses the database for persistence so it

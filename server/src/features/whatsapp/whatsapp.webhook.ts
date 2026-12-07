@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../../config/database";
 import { getEnv } from "../../config/env";
 import { verifyMetaSignature } from "./whatsapp.meta";
+import { maybeSendAutoReply } from "./whatsapp.auto-reply";
 import {
   isWhatsAppMarketingStopKeyword,
   isWhatsAppStartKeyword,
@@ -240,6 +241,17 @@ async function handleInboundMessages(connection: any, value: any) {
         context: { customerName: contact.name },
       }).catch((err) => {
         console.error("Inbound START automation failed:", err?.message || err);
+      });
+    }
+
+    // Auto-replies are off by default and are never sent for consent controls.
+    // Do not block Meta's webhook response on an outbound Graph API call.
+    if (!isStop && !isStart && !isMarketingStop) {
+      void maybeSendAutoReply({
+        businessId: connection.businessId,
+        contactId: contact.id,
+        text,
+        messageType: String(message.type || "text"),
       });
     }
   }

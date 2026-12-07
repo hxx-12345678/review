@@ -17,6 +17,19 @@ import {
 } from "./whatsapp.service";
 import { canonicalTemplateStatus } from "./whatsapp.webhook";
 import { verifyMetaSignature } from "./whatsapp.meta";
+import { normalizeEventVariableMap, signEventPayload } from "./whatsapp.events";
+import {
+  DEFAULT_AUTO_REPLY_RULES,
+  hasEscalationLanguage,
+  normalizeAutoReplyText,
+  pickRule,
+  type AutoReplyRule,
+} from "./whatsapp.auto-reply";
+import {
+  getMediaRoot,
+  resolveStoragePath,
+  safeStorageFilename,
+} from "./whatsapp.media";
 
 function expectThrow(fn: () => void, messagePart: string) {
   let caught: any = null;
@@ -184,9 +197,8 @@ assert.strictEqual(
 );
 
 // Send component guards -------------------------------------------------------
-// Carousel templates require a separate media asset per card. Until the send
-// endpoint accepts those cards, it must fail loudly instead of sending only the
-// body (which Meta rejects or, worse, renders without the cards).
+// Carousel templates require one image per card. The send endpoint accepts
+// per-card media IDs, but must fail loudly when the caller omits a card.
 expectThrow(
   () =>
     buildSendComponents(
@@ -208,7 +220,87 @@ expectThrow(
       [],
       {},
     ),
-  "Carousel templates",
+  "exactly one image per card",
+);
+
+const carouselTemplate = {
+  parameterCount: 1,
+  headerParameterCount: 0,
+  components: [
+    { type: "BODY", text: "Choose a look: {{1}}" },
+    {
+      type: "CAROUSEL",
+      cards: [
+        {
+          components: [
+            { type: "HEADER", format: "IMAGE" },
+            { type: "BODY", text: "Card one" },
+          ],
+        },
+        {
+          components: [
+            { type: "HEADER", format: "IMAGE" },
+            { type: "BODY", text: "Card two" },
+          ],
+        },
+      ],
+    },
+  ],
+};
+const carouselPayload = buildSendComponents(
+  carouselTemplate,
+  ["Spring collection"],
+  [],
+  undefined,
+  [
+    { mediaId: "img-1", mediaType: "IMAGE" },
+    { mediaId: "img-2", mediaType: "IMAGE" },
+  ],
+) as any[];
+assert.deepStrictEqual(carouselPayload[0], {
+  type: "body",
+  parameters: [{ type: "text", text: "Spring collection" }],
+});
+assert.strictEqual(carouselPayload[1].type, "carousel");
+assert.strictEqual(carouselPayload[1].cards.length, 2);
+assert.deepStrictEqual(carouselPayload[1].cards[0], {
+  card_index: 0,
+  components: [
+    { type: "header", parameters: [{ type: "image", image: { id: "img-1" } }] },
+  ],
+});
+assert.deepStrictEqual(carouselPayload[1].cards[1], {
+  card_index: 1,
+  components: [
+    { type: "header", parameters: [{ type: "image", image: { id: "img-2" } }] },
+  ],
+});
+
+expectThrow(
+  () =>
+    buildSendComponents(
+      {
+        parameterCount: 0,
+        headerParameterCount: 0,
+        components: [
+          {
+            type: "CAROUSEL",
+            cards: [
+              { components: [{ type: "HEADER", format: "VIDEO" }] },
+              { components: [{ type: "HEADER", format: "VIDEO" }] },
+            ],
+          },
+        ],
+      },
+      [],
+      [],
+      undefined,
+      [
+        { mediaId: "vid-1", mediaType: "VIDEO" },
+        { mediaId: "vid-2", mediaType: "VIDEO" },
+      ],
+    ),
+  "Video carousel cards are not supported",
 );
 
 expectThrow(
@@ -297,5 +389,87 @@ assert.strictEqual(canonicalTemplateStatus("ARCHIVED"), "DISABLED");
 assert.strictEqual(canonicalTemplateStatus("DELETED"), "DISABLED");
 assert.strictEqual(canonicalTemplateStatus("IN_APPEAL"), "PAUSED");
 assert.strictEqual(canonicalTemplateStatus("SOMETHING_NEW"), null);
+
+// Signed event variable mapping ----------------------------------------------
+const eventMap = normalizeEventVariableMap(
+  [
+    { type: "EVENT", value: "data.orderId" },
+    { type: "TOKEN", value: "CUSTOMER_NAME" },
+    { type: "TEXT", value: "fixed text" },
+  ],
+  "Body variables",
+);
+assert.strictEqual(eventMap.length, 3);
+assert.strictEqual(eventMap[0].type, "EVENT");
+expectThrow(
+  () => normalizeEventVariableMap([{ type: "TOKEN", value: "ORDER_ID" }], "Body variables"),
+  "valid Body variables token",
+);
+expectThrow(
+  () => normalizeEventVariableMap([{ type: "EVENT", value: "orderId" }], "Body variables"),
+  "must look like data.orderId",
+);
+const signingSecret = "whsec_test_secret";
+const rawEventBody = Buffer.from('{"eventType":"order.delivered"}', "utf8");
+assert.strictEqual(
+  signEventPayload(signingSecret, "1700000000", rawEventBody),
+  crypto
+    .createHmac("sha256", signingSecret)
+    .update("1700000000.")
+    .update(rawEventBody)
+    .digest("hex"),
+  "Event signatures must match `${timestamp}.${rawBody}`",
+);
+
+// Auto-replies are off and owner-written by default ---------------------------
+assert.strictEqual(normalizeAutoReplyText("Hi, what are your HOURS?"), "hi what are your hours");
+assert(
+  DEFAULT_AUTO_REPLY_RULES.every((rule) => rule.enabled === false),
+  "Auto-reply intents must be off until the owner enables them",
+);
+assert(
+  DEFAULT_AUTO_REPLY_RULES.every((rule) => rule.reply === ""),
+  "Auto-reply replies must be owner-written, never prefilled with invented facts",
+);
+
+// Auto-reply escalation and intent preference ---------------------------------
+assert.strictEqual(hasEscalationLanguage("I want a refund"), true);
+assert.strictEqual(hasEscalationLanguage("This is a complaint"), true);
+assert.strictEqual(hasEscalationLanguage("What are your hours?"), false);
+assert.strictEqual(hasEscalationLanguage("I would like to book an appointment"), false);
+
+const autoReplyRules: AutoReplyRule[] = [
+  {
+    intent: "GREETING",
+    keywords: ["hi"],
+    reply: "Hello!",
+    includeEscalationHint: true,
+    enabled: true,
+  },
+  {
+    intent: "HOURS",
+    keywords: ["hours"],
+    reply: "We are open 10am to 8pm.",
+    includeEscalationHint: true,
+    enabled: true,
+  },
+];
+assert.strictEqual(pickRule("hi, what are your hours?", autoReplyRules)?.intent, "HOURS");
+assert.strictEqual(pickRule("hi there", autoReplyRules)?.intent, "GREETING");
+assert.strictEqual(pickRule("hello there", autoReplyRules), null);
+
+// Media storage path safety ---------------------------------------------------
+assert.throws(
+  () => resolveStoragePath("../escape.pdf"),
+  /Invalid media storage path/,
+  "Storage keys must never escape the media root",
+);
+assert(
+  resolveStoragePath("business/file.pdf").startsWith(getMediaRoot()),
+  "A normal storage key must stay under the media root",
+);
+const safeFilename = safeStorageFilename("../../evil.pdf", "DOCUMENT");
+assert(!safeFilename.includes("/") && !safeFilename.includes("\\"));
+assert(safeFilename.endsWith(".pdf"));
 
 console.log("WhatsApp unit tests passed");

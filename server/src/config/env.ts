@@ -105,6 +105,9 @@ const envSchema = z.object({
   // scheduler. The in-process scheduler also runs when the Meta app is
   // configured, so this is optional.
   WHATSAPP_CRON_SECRET: z.string().optional().default(""),
+  // Durable media directory. Set this to a mounted persistent disk in
+  // production; otherwise uploads live on the container's ephemeral disk.
+  WHATSAPP_MEDIA_DIR: z.string().optional().default(""),
 
   // Instagram Graph API
   INSTAGRAM_APP_ID: z.string().optional().default(""),

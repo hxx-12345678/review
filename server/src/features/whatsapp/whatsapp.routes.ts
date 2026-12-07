@@ -4,8 +4,34 @@ import { z } from "zod";
 import { prisma } from "../../config/database";
 import { getEnv } from "../../config/env";
 import { authRequired, AuthRequest } from "../../middleware/auth";
-import { publicWhatsAppLimiter } from "../../middleware/rate-limit";
+import { generateReplyLimiter, publicWhatsAppLimiter } from "../../middleware/rate-limit";
+import { checkCreditLimit, consumeCredits, requireSubscription } from "../../middleware/subscription";
 import { MetaApiError, getWhatsAppPlatformConfig } from "./whatsapp.meta";
+import {
+  AUTO_REPLY_INTENTS,
+  getAutoReplySettings,
+  updateAutoReplySettings,
+} from "./whatsapp.auto-reply";
+import {
+  createEventMapping,
+  createEventSource,
+  deleteEventMapping,
+  deleteEventSource,
+  listEventLogs,
+  listEventMappings,
+  listEventSources,
+  rotateEventSourceSecret,
+  sendTestEvent,
+  setEventSourceActive,
+  updateEventMapping,
+} from "./whatsapp.events";
+import {
+  deleteWhatsAppMediaAsset,
+  getMediaStorageInfo,
+  listWhatsAppMediaAssets,
+  saveWhatsAppMediaAsset,
+} from "./whatsapp.media";
+import { generateWhatsAppDraft } from "./whatsapp.drafts";
 import {
   WhatsAppServiceError,
   bulkUpsertContactsWithConsent,
@@ -150,6 +176,9 @@ const sendSchema = z.object({
   mediaType: z.enum(["DOCUMENT", "IMAGE"]).optional(),
   mediaUrl: z.string().url().optional(),
   documentFilename: z.string().max(100).optional(),
+  mediaAssetId: idSchema.optional(),
+  carouselMediaIds: z.array(z.string().min(1).max(200)).min(2).max(10).optional(),
+  carouselMediaAssetIds: z.array(idSchema).min(2).max(10).optional(),
 });
 
 const variableMapSchema = z
@@ -172,10 +201,12 @@ const automationRuleSchema = z.object({
   delayMinutes: z.number().int().min(0).max(60 * 24 * 30).default(0),
   variableMap: variableMapSchema,
   headerVariableMap: variableMapSchema,
-  // Static media for media-header templates. Per-customer files are rejected
-  // because this field is a single URL for every recipient.
+  // Static media for media-header templates. Per-customer files use
+  // mediaAssetId, a durable file stored by us.
   mediaUrl: z.string().url().max(2000).optional(),
   mediaFilename: z.string().max(180).optional(),
+  mediaAssetId: idSchema.optional(),
+  carouselMediaAssetIds: z.array(idSchema).min(2).max(10).optional(),
 });
 
 const campaignSchema = z.object({
@@ -186,6 +217,8 @@ const campaignSchema = z.object({
   scheduledAt: z.string().min(1),
   variableMap: variableMapSchema,
   headerVariableMap: variableMapSchema,
+  mediaAssetId: idSchema.optional(),
+  carouselMediaAssetIds: z.array(idSchema).min(2).max(10).optional(),
 });
 
 const campaignEstimateSchema = z.object({
@@ -234,6 +267,83 @@ const automationSchema = z.object({
     .enum(["REVIEW_REQUEST", "PAYMENT_REMINDER", "OFFER", "FEEDBACK", "OWNER_REPORT", "CUSTOM"])
     .optional(),
   scheduledAt: z.string().min(1),
+});
+
+const autoReplySchema = z.object({
+  businessId: idSchema,
+  enabled: z.boolean(),
+  intents: z
+    .array(
+      z.object({
+        intent: z.enum(AUTO_REPLY_INTENTS),
+        keywords: z.array(z.string().min(1).max(60)).min(1).max(20),
+        reply: z.string().max(1000),
+        includeEscalationHint: z.boolean().optional(),
+        enabled: z.boolean().optional(),
+      }),
+    )
+    .max(AUTO_REPLY_INTENTS.length),
+  maxPerDay: z.number().int().min(1).max(20).optional(),
+  escalationPhone: z.string().max(40).optional().nullable(),
+  escalationEmail: z.string().email().max(200).optional().nullable(),
+});
+
+const eventSourceSchema = z.object({
+  businessId: idSchema,
+  name: z.string().min(1).max(100),
+});
+
+const eventVariableMapSchema = z
+  .array(
+    z.object({
+      type: z.enum(["TOKEN", "TEXT", "EVENT"]),
+      value: z.string().min(1).max(300),
+    }),
+  )
+  .max(10);
+
+const eventMappingSchema = z.object({
+  businessId: idSchema,
+  name: z.string().min(1).max(100),
+  eventType: z.string().min(2).max(80),
+  templateId: idSchema,
+  delayMinutes: z.number().int().min(0).max(60 * 24 * 30).default(0),
+  variableMap: eventVariableMapSchema.default([]),
+  headerVariableMap: eventVariableMapSchema.default([]),
+  mediaAssetId: idSchema.optional().nullable(),
+  carouselMedia: z
+    .array(z.union([idSchema, z.object({ assetId: idSchema })]))
+    .max(10)
+    .optional(),
+  active: z.boolean().optional(),
+});
+
+const eventMappingUpdateSchema = z.object({
+  businessId: idSchema,
+  name: z.string().min(1).max(100).optional(),
+  templateId: idSchema.optional(),
+  delayMinutes: z.number().int().min(0).max(60 * 24 * 30).optional(),
+  variableMap: eventVariableMapSchema.optional(),
+  headerVariableMap: eventVariableMapSchema.optional(),
+  mediaAssetId: idSchema.optional().nullable(),
+  carouselMedia: z
+    .array(z.union([idSchema, z.object({ assetId: idSchema })]))
+    .max(10)
+    .optional(),
+  active: z.boolean().optional(),
+});
+
+const draftSchema = z.object({
+  businessId: idSchema,
+  contactId: idSchema,
+  intent: z.string().max(500).optional(),
+});
+
+const testEventSchema = z.object({
+  businessId: idSchema,
+  eventType: z.string().min(2).max(80),
+  phone: z.string().min(5).max(30),
+  data: z.record(z.unknown()).optional(),
 });
 
 async function assertBusiness(businessId: string, userId?: string) {
@@ -589,6 +699,9 @@ router.post("/send", authRequired, async (req: AuthRequest, res: Response) => {
       mediaType: data.mediaType,
       mediaUrl: data.mediaUrl,
       documentFilename: data.documentFilename,
+      mediaAssetId: data.mediaAssetId,
+      carouselMediaIds: data.carouselMediaIds,
+      carouselMediaAssetIds: data.carouselMediaAssetIds,
     });
     res.json({ success: true, message });
   } catch (err) {
@@ -785,9 +898,339 @@ router.post("/campaigns", authRequired, async (req: AuthRequest, res: Response) 
       scheduledAt: new Date(data.scheduledAt),
       variableMap: data.variableMap,
       headerVariableMap: data.headerVariableMap,
+      mediaAssetId: data.mediaAssetId,
+      carouselMediaAssetIds: data.carouselMediaAssetIds,
       createdBy: req.userId,
     });
     res.status(201).json({ success: true, campaign });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/* Durable media library                                                      */
+/* -------------------------------------------------------------------------- */
+
+router.get("/media-storage/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = req.params.businessId as string;
+    await assertBusiness(businessId, req.userId);
+    const storage = getMediaStorageInfo();
+    res.json({
+      storage: { persistent: storage.persistent, note: storage.note },
+    });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.get("/media-assets/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = req.params.businessId as string;
+    await assertBusiness(businessId, req.userId);
+    const contactId = typeof req.query.contactId === "string" ? req.query.contactId : null;
+    const assets = await listWhatsAppMediaAssets({ businessId, contactId });
+    res.json({ assets, storage: (() => {
+      const info = getMediaStorageInfo();
+      return { persistent: info.persistent, note: info.note };
+    })() });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.post(
+  "/media-assets",
+  authRequired,
+  upload.single("file"),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const businessId = String(req.body.businessId || "").trim();
+      if (!businessId) {
+        throw new WhatsAppServiceError("businessId is required.", 400, "INVALID_INPUT");
+      }
+      await assertBusiness(businessId, req.userId);
+      if (!req.file) {
+        throw new WhatsAppServiceError("Please choose a file to upload.", 400, "FILE_REQUIRED");
+      }
+      const contactId = String(req.body.contactId || "").trim() || null;
+      const asset = await saveWhatsAppMediaAsset({
+        businessId,
+        contactId,
+        fileBuffer: req.file.buffer,
+        mimeType: req.file.mimetype,
+        filename: req.file.originalname,
+        createdBy: req.userId,
+      });
+      const storage = getMediaStorageInfo();
+      res.status(201).json({
+        success: true,
+        asset,
+        storage: { persistent: storage.persistent, note: storage.note },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
+
+router.delete("/media-assets/:assetId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const body = z.object({ businessId: idSchema }).parse(req.body);
+    await assertBusiness(body.businessId, req.userId);
+    const result = await deleteWhatsAppMediaAsset(body.businessId, String(req.params.assetId || ""));
+    res.json({ success: true, ...result });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/* Agent-assist drafts (never auto-sent)                                      */
+/* -------------------------------------------------------------------------- */
+
+router.post(
+  "/drafts",
+  authRequired,
+  requireSubscription,
+  generateReplyLimiter,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const data = draftSchema.parse(req.body);
+      await assertBusiness(data.businessId, req.userId);
+      const creditCheck = checkCreditLimit(req.subscription!, 1);
+      if (!creditCheck.allowed) {
+        return res.status(403).json({
+          error: "Insufficient credits. Please top up or upgrade your plan.",
+          code: "INSUFFICIENT_CREDITS",
+          remaining: 0,
+        });
+      }
+      const result = await generateWhatsAppDraft({
+        businessId: data.businessId,
+        contactId: data.contactId,
+        intent: data.intent,
+      });
+      await consumeCredits(req, 1);
+      await prisma.activityLog.create({
+        data: {
+          userId: req.userId!,
+          businessId: data.businessId,
+          action: "whatsapp_draft_generated",
+          details: {
+            contactId: data.contactId,
+            provider: result.provider,
+            model: result.model,
+          },
+        },
+      });
+      res.json({ success: true, ...result });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
+
+/* -------------------------------------------------------------------------- */
+/* Constrained auto-replies                                                   */
+/* -------------------------------------------------------------------------- */
+
+router.get("/auto-reply/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = req.params.businessId as string;
+    await assertBusiness(businessId, req.userId);
+    const settings = await getAutoReplySettings(businessId);
+    res.json({ settings });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.put("/auto-reply", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const data = autoReplySchema.parse(req.body);
+    await assertBusiness(data.businessId, req.userId);
+    await updateAutoReplySettings(data);
+    const settings = await getAutoReplySettings(data.businessId);
+    res.json({ success: true, settings });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/* Signed external events -> templates                                        */
+/* -------------------------------------------------------------------------- */
+
+router.get("/event-sources/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = req.params.businessId as string;
+    await assertBusiness(businessId, req.userId);
+    const sources = await listEventSources(businessId);
+    res.json({ sources });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.post("/event-sources", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const data = eventSourceSchema.parse(req.body);
+    await assertBusiness(data.businessId, req.userId);
+    const result = await createEventSource({
+      businessId: data.businessId,
+      name: data.name,
+      createdBy: req.userId,
+    });
+    res.setHeader("Cache-Control", "no-store");
+    res.status(201).json({ success: true, ...result });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.patch(
+  "/event-sources/:sourceId",
+  authRequired,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const body = z
+        .object({ businessId: idSchema, active: z.boolean() })
+        .parse(req.body);
+      await assertBusiness(body.businessId, req.userId);
+      const source = await setEventSourceActive(
+        body.businessId,
+        String(req.params.sourceId || ""),
+        body.active,
+      );
+      res.json({ success: true, source });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
+
+router.post(
+  "/event-sources/:sourceId/rotate",
+  authRequired,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const body = z.object({ businessId: idSchema }).parse(req.body);
+      await assertBusiness(body.businessId, req.userId);
+      const result = await rotateEventSourceSecret(
+        body.businessId,
+        String(req.params.sourceId || ""),
+      );
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ success: true, ...result });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
+
+router.delete(
+  "/event-sources/:sourceId",
+  authRequired,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const body = z.object({ businessId: idSchema }).parse(req.body);
+      await assertBusiness(body.businessId, req.userId);
+      const result = await deleteEventSource(body.businessId, String(req.params.sourceId || ""));
+      res.json({ success: true, ...result });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
+
+router.post(
+  "/event-sources/:sourceId/test",
+  authRequired,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const data = testEventSchema.parse(req.body);
+      await assertBusiness(data.businessId, req.userId);
+      const result = await sendTestEvent({
+        businessId: data.businessId,
+        sourceId: String(req.params.sourceId || ""),
+        eventType: data.eventType,
+        phone: data.phone,
+        data: data.data,
+      });
+      res.json({ success: true, result });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
+
+router.get("/event-mappings/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = req.params.businessId as string;
+    await assertBusiness(businessId, req.userId);
+    const mappings = await listEventMappings(businessId);
+    res.json({ mappings });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.post("/event-mappings", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const data = eventMappingSchema.parse(req.body);
+    await assertBusiness(data.businessId, req.userId);
+    const mapping = await createEventMapping(data);
+    res.status(201).json({ success: true, mapping });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+router.patch(
+  "/event-mappings/:mappingId",
+  authRequired,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const data = eventMappingUpdateSchema.parse(req.body);
+      await assertBusiness(data.businessId, req.userId);
+      const mapping = await updateEventMapping({
+        ...data,
+        mappingId: String(req.params.mappingId || ""),
+      });
+      res.json({ success: true, mapping });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
+
+router.delete(
+  "/event-mappings/:mappingId",
+  authRequired,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const body = z.object({ businessId: idSchema }).parse(req.body);
+      await assertBusiness(body.businessId, req.userId);
+      const result = await deleteEventMapping(
+        body.businessId,
+        String(req.params.mappingId || ""),
+      );
+      res.json({ success: true, ...result });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
+
+router.get("/event-logs/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = req.params.businessId as string;
+    await assertBusiness(businessId, req.userId);
+    const limit = Number(req.query.limit || 50);
+    const events = await listEventLogs(businessId, Number.isFinite(limit) ? limit : 50);
+    res.json({ events });
   } catch (err) {
     handleError(res, err);
   }

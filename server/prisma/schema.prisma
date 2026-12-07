@@ -152,6 +152,11 @@ model Business {
   whatsAppAutomations     WhatsAppAutomation[]
   whatsAppAutomationRules WhatsAppAutomationRule[]
   whatsAppReplySnippets   WhatsAppReplySnippet[]
+  whatsAppMediaAssets     WhatsAppMediaAsset[]
+  whatsAppEventSources    WhatsAppEventSource[]
+  whatsAppEventMappings   WhatsAppEventMapping[]
+  whatsAppEvents          WhatsAppEvent[]
+  whatsAppAutoReply       WhatsAppAutoReplySetting?
   reviewTasks             ReviewTask[]
   instagramMentions       InstagramMention[]
   crossPlatformMessages   CrossPlatformMessage[]
@@ -421,7 +426,7 @@ model ActivityLog {
   createdAt  DateTime @default(now())
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
   @@index([businessId, createdAt])
@@ -561,6 +566,7 @@ model WhatsAppContact {
   consentEvents WhatsAppConsentEvent[]
   messages      WhatsAppMessage[]
   automations   WhatsAppAutomation[]
+  mediaAssets   WhatsAppMediaAsset[]
 
   @@unique([businessId, phone])
   @@index([businessId, consentStatus])
@@ -652,7 +658,17 @@ model WhatsAppAutomation {
   mediaUrl         String?
   mediaType        String? // IMAGE | DOCUMENT
   mediaFilename    String?
-  purpose          String? // REVIEW_REQUEST | PAYMENT_REMINDER | OFFER | FEEDBACK | OWNER_REPORT | CAMPAIGN | CUSTOM
+  /**
+   * Durable media asset stored by us. Preferred over mediaUrl because Meta
+   * media IDs expire after 30 days; the worker uploads a fresh ID at send time.
+   */
+  mediaAssetId     String?
+  /**
+   * Per-card carousel media. Array of `{ assetId: string }` in card order.
+   * Carousel card count is fixed by the approved template.
+   */
+  carouselMedia    Json?
+  purpose          String? // REVIEW_REQUEST | PAYMENT_REMINDER | OFFER | FEEDBACK | OWNER_REPORT | CAMPAIGN | EVENT | CUSTOM
   /**
    * SCHEDULED and RETRYING are pending. PROCESSING is claimed by one worker.
    * SENT, FAILED, SKIPPED and CANCELLED are terminal until an owner manually
@@ -686,12 +702,18 @@ model WhatsAppAutomation {
    * enqueueing the same automation rule twice.
    */
   dedupeKey        String?   @unique
+  /**
+   * Set when this row was created by a signed external event. Kept as a scalar
+   * so event history survives automation cleanup.
+   */
+  eventId          String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  business Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  contact  WhatsAppContact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  template WhatsAppTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  business   Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  contact    WhatsAppContact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  template   WhatsAppTemplate     @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  mediaAsset WhatsAppMediaAsset?  @relation("AutomationMediaAsset", fields: [mediaAssetId], references: [id], onDelete: SetNull)
 
   @@index([status, scheduledAt])
   @@index([status, nextAttemptAt])
@@ -720,13 +742,22 @@ model WhatsAppAutomationRule {
   mediaUrl          String?
   mediaType         String? // IMAGE | DOCUMENT
   mediaFilename     String?
+  /**
+   * Durable media asset resolved to a fresh Meta media ID at send time.
+   */
+  mediaAssetId      String?
+  /**
+   * Per-card carousel media. Array of `{ assetId: string }` in card order.
+   */
+  carouselMedia     Json?
   active            Boolean   @default(true)
   lastTriggeredAt   DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  business Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  template WhatsAppTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  business   Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  template   WhatsAppTemplate     @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  mediaAsset WhatsAppMediaAsset?  @relation("AutomationRuleMediaAsset", fields: [mediaAssetId], references: [id], onDelete: SetNull)
 
   @@index([businessId, trigger, active])
   @@index([businessId, createdAt])
@@ -778,6 +809,7 @@ model WhatsAppTemplate {
   messages        WhatsAppMessage[]
   automations     WhatsAppAutomation[]
   automationRules WhatsAppAutomationRule[]
+  eventMappings   WhatsAppEventMapping[]
 
   @@index([businessId, status])
   @@index([businessId, name, language])
@@ -886,6 +918,137 @@ model InstagramMention {
   syncedAt        DateTime  @default(now())
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+/**
+ * Durable media owned by one business. Meta media IDs expire after 30 days, so
+ * we keep the original bytes and upload a fresh ID at send time. `contactId` is
+ * optional; when set, the asset is a per-customer document (for example an
+ * invoice PDF) and is only selectable for that contact.
+ */
+model WhatsAppMediaAsset {
+  id         String   @id @default(cuid())
+  businessId String
+  contactId  String?
+  kind       String // IMAGE | DOCUMENT
+  filename   String
+  mimeType   String
+  sizeBytes  Int
+  storageKey String   @unique
+  sha256     String
+  createdBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business        Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  contact         WhatsAppContact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  automations     WhatsAppAutomation[]     @relation("AutomationMediaAsset")
+  automationRules WhatsAppAutomationRule[] @relation("AutomationRuleMediaAsset")
+  eventMappings   WhatsAppEventMapping[]   @relation("EventMappingMediaAsset")
+
+  @@index([businessId, createdAt])
+  @@index([businessId, contactId])
+}
+
+/**
+ * A signed external-event integration. The signing secret is shown once at
+ * creation and stored encrypted. Events are signed over
+ * `${timestamp}.${rawBody}` so an intercepted request cannot be replayed after
+ * the timestamp window.
+ */
+model WhatsAppEventSource {
+  id               String    @id @default(cuid())
+  businessId       String
+  name             String
+  secretCiphertext String
+  secretIv         String
+  secretTag        String
+  active           Boolean   @default(true)
+  lastUsedAt       DateTime?
+  createdBy        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  business Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  events   WhatsAppEvent[]
+
+  @@index([businessId, active])
+}
+
+/**
+ * Maps one external event type to one approved template. Variable mappings may
+ * read event payload paths, so a per-customer invoice or appointment time can
+ * be inserted without the caller constructing a WhatsApp payload.
+ */
+model WhatsAppEventMapping {
+  id                String   @id @default(cuid())
+  businessId        String
+  name              String
+  eventType         String
+  templateId        String
+  delayMinutes      Int      @default(0)
+  variableMap       Json?
+  headerVariableMap Json?
+  mediaAssetId      String?
+  carouselMedia     Json?
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  business   Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  template   WhatsAppTemplate    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  mediaAsset WhatsAppMediaAsset? @relation("EventMappingMediaAsset", fields: [mediaAssetId], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, eventType])
+  @@index([businessId, active])
+}
+
+/**
+ * Idempotency ledger for external events. `@@unique([businessId, eventId])`
+ * guarantees a retried delivery is accepted once and never sends twice.
+ */
+model WhatsAppEvent {
+  id           String    @id @default(cuid())
+  businessId   String
+  sourceId     String
+  eventId      String
+  eventType    String
+  contactId    String?
+  payloadHash  String
+  status       String    @default("RECEIVED") // RECEIVED | PROCESSING | QUEUED | SKIPPED | FAILED
+  reason       String?
+  automationId String?
+  receivedAt   DateTime  @default(now())
+  processedAt  DateTime?
+
+  business Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  source   WhatsAppEventSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, eventId])
+  @@index([businessId, receivedAt])
+  @@index([businessId, status])
+}
+
+/**
+ * Owner-configured keyword auto-replies. Replies are written by the owner and
+ * matched deterministically; we never generate a free-form reply. The feature is
+ * off by default and only runs inside the 24-hour customer service window.
+ */
+model WhatsAppAutoReplySetting {
+  id              String   @id @default(cuid())
+  businessId      String   @unique
+  enabled         Boolean  @default(false)
+  /**
+   * Array of `{ intent, keywords: string[], reply, includeEscalationHint }`.
+   */
+  intents         Json?
+  maxPerDay       Int      @default(3)
+  escalationPhone String?
+  escalationEmail String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 }

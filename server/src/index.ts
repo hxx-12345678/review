@@ -6,7 +6,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { loadEnv } from "./config/env";
 import { prisma } from "./config/database";
-import { apiLimiter } from "./middleware/rate-limit";
+import { apiLimiter, whatsAppEventLimiter } from "./middleware/rate-limit";
 import { sanitizeInput } from "./middleware/sanitize";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import authRoutes from "./routes/auth";
@@ -29,6 +29,7 @@ import aiVisibilityRoutes from "./routes/ai-visibility";
 import v2Features from "./features/index";
 import metaComplianceRoutes from "./features/meta/meta-compliance";
 import { handleWhatsAppWebhook, verifyWhatsAppWebhook } from "./features/whatsapp/whatsapp.webhook";
+import { handleExternalEvent } from "./features/whatsapp/whatsapp.events";
 import { processDueWhatsAppAutomations } from "./features/whatsapp/whatsapp.service";
 
 const env = loadEnv();
@@ -118,6 +119,33 @@ app.post(
   "/api/v2/whatsapp/webhook",
   express.raw({ type: "application/json" }),
   handleWhatsAppWebhook,
+);
+
+// Signed external events must also receive the exact raw bytes: the HMAC is
+// computed over `${timestamp}.${rawBody}`. Registered before express.json().
+app.post(
+  "/api/v2/whatsapp/events",
+  whatsAppEventLimiter,
+  express.raw({ type: "application/json", limit: "1mb" }),
+  async (req, res) => {
+    try {
+      const rawBody = Buffer.isBuffer(req.body)
+        ? req.body
+        : Buffer.from(JSON.stringify(req.body || {}), "utf8");
+      const result = await handleExternalEvent({
+        rawBody,
+        headers: req.headers as Record<string, string | string[] | undefined>,
+      });
+      res.status(202).json(result);
+    } catch (err: any) {
+      const status = Number(err?.status);
+      if (Number.isFinite(status) && status >= 400 && status < 500) {
+        return res.status(status).json({ error: err.message, code: err.code });
+      }
+      console.error("WhatsApp event processing failed:", err?.message || err);
+      return res.status(500).json({ error: "Event processing failed" });
+    }
+  },
 );
 
 // Raw body parser for Razorpay webhook (must be before express.json to receive raw body)
