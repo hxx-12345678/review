@@ -24,11 +24,10 @@ The local database now includes:
 - `20261203000000_whatsapp_automation_media`
 - `20261205000000_whatsapp_p1_analytics_and_retries`
 
-Production is serving commit `a74861d` (health check passed on 7 December 2026).
-The Render start command is `npx prisma migrate deploy && node dist/index.js`, so
-the migrations are applied before the server boots. An authenticated smoke test
-of the new WhatsApp endpoints has **not** been run yet; do that before a sales
-demo.
+The production health check passed on 7 December 2026. The Render start command
+is `npx prisma migrate deploy && node dist/index.js`, so migrations are applied
+before the server boots. An authenticated smoke test of the new WhatsApp
+endpoints has **not** been run yet; do that before a sales demo.
 
 ## P0 status
 
