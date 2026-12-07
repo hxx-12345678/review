@@ -166,13 +166,32 @@ built in.
   keyword detection, intent preference, default-off owner-written auto-reply
   rules, and media path/filename safety.
 
+### Production deployment check (2026-12-07)
+
+- `main` was pushed through `3335bc7b88d26ba1f0e7280ca7ee1f2c8ac66730`.
+- Render served that commit at `https://review-ewye.onrender.com`; `/api/health`
+  returned `200` with `"commit":"3335bc7b88d26ba1f0e7280ca7ee1f2c8ac66730"`.
+- An unauthenticated signed-event probe with an unknown source returned
+  `401 UNKNOWN_EVENT_SOURCE` (not a 500), and the response carried
+  `ratelimit-limit: 300`. That confirms the new event route, the event rate
+  limiter, and the `WhatsAppEventSource` table exist in production. Because the
+  migration is one SQL file and the service started successfully, the other P2
+  tables were created by the same migration.
+- The Render dashboard start command was not directly visible from this
+  environment. The observed behavior is consistent with `render:start`
+  (`npx prisma migrate deploy && node dist/index.js`), but the dashboard setting
+  itself still needs a human confirmation.
+- No authenticated production smoke test or real WhatsApp send has been run.
+  This is deployment evidence, not delivery proof.
+
 ## Still blocked / not proven
 
 - Real WhatsApp delivery is still blocked by Meta `131042`
   payment/eligibility on WABA `4276029909196375`. Until a message reaches
   `DELIVERED` or `READ` in the webhook, do not claim delivery proof.
-- The authenticated production smoke test for the new endpoints has not been
-  run. The local migration is not proof that production applied it.
+- The authenticated production smoke test for media upload, drafts, auto-reply,
+  mappings, and real sends has not been run. The unauthenticated event-source
+  probe only proves the route and table exist.
 - `WHATSAPP_MEDIA_DIR` is not configured in production yet, so durable media is
   not production-proven.
 - The exposed production database password and `TOKEN_ENCRYPTION_KEY` still need
