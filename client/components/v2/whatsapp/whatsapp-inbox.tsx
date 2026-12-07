@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { BookOpen, CheckCheck, Clock, Loader2, MessageSquare, RefreshCw, Save, Send, ShieldCheck, User } from "lucide-react"
+import { BookOpen, CheckCheck, Clock, Loader2, MessageSquare, RefreshCw, Save, Send, ShieldCheck, Sparkles, User } from "lucide-react"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
@@ -69,6 +69,7 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
   const [snippets, setSnippets] = useState<ReplySnippet[]>([])
   const [snippetsOpen, setSnippetsOpen] = useState(false)
   const [savingSnippet, setSavingSnippet] = useState(false)
+  const [drafting, setDrafting] = useState(false)
 
   const loadSnippets = useCallback(async () => {
     try {
@@ -144,6 +145,23 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
       toast.error(err?.message || "Could not send reply")
     } finally {
       setSending(false)
+    }
+  }
+
+  async function draftWithAi() {
+    if (!selectedId) return
+    setDrafting(true)
+    try {
+      const result = await api.v2.whatsapp.draftReply({
+        businessId,
+        contactId: selectedId,
+      })
+      setReply(result.draft)
+      toast.success("Draft ready. Review it before sending.")
+    } catch (err: any) {
+      toast.error(err?.message || "Could not draft a reply")
+    } finally {
+      setDrafting(false)
     }
   }
 
@@ -385,14 +403,30 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
               {thread?.serviceWindowOpen && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSnippetsOpen((open) => !open)}
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                    >
-                      <BookOpen className="size-3" />
-                      Reply snippets ({snippets.length})
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSnippetsOpen((open) => !open)}
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                      >
+                        <BookOpen className="size-3" />
+                        Reply snippets ({snippets.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={draftWithAi}
+                        disabled={drafting}
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-700 dark:text-violet-300 hover:text-violet-900 dark:hover:text-violet-100 disabled:opacity-50"
+                        title="Drafts a reply from this conversation. It is never sent automatically."
+                      >
+                        {drafting ? (
+                          <Loader2 className="size-3 animate-spin" />
+                        ) : (
+                          <Sparkles className="size-3" />
+                        )}
+                        Draft with AI (1 credit)
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={saveCurrentAsSnippet}

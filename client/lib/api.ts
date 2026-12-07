@@ -538,6 +538,149 @@ export const api = {
           mediaType: "IMAGE" | "DOCUMENT";
         }>;
       },
+      uploadMediaAsset: async (businessId: string, file: File, contactId?: string) => {
+        const token = typeof window !== "undefined" ? localStorage.getItem("beyondvyu_token") : null;
+        const formData = new FormData();
+        formData.append("businessId", businessId);
+        if (contactId) formData.append("contactId", contactId);
+        formData.append("file", file);
+        const res = await fetch(`${API_URL}/v2/whatsapp/media-assets`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: formData,
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({ error: "Media upload failed" }));
+          throw new ApiError(body.error || "Media upload failed", res.status, body.code);
+        }
+        return res.json() as Promise<{
+          success: boolean;
+          asset: any;
+          storage: { persistent: boolean; note: string };
+        }>;
+      },
+      listMediaAssets: (businessId: string, contactId?: string) => {
+        const query = contactId ? `?contactId=${encodeURIComponent(contactId)}` : "";
+        return request<{
+          assets: any[];
+          storage: { persistent: boolean; note: string };
+        }>(`/v2/whatsapp/media-assets/${businessId}${query}`);
+      },
+      deleteMediaAsset: (businessId: string, assetId: string) =>
+        request<{ success: boolean; deleted: boolean }>(`/v2/whatsapp/media-assets/${assetId}`, {
+          method: "DELETE",
+          body: JSON.stringify({ businessId }),
+        }),
+      mediaStorage: (businessId: string) =>
+        request<{ storage: { persistent: boolean; note: string } }>(
+          `/v2/whatsapp/media-storage/${businessId}`,
+        ),
+      draftReply: (data: { businessId: string; contactId: string; intent?: string }) =>
+        request<{
+          success: boolean;
+          draft: string;
+          provider: string;
+          model: string | null;
+          usage: { inputTokens: number; outputTokens: number } | null;
+          redacted: true;
+        }>("/v2/whatsapp/drafts", {
+          method: "POST",
+          body: JSON.stringify(data),
+        }),
+      autoReply: (businessId: string) =>
+        request<{ settings: any }>(`/v2/whatsapp/auto-reply/${businessId}`),
+      updateAutoReply: (data: {
+        businessId: string;
+        enabled: boolean;
+        intents: Array<{
+          intent: string;
+          keywords: string[];
+          reply: string;
+          includeEscalationHint?: boolean;
+          enabled?: boolean;
+        }>;
+        maxPerDay?: number;
+        escalationPhone?: string | null;
+        escalationEmail?: string | null;
+      }) =>
+        request<{ success: boolean; settings: any }>("/v2/whatsapp/auto-reply", {
+          method: "PUT",
+          body: JSON.stringify(data),
+        }),
+      eventSources: (businessId: string) =>
+        request<{ sources: any[] }>(`/v2/whatsapp/event-sources/${businessId}`),
+      createEventSource: (data: { businessId: string; name: string }) =>
+        request<{ success: boolean; source: any; secret: string }>("/v2/whatsapp/event-sources", {
+          method: "POST",
+          body: JSON.stringify(data),
+        }),
+      rotateEventSource: (businessId: string, sourceId: string) =>
+        request<{ success: boolean; secret: string }>(
+          `/v2/whatsapp/event-sources/${sourceId}/rotate`,
+          { method: "POST", body: JSON.stringify({ businessId }) },
+        ),
+      setEventSourceActive: (businessId: string, sourceId: string, active: boolean) =>
+        request<{ success: boolean; source: any }>(`/v2/whatsapp/event-sources/${sourceId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ businessId, active }),
+        }),
+      deleteEventSource: (businessId: string, sourceId: string) =>
+        request<{ success: boolean; deleted: boolean }>(`/v2/whatsapp/event-sources/${sourceId}`, {
+          method: "DELETE",
+          body: JSON.stringify({ businessId }),
+        }),
+      testEvent: (
+        businessId: string,
+        sourceId: string,
+        data: { eventType: string; phone: string; data?: Record<string, unknown> },
+      ) =>
+        request<{ success: boolean; result: any }>(
+          `/v2/whatsapp/event-sources/${sourceId}/test`,
+          { method: "POST", body: JSON.stringify({ businessId, ...data }) },
+        ),
+      eventMappings: (businessId: string) =>
+        request<{ mappings: any[] }>(`/v2/whatsapp/event-mappings/${businessId}`),
+      createEventMapping: (data: {
+        businessId: string;
+        name: string;
+        eventType: string;
+        templateId: string;
+        delayMinutes?: number;
+        variableMap?: Array<{ type: "TOKEN" | "TEXT" | "EVENT"; value: string }>;
+        headerVariableMap?: Array<{ type: "TOKEN" | "TEXT" | "EVENT"; value: string }>;
+        mediaAssetId?: string | null;
+        carouselMedia?: Array<{ assetId: string }>;
+        active?: boolean;
+      }) =>
+        request<{ success: boolean; mapping: any }>("/v2/whatsapp/event-mappings", {
+          method: "POST",
+          body: JSON.stringify(data),
+        }),
+      updateEventMapping: (
+        businessId: string,
+        mappingId: string,
+        data: {
+          name?: string;
+          templateId?: string;
+          delayMinutes?: number;
+          variableMap?: Array<{ type: "TOKEN" | "TEXT" | "EVENT"; value: string }>;
+          headerVariableMap?: Array<{ type: "TOKEN" | "TEXT" | "EVENT"; value: string }>;
+          mediaAssetId?: string | null;
+          carouselMedia?: Array<{ assetId: string }>;
+          active?: boolean;
+        },
+      ) =>
+        request<{ success: boolean; mapping: any }>(
+          `/v2/whatsapp/event-mappings/${mappingId}`,
+          { method: "PATCH", body: JSON.stringify({ businessId, ...data }) },
+        ),
+      deleteEventMapping: (businessId: string, mappingId: string) =>
+        request<{ success: boolean; deleted: boolean }>(
+          `/v2/whatsapp/event-mappings/${mappingId}`,
+          { method: "DELETE", body: JSON.stringify({ businessId }) },
+        ),
+      eventLogs: (businessId: string, limit = 50) =>
+        request<{ events: any[] }>(`/v2/whatsapp/event-logs/${businessId}?limit=${limit}`),
       send: (data: {
         businessId: string
         contactId?: string
@@ -554,6 +697,9 @@ export const api = {
         mediaType?: "DOCUMENT" | "IMAGE"
         mediaUrl?: string
         documentFilename?: string
+        mediaAssetId?: string
+        carouselMediaIds?: string[]
+        carouselMediaAssetIds?: string[]
       }) =>
         request<{ success: boolean; message: any }>("/v2/whatsapp/send", {
           method: "POST",
@@ -610,6 +756,8 @@ export const api = {
         headerVariableMap: Array<{ type: "TOKEN" | "TEXT"; value: string }>
         mediaUrl?: string
         mediaFilename?: string
+        mediaAssetId?: string
+        carouselMediaAssetIds?: string[]
       }) =>
         request<{ success: boolean; rule: any }>("/v2/whatsapp/automation-rules", {
           method: "POST",
@@ -668,6 +816,8 @@ export const api = {
         scheduledAt: string
         variableMap: Array<{ type: "TOKEN" | "TEXT"; value: string }>
         headerVariableMap: Array<{ type: "TOKEN" | "TEXT"; value: string }>
+        mediaAssetId?: string
+        carouselMediaAssetIds?: string[]
       }) =>
         request<{
           success: boolean

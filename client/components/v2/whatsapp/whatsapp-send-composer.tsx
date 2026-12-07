@@ -74,6 +74,7 @@ interface Props {
     mediaType?: "DOCUMENT" | "IMAGE"
     mediaUrl?: string
     documentFilename?: string
+    carouselMediaIds?: string[]
     consentConfirmed?: boolean
     marketingConsent?: boolean
   }) => Promise<void>
@@ -253,6 +254,9 @@ export function WhatsAppSendComposer({
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null)
   const [hostedMediaUrl, setHostedMediaUrl] = useState<string>("")
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // One image per carousel card. Video cards are rejected by the server; the UI
+  // also refuses them before upload.
+  const [carouselFiles, setCarouselFiles] = useState<Array<File | null>>([])
 
   // Meta's template components are the only source of truth. Guessing a
   // document/image header from words like "bill" or "offer" caused the app to
@@ -283,20 +287,23 @@ export function WhatsAppSendComposer({
       if (!Array.isArray(comps)) return null
       const carousel = comps.find((c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL")
       if (!carousel || !Array.isArray(carousel.cards)) return null
-      return {
-        cards: carousel.cards.map((card: any) => {
-          const cardComps = Array.isArray(card?.components) ? card.components : []
-          const header = cardComps.find((c: any) => String(c?.type || "").toUpperCase() === "HEADER")
-          const body = cardComps.find((c: any) => String(c?.type || "").toUpperCase() === "BODY")
-          return {
-            headerFormat: String(header?.format || "IMAGE").toUpperCase() as "IMAGE" | "VIDEO",
-            bodyText: typeof body?.text === "string" ? body.text : "",
-            bodyVariableCount: typeof body?.text === "string"
-              ? [...body.text.matchAll(/\{\{\s*\d+\s*\}\}/g)].length
-              : 0,
-          }
-        }),
-      }
+      const cards: Array<{
+        headerFormat: "IMAGE" | "VIDEO"
+        bodyText: string
+        bodyVariableCount: number
+      }> = carousel.cards.map((card: any) => {
+        const cardComps = Array.isArray(card?.components) ? card.components : []
+        const header = cardComps.find((c: any) => String(c?.type || "").toUpperCase() === "HEADER")
+        const body = cardComps.find((c: any) => String(c?.type || "").toUpperCase() === "BODY")
+        return {
+          headerFormat: String(header?.format || "IMAGE").toUpperCase() as "IMAGE" | "VIDEO",
+          bodyText: typeof body?.text === "string" ? body.text : "",
+          bodyVariableCount: typeof body?.text === "string"
+            ? [...body.text.matchAll(/\{\{\s*\d+\s*\}\}/g)].length
+            : 0,
+        }
+      })
+      return { cards }
     } catch {
       return null
     }
@@ -345,6 +352,28 @@ export function WhatsAppSendComposer({
     if (fileInputRef.current) fileInputRef.current.value = ""
   }
 
+  function handleCarouselFileSelect(index: number, file: File) {
+    const card = carouselTemplate?.cards[index]
+    if (!card) return
+    if (card.headerFormat === "VIDEO") {
+      toast.error("Video carousel cards are not supported yet. Use an image carousel.")
+      return
+    }
+    if (!["image/jpeg", "image/png"].includes(file.type)) {
+      toast.error(`Card ${index + 1} needs a JPG or PNG image.`)
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(`Card ${index + 1} must be 5 MB or smaller.`)
+      return
+    }
+    setCarouselFiles((current) => {
+      const next = [...current]
+      next[index] = file
+      return next
+    })
+  }
+
   // Cleanup object URLs on unmount
   useEffect(() => {
     return () => {
@@ -364,6 +393,14 @@ export function WhatsAppSendComposer({
       setLocalPreviewUrl(null)
       setHostedMediaUrl("")
       setMediaAttachmentMode("LOCAL_FILE")
+      const components = Array.isArray(currentTemplate.components)
+        ? (currentTemplate.components as any[])
+        : []
+      const carousel = components.find(
+        (component: any) => String(component?.type || "").toUpperCase() === "CAROUSEL",
+      )
+      const cardCount = Array.isArray(carousel?.cards) ? carousel.cards.length : 0
+      setCarouselFiles(Array.from({ length: cardCount }, () => null))
     }
   }, [currentTemplate?.id])
 
@@ -413,10 +450,20 @@ export function WhatsAppSendComposer({
     }
 
     if (isCarouselTemplate) {
-      toast.error(
-        "Carousel templates need one image per card. In-app carousel sending is not enabled yet — send this template from WhatsApp Manager or use a single-image template.",
-      )
-      return
+      const cards = carouselTemplate?.cards || []
+      if (cards.some((card) => card.headerFormat === "VIDEO")) {
+        toast.error(
+          "Video carousel cards are not supported yet. Use an approved image carousel, or send it from WhatsApp Manager.",
+        )
+        return
+      }
+      if (
+        carouselFiles.length !== cards.length ||
+        carouselFiles.some((file) => !file)
+      ) {
+        toast.error(`Attach one image for each of the ${cards.length} carousel cards.`)
+        return
+      }
     }
 
     if (!selectedContactId && mode === "SINGLE" && !consentConfirmed) {
@@ -466,6 +513,7 @@ export function WhatsAppSendComposer({
     try {
       let uploadedMediaId: string | undefined
       let effectiveFilename: string | undefined
+      let carouselMediaIds: string[] | undefined
 
       // Upload only when this template actually has a media header.
       if (needsMediaAttachment && localFile) {
@@ -473,6 +521,19 @@ export function WhatsAppSendComposer({
         const uploadRes = await api.v2.whatsapp.uploadMedia(businessId, localFile)
         uploadedMediaId = uploadRes.mediaId
         effectiveFilename = uploadRes.filename
+      }
+
+      if (isCarouselTemplate) {
+        carouselMediaIds = []
+        for (let cardIndex = 0; cardIndex < carouselFiles.length; cardIndex += 1) {
+          const cardFile = carouselFiles[cardIndex]
+          if (!cardFile) continue
+          toast.info(
+            `Uploading carousel card ${cardIndex + 1} of ${carouselFiles.length}…`,
+          )
+          const uploadRes = await api.v2.whatsapp.uploadMedia(businessId, cardFile)
+          carouselMediaIds.push(uploadRes.mediaId)
+        }
       }
 
       if (mode === "SINGLE") {
@@ -494,6 +555,7 @@ export function WhatsAppSendComposer({
           documentFilename: needsMediaAttachment
             ? effectiveFilename || localFile?.name || (isDocumentTemplate ? "Document.pdf" : undefined)
             : undefined,
+          carouselMediaIds,
           consentConfirmed: selectedContactId ? true : consentConfirmed,
           marketingConsent:
             !selectedContactId && currentTemplate.category === "MARKETING"
@@ -1057,6 +1119,93 @@ export function WhatsAppSendComposer({
             )}
           </CardContent>
         </Card>
+        )}
+
+        {/* Step 3b: Carousel card images (single mode). Meta requires one
+            image for every card in the approved carousel. */}
+        {mode === "SINGLE" && isCarouselTemplate && (
+          <Card className="shadow-xs">
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2">
+                <span className="flex size-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 text-xs font-bold">
+                  3
+                </span>
+                <CardTitle className="text-base font-semibold">
+                  Carousel card images
+                </CardTitle>
+              </div>
+              <CardDescription className="text-xs">
+                Attach one JPG or PNG (5 MB max) per card, in order. The images are
+                uploaded to Meta when you send.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {(carouselTemplate?.cards || []).map((card, index) => (
+                <div
+                  key={index}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">Card {index + 1}</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {card.headerFormat === "VIDEO"
+                        ? "Video card: not supported in-app yet"
+                        : "Image card"}
+                      {card.bodyVariableCount > 0
+                        ? " · card body has variables, so this template cannot be sent here"
+                        : ""}
+                    </p>
+                  </div>
+                  {card.headerFormat === "VIDEO" ? (
+                    <Badge variant="destructive" className="text-[10px]">
+                      Send from WhatsApp Manager
+                    </Badge>
+                  ) : card.bodyVariableCount > 0 ? (
+                    <Badge variant="destructive" className="text-[10px]">
+                      Unsupported card
+                    </Badge>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      {carouselFiles[index] && (
+                        <span className="max-w-[160px] truncate text-[10px] text-emerald-700 dark:text-emerald-300">
+                          {carouselFiles[index]?.name}
+                        </span>
+                      )}
+                      <label className="cursor-pointer rounded-lg border border-dashed px-2.5 py-1.5 text-[10px] font-medium hover:bg-muted/50">
+                        {carouselFiles[index] ? "Replace" : "Choose image"}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png"
+                          className="hidden"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0]
+                            if (file) handleCarouselFileSelect(index, file)
+                            event.target.value = ""
+                          }}
+                        />
+                      </label>
+                      {carouselFiles[index] && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="size-7 text-red-600 dark:text-red-400"
+                          onClick={() =>
+                            setCarouselFiles((current) =>
+                              current.map((file, fileIndex) =>
+                                fileIndex === index ? null : file,
+                              ),
+                            )
+                          }
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
         )}
 
         {/* Step 4: Variable Bindings */}

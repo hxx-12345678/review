@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
   ArrowRight,
+  Bot,
   CalendarClock,
   CheckCircle2,
   Clock,
@@ -18,6 +19,7 @@ import {
   Settings,
   Sparkles,
   Users,
+  Webhook,
   Zap,
 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -31,6 +33,8 @@ import { WhatsAppSendComposer, type Template, type Contact } from "./whatsapp-se
 import { WhatsAppInbox } from "./whatsapp-inbox"
 import { WhatsAppTemplateManager } from "./whatsapp-template-manager"
 import { WhatsAppAutomationsManager } from "./whatsapp-automations-manager"
+import { WhatsAppAutoReplySettings } from "./whatsapp-auto-reply-settings"
+import { WhatsAppIntegrations } from "./whatsapp-integrations"
 import { WhatsAppContactsManager } from "./whatsapp-contacts-manager"
 import { WhatsAppAnalytics } from "./whatsapp-analytics"
 
@@ -93,7 +97,16 @@ interface Overview {
   }
 }
 
-type Tab = "send" | "inbox" | "templates" | "automations" | "contacts" | "analytics" | "activity"
+type Tab =
+  | "send"
+  | "inbox"
+  | "templates"
+  | "automations"
+  | "auto-reply"
+  | "integrations"
+  | "contacts"
+  | "analytics"
+  | "activity"
 
 const TABS: { id: Tab; label: string; icon: any; count?: (ov: Overview) => number }[] = [
   { id: "send", label: "Send message", icon: Send },
@@ -110,6 +123,8 @@ const TABS: { id: Tab; label: string; icon: any; count?: (ov: Overview) => numbe
     icon: Zap,
     count: (ov) => ov.automationRules.filter((a) => a.active !== false).length,
   },
+  { id: "auto-reply", label: "Auto-replies", icon: Bot },
+  { id: "integrations", label: "Integrations", icon: Webhook },
   {
     id: "contacts",
     label: "Customers",
@@ -328,6 +343,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
     mediaType?: "DOCUMENT" | "IMAGE"
     mediaUrl?: string
     documentFilename?: string
+    carouselMediaIds?: string[]
     consentConfirmed?: boolean
     marketingConsent?: boolean
   }) {
@@ -343,6 +359,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
       mediaType: data.mediaType,
       mediaUrl: data.mediaUrl,
       documentFilename: data.documentFilename,
+      carouselMediaIds: data.carouselMediaIds,
       consentConfirmed: data.consentConfirmed === true,
       marketingConsent: data.marketingConsent,
     })
@@ -730,6 +747,18 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
                 rules={overview.automationRules}
                 queue={overview.automations}
                 onRefresh={loadOverview}
+              />
+            )}
+
+            {/* Tab: Constrained auto-replies */}
+            {tab === "auto-reply" && <WhatsAppAutoReplySettings businessId={businessId} />}
+
+            {/* Tab: Signed event integrations */}
+            {tab === "integrations" && (
+              <WhatsAppIntegrations
+                businessId={businessId}
+                templates={overview.templates}
+                contacts={overview.contacts.list}
               />
             )}
 
