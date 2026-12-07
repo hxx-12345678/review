@@ -114,21 +114,41 @@ export async function getCampaignQueueCapacity(businessId: string): Promise<{
     select: { messagingLimitTier: true },
   });
   const messagingLimit = parseMessagingLimitTier(connection?.messagingLimitTier);
-  const since = new Date(Date.now() - SERVICE_WINDOW_MS);
-  const recent = await prisma.whatsAppMessage.findMany({
-    where: {
-      businessId,
-      direction: "OUTBOUND",
-      messageType: "TEMPLATE",
-      status: { in: ["SENT", "DELIVERED", "READ"] },
-      contactId: { not: null },
-      createdAt: { gte: since },
-    },
-    distinct: ["contactId"],
-    select: { contactId: true },
-    take: 10000,
-  });
-  const usedLast24h = recent.length;
+  const now = Date.now();
+  const since = new Date(now - SERVICE_WINDOW_MS);
+  const through = new Date(now + SERVICE_WINDOW_MS);
+  const [recent, pending] = await Promise.all([
+    prisma.whatsAppMessage.findMany({
+      where: {
+        businessId,
+        direction: "OUTBOUND",
+        messageType: "TEMPLATE",
+        status: { in: ["SENT", "DELIVERED", "READ"] },
+        contactId: { not: null },
+        createdAt: { gte: since },
+      },
+      distinct: ["contactId"],
+      select: { contactId: true },
+      take: 10000,
+    }),
+    // Queued campaigns have not created message rows yet. Count their
+    // recipients too, otherwise two back-to-back campaigns can both queue
+    // past Meta's 24-hour unique-recipient limit.
+    prisma.whatsAppAutomation.findMany({
+      where: {
+        businessId,
+        status: { in: ["SCHEDULED", "PROCESSING", "RETRYING"] },
+        scheduledAt: { lte: through },
+      },
+      distinct: ["contactId"],
+      select: { contactId: true },
+      take: 10000,
+    }),
+  ]);
+  const usedContacts = new Set<string>();
+  for (const row of recent) if (row.contactId) usedContacts.add(row.contactId);
+  for (const row of pending) if (row.contactId) usedContacts.add(row.contactId);
+  const usedLast24h = usedContacts.size;
   const remainingLast24h =
     messagingLimit == null ? null : Math.max(0, messagingLimit - usedLast24h);
   const queueCapacity =

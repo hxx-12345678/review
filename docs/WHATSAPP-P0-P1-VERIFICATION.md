@@ -69,7 +69,7 @@ working tree; the full analysis is in
 | Fix | Evidence |
 | --- | --- |
 | Campaign queue count matches the estimate | `createWhatsAppCampaign` and `estimateWhatsAppCampaign` return `requestedRecipients`, `queued`, `capped`, `capReason`, and a warning; the composer shows the queued count and the toast no longer claims every eligible contact was queued. |
-| Meta messaging limit is visible and respected | Connect/sync read `whatsapp_business_manager_messaging_limit`; `getCampaignQueueCapacity` subtracts estimated unique recipients from the last 24 hours; the header shows the limit. |
+| Meta messaging limit is visible and respected | Connect/sync read `whatsapp_business_manager_messaging_limit`; `getCampaignQueueCapacity` subtracts unique recipients already sent or already queued for the next 24 hours; the header shows the limit. |
 | Stale `PROCESSING` rows recover | `recoverStaleProcessingAutomations` marks accepted sends `SENT`, uncertain sends `FAILED` with `SEND_STATE_UNKNOWN`, and unsent rows `RETRYING`. |
 | Template status webhooks map to sendable statuses | `canonicalTemplateStatus` maps `REINSTATED`/`UNARCHIVED`/`FLAGGED`/`LOCKED` to `APPROVED`, and `PAUSED`/`DISABLED`/`IN_APPEAL`/`ARCHIVED`/`DELETED` to non-sendable statuses. |
 | `STOP.` and `opt-out` work | Keywords are normalized for punctuation, spacing, and hyphens; marketing-only stops are separate. |
