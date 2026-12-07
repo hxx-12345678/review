@@ -1,6 +1,6 @@
 # WhatsApp P0 / P1 Verification
 
-**Date:** 2026-12-06
+**Date:** 2026-12-07
 **Scope:** WhatsApp automation workspace, consent, delivery proof, and P1 analytics.
 **Rule:** A capability is listed as verified only when the code path exists and the
 checks below passed. Delivery is not claimed until Meta's webhook reports
@@ -24,8 +24,11 @@ The local database now includes:
 - `20261203000000_whatsapp_automation_media`
 - `20261205000000_whatsapp_p1_analytics_and_retries`
 
-The production database has **not** been confirmed to have these migrations. Run
-`prisma migrate deploy` against production before deploying the matching app code.
+Production is serving commit `a74861d` (health check passed on 7 December 2026).
+The Render start command is `npx prisma migrate deploy && node dist/index.js`, so
+the migrations are applied before the server boots. An authenticated smoke test
+of the new WhatsApp endpoints has **not** been run yet; do that before a sales
+demo.
 
 ## P0 status
 
@@ -59,11 +62,11 @@ yet". Do not change that copy to "delivered" based on an accepted API request.
 | Contact tags and consented segments | Implemented | `WhatsAppContact.tags`, tag editor, tag filter, campaign tag filter, estimate by tag. |
 | Manual reply snippets in inbox | Implemented | `WhatsAppReplySnippet`, CRUD routes, inbox snippet picker and "save current reply". |
 
-### December 6 correctness pass
+### December 6–7 correctness pass
 
-A competitor and Meta-rule audit found eight gaps that could make a
-working-looking automation fail or mislead the owner. They are fixed in this
-working tree; the full analysis is in
+A competitor and Meta-rule audit found ten gaps that could make a
+working-looking automation fail or mislead the owner. They are committed
+through `a6eeed2`; the full analysis is in
 [`WHATSAPP-AUTOMATION-COMPETITOR-RESEARCH.md`](./WHATSAPP-AUTOMATION-COMPETITOR-RESEARCH.md).
 
 | Fix | Evidence |
