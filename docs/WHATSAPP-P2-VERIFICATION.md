@@ -90,10 +90,15 @@ the mount path and attach a persistent disk. The code and UI say this openly.
   the same key does not send twice. Reusing the same key with a different
   payload is rejected with `EVENT_ID_PAYLOAD_MISMATCH`.
 - A `PROCESSING` claim prevents two concurrent deliveries from creating two
-  automation rows.
+  automation rows. A claim older than 15 minutes is treated as a crashed worker
+  and can be reclaimed by a retry with the same idempotency key.
 - Requires an existing contact with `consentStatus = OPTED_IN`. It never grants
   consent on behalf of a third-party integration. Marketing templates also
   require separate marketing consent.
+- `contact.phone` must be an Indian or US number in international form (for
+  example `+919876543210` or `+15125550199`). The current normalizer only
+  supports those two countries; other countries are rejected rather than
+  guessed.
 - Maps body/header variables from `EVENT` payload paths (`data.orderId`,
   `contact.name`), `TEXT` literals, or `TOKEN`s (`CUSTOMER_NAME`,
   `BUSINESS_NAME`, `REVIEW_URL`, `DATE`).

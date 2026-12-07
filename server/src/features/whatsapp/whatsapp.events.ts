@@ -38,6 +38,9 @@ export const EVENT_VARIABLE_TOKENS = [
 
 const MAX_VARIABLES = 10;
 const MAX_CLOCK_SKEW_SECONDS = 5 * 60;
+// A PROCESSING claim older than this is treated as a crashed worker and can be
+// reclaimed by a retry with the same idempotency key.
+const STALE_PROCESSING_MS = 15 * 60_000;
 
 type EventHeaders = Record<string, string | string[] | undefined>;
 
@@ -795,7 +798,7 @@ export async function handleExternalEvent(input: { rawBody: Buffer; headers: Eve
     if (error?.code !== "P2002") throw error;
     const existing = await prisma.whatsAppEvent.findUnique({
       where: { businessId_eventId: { businessId: source.businessId, eventId } },
-      select: { id: true, status: true, payloadHash: true },
+      select: { id: true, status: true, payloadHash: true, receivedAt: true },
     });
     if (!existing) throw error;
     if (existing.payloadHash !== payloadHash) {
@@ -815,22 +818,54 @@ export async function handleExternalEvent(input: { rawBody: Buffer; headers: Eve
       };
     }
     if (existing.status === "PROCESSING") {
-      return {
-        accepted: true,
-        duplicate: true,
-        eventId,
-        status: "PROCESSING" as const,
-        message: "This event is already being processed. Do not resend it.",
-      };
+      const staleCutoff = new Date(Date.now() - STALE_PROCESSING_MS);
+      if (existing.receivedAt > staleCutoff) {
+        return {
+          accepted: true,
+          duplicate: true,
+          eventId,
+          status: "PROCESSING" as const,
+          message: "This event is already being processed. Do not resend it.",
+        };
+      }
+      // A crash between the PROCESSING claim and the final state must not strand
+      // the event forever. Reclaim only a genuinely stale claim.
+      const reclaimed = await prisma.whatsAppEvent.updateMany({
+        where: { id: existing.id, status: "PROCESSING", receivedAt: { lte: staleCutoff } },
+        data: {
+          status: "RECEIVED",
+          receivedAt: new Date(),
+          reason: "STALE_PROCESSING_RECOVERY",
+          processedAt: null,
+        },
+      });
+      if (reclaimed.count === 0) {
+        return {
+          accepted: true,
+          duplicate: true,
+          eventId,
+          status: "PROCESSING" as const,
+          message: "This event is already being processed. Do not resend it.",
+        };
+      }
+      duplicate = true;
+      event = { id: existing.id, status: "RECEIVED" };
+    } else {
+      // A previous attempt failed or was skipped. Safe to process again with the
+      // same idempotency key; QUEUED is the only state that must never re-send.
+      duplicate = existing.status !== "RECEIVED";
+      event = await prisma.whatsAppEvent.update({
+        where: { id: existing.id },
+        data: {
+          status: "RECEIVED",
+          reason: null,
+          processedAt: null,
+          payloadHash,
+          receivedAt: new Date(),
+        },
+        select: { id: true, status: true },
+      });
     }
-    // A previous attempt failed or was skipped. Safe to process again with the
-    // same idempotency key; QUEUED is the only state that must never re-send.
-    duplicate = existing.status !== "RECEIVED";
-    event = await prisma.whatsAppEvent.update({
-      where: { id: existing.id },
-      data: { status: "RECEIVED", reason: null, processedAt: null, payloadHash },
-      select: { id: true, status: true },
-    });
   }
 
   // Claim the event before doing any work. A concurrent retry with the same
