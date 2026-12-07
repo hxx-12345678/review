@@ -767,7 +767,8 @@ export function WhatsAppSendComposer({
                     </div>
                   )}
                   <p className="text-[10px] text-muted-foreground">
-                    Tags only narrow customers who already opted in. They never grant consent.
+                    A customer must have every selected tag. Tags only narrow customers who already
+                    opted in; they never grant consent.
                   </p>
                 </div>
 

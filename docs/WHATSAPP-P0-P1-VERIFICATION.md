@@ -70,6 +70,8 @@ working tree; the full analysis is in
 | --- | --- |
 | Campaign queue count matches the estimate | `createWhatsAppCampaign` and `estimateWhatsAppCampaign` return `requestedRecipients`, `queued`, `capped`, `capReason`, and a warning; the composer shows the queued count and the toast no longer claims every eligible contact was queued. |
 | Meta messaging limit is visible and respected | Connect/sync read `whatsapp_business_manager_messaging_limit`; `getCampaignQueueCapacity` subtracts unique recipients already sent or already queued for the next 24 hours; the header shows the limit. |
+| Capped campaigns rotate fairly | Selection orders by `lastOutboundAt` ascending with never-messaged contacts first, so a capped batch does not keep re-messaging the same oldest contacts. |
+| Tag filters match the audience shown | The composer required every selected tag while the server matched any tag. Both now use `hasEvery`, and the composer says every selected tag is required. |
 | Stale `PROCESSING` rows recover | `recoverStaleProcessingAutomations` marks accepted sends `SENT`, uncertain sends `FAILED` with `SEND_STATE_UNKNOWN`, and unsent rows `RETRYING`. |
 | Template status webhooks map to sendable statuses | `canonicalTemplateStatus` maps `REINSTATED`/`UNARCHIVED`/`FLAGGED`/`LOCKED` to `APPROVED`, and `PAUSED`/`DISABLED`/`IN_APPEAL`/`ARCHIVED`/`DELETED` to non-sendable statuses. |
 | `STOP.` and `opt-out` work | Keywords are normalized for punctuation, spacing, and hyphens; marketing-only stops are separate. |

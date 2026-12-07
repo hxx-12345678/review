@@ -236,7 +236,15 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
 
   useEffect(() => {
     function onMessage(event: MessageEvent) {
-      if (!event.origin.endsWith("facebook.com")) return
+      // Only accept the real Meta origin. A suffix check like
+      // endsWith("facebook.com") would also accept evilfacebook.com.
+      try {
+        const origin = new URL(event.origin)
+        if (origin.protocol !== "https:") return
+        if (origin.hostname !== "facebook.com" && !origin.hostname.endsWith(".facebook.com")) return
+      } catch {
+        return
+      }
       let data: any
       try {
         data = typeof event.data === "string" ? JSON.parse(event.data) : event.data

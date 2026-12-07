@@ -111,6 +111,8 @@ in the current working tree.
 | --- | --- | --- |
 | Campaign estimate counted every eligible contact, but creation queued at most 200 | Owner saw "500 recipients" and believed 500 were queued | Estimate and create now return `requestedRecipients`, `queued`, `capped`, `capReason`, and a warning. The UI shows the exact queue count and the Meta limit. |
 | Meta messaging limit was stored but never synced | Owner could not see why sends were failing, and campaigns could exceed the limit | Connect/sync now read `whatsapp_business_manager_messaging_limit`; the header shows the limit; campaign capacity subtracts unique recipients already sent or already queued for the next 24 hours. |
+| A capped campaign always picked the same oldest contacts | A large audience would keep receiving repeats while later contacts never received anything | Campaign selection orders by `lastOutboundAt` ascending with never-messaged contacts first, then by `createdAt`. |
+| Multi-tag filtering disagreed between UI and server | The composer showed customers with all selected tags, but the server queued customers with any tag, so a broadcast could reach a wider audience than shown | Both sides now use `hasEvery`; the composer states that every selected tag is required. |
 | A worker crash could leave an automation `PROCESSING` forever | Message never sent, never retried, and never shown as failed | Stale rows are recovered: accepted sends become `SENT`; uncertain sends become `FAILED` with `SEND_STATE_UNKNOWN` so a human can check before retrying; unsent rows become `RETRYING`. |
 | Template status webhooks stored raw events such as `REINSTATED` | A sendable template stayed blocked because the code only accepted `APPROVED` | Events are mapped to canonical sendable/non-sendable statuses. |
 | `STOP.` and `opt-out` did not match the keyword list | A customer could fail to opt out, creating a compliance risk | Keywords are normalized for punctuation, spacing, and hyphens. Marketing-only stops are handled separately. |
@@ -125,6 +127,8 @@ in the current working tree.
 - The send composer shows "X of Y eligible customers will be queued" when a
   batch is capped, plus the estimated cost for the messages that will actually
   be queued.
+- Capped campaigns prefer customers who have never been messaged, then the
+  least-recently-messaged, so repeated batches reach the whole audience.
 - The success toast reports the queued count, not the eligible count.
 - A capped campaign says why: Meta's 24-hour limit or the per-batch cap.
 - A stale worker failure says the send state is unknown and asks the owner to

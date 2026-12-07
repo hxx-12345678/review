@@ -129,7 +129,7 @@ export async function getCampaignQueueCapacity(businessId: string): Promise<{
       },
       distinct: ["contactId"],
       select: { contactId: true },
-      take: 10000,
+      take: 100000,
     }),
     // Queued campaigns have not created message rows yet. Count their
     // recipients too, otherwise two back-to-back campaigns can both queue
@@ -142,7 +142,7 @@ export async function getCampaignQueueCapacity(businessId: string): Promise<{
       },
       distinct: ["contactId"],
       select: { contactId: true },
-      take: 10000,
+      take: 100000,
     }),
   ]);
   const usedContacts = new Set<string>();
@@ -2352,7 +2352,7 @@ export async function createWhatsAppCampaign(input: {
     businessId: input.businessId,
     consentStatus: "OPTED_IN",
     ...(audience === "MARKETING_OPT_IN" ? { marketingOptIn: true, marketingOptOut: false } : {}),
-    ...(tags.length ? { tags: { hasSome: tags } } : {}),
+    ...(tags.length ? { tags: { hasEvery: tags } } : {}),
   };
   const [eligibleCount, queue] = await Promise.all([
     prisma.whatsAppContact.count({ where: audienceWhere }),
@@ -2373,9 +2373,16 @@ export async function createWhatsAppCampaign(input: {
     );
   }
 
+  // When a campaign is capped, always prefer contacts who have never been
+  // messaged, then the least-recently-messaged. Ordering by createdAt alone
+  // would re-send to the same first batch forever and never reach the rest of
+  // a large consented audience.
   const contacts = await prisma.whatsAppContact.findMany({
     where: audienceWhere,
-    orderBy: { createdAt: "asc" },
+    orderBy: [
+      { lastOutboundAt: { sort: "asc", nulls: "first" } },
+      { createdAt: "asc" },
+    ],
     take: queue.queueCapacity,
   });
 
@@ -2494,7 +2501,7 @@ export async function estimateWhatsAppCampaign(input: {
         businessId: input.businessId,
         consentStatus: "OPTED_IN",
         ...(audience === "MARKETING_OPT_IN" ? { marketingOptIn: true, marketingOptOut: false } : {}),
-        ...(tags.length ? { tags: { hasSome: tags } } : {}),
+        ...(tags.length ? { tags: { hasEvery: tags } } : {}),
       },
     }),
     getCampaignQueueCapacity(input.businessId),
