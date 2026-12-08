@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { MessageSquare, Loader2, Send, CheckCircle2, AlertTriangle, ExternalLink } from "lucide-react"
+import { Loader2, Send, CheckCircle2, AlertTriangle, ExternalLink } from "lucide-react"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -120,7 +121,7 @@ export function WhatsAppReportCard({ businessId }: Props) {
     <Card>
       <CardHeader>
         <div className="flex items-center gap-2">
-          <MessageSquare className="size-5 text-primary" />
+          <WhatsAppIcon className="size-5 text-[#25D366]" />
           <CardTitle>WhatsApp Reputation Pulse</CardTitle>
         </div>
         <CardDescription>

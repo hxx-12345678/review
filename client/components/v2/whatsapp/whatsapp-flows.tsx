@@ -12,7 +12,6 @@ import {
   ExternalLink,
   Info,
   Loader2,
-  MessageSquare,
   Radio,
   RefreshCw,
   Send,
@@ -22,6 +21,7 @@ import {
   Webhook,
   Zap,
 } from "lucide-react"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -110,7 +110,7 @@ type Tab =
 
 const TABS: { id: Tab; label: string; icon: any; count?: (ov: Overview) => number }[] = [
   { id: "send", label: "Send message", icon: Send },
-  { id: "inbox", label: "Replies", icon: MessageSquare },
+  { id: "inbox", label: "Replies", icon: WhatsAppIcon },
   {
     id: "templates",
     label: "Templates",

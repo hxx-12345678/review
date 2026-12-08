@@ -4,13 +4,13 @@ import { useState } from "react"
 import {
   Send,
   Smartphone,
-  MessageSquare,
   Mail,
   Clock,
   Loader2,
   Check,
   ChevronDown,
 } from "lucide-react"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { api } from "@/lib/api"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -26,7 +26,7 @@ interface Props {
 
 const channelMeta = {
   sms: { label: "SMS", icon: Smartphone, color: "bg-purple-500/10 text-purple-600" },
-  whatsapp: { label: "WhatsApp", icon: MessageSquare, color: "bg-green-500/10 text-green-600" },
+  whatsapp: { label: "WhatsApp", icon: WhatsAppIcon, color: "bg-green-500/10 text-green-600" },
   email: { label: "Email", icon: Mail, color: "bg-orange-500/10 text-orange-600" },
 }
 

@@ -12,6 +12,7 @@ import {
   Loader2,
   Filter,
 } from "lucide-react"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { api } from "@/lib/api"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -48,7 +49,7 @@ interface Conversation {
 const platformMeta: Record<string, { label: string; icon: React.ElementType; color: string }> = {
   google: { label: "Google", icon: Globe, color: "bg-blue-500/10 text-blue-600" },
   instagram: { label: "Instagram", icon: AtSign, color: "bg-pink-500/10 text-pink-600" },
-  whatsapp: { label: "WhatsApp", icon: MessageSquare, color: "bg-green-500/10 text-green-600" },
+  whatsapp: { label: "WhatsApp", icon: WhatsAppIcon, color: "bg-green-500/10 text-green-600" },
   sms: { label: "SMS", icon: Smartphone, color: "bg-purple-500/10 text-purple-600" },
   email: { label: "Email", icon: Mail, color: "bg-orange-500/10 text-orange-600" },
 }

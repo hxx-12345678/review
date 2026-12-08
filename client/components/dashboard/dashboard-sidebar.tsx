@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LayoutDashboard, QrCode, Settings, ShieldCheck, ExternalLink, LogOut, CreditCard, BarChart3, MessageSquare, Inbox, ListChecks, AtSign, Globe, X, ChevronUp, Sparkles } from "lucide-react"
+import { LayoutDashboard, QrCode, Settings, ShieldCheck, ExternalLink, LogOut, CreditCard, BarChart3, Inbox, ListChecks, AtSign, Globe, X, ChevronUp, Sparkles } from "lucide-react"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { Logo } from "@/components/logo"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -42,7 +43,7 @@ const NAV_GROUPS: { label?: string; items: NavItem[] }[] = [
   {
     label: "WhatsApp automation",
     items: [
-      { href: "/dashboard/whatsapp", label: "WhatsApp workspace", icon: MessageSquare, badge: "Core" },
+      { href: "/dashboard/whatsapp", label: "WhatsApp workspace", icon: WhatsAppIcon, badge: "Core" },
     ],
   },
   {
@@ -60,7 +61,7 @@ function isNavItemActive(pathname: string, href: string): boolean {
 
 const V2_NAV = [
   { href: "/v2", label: "v2 Overview", icon: LayoutDashboard },
-  { href: "/v2/whatsapp", label: "WhatsApp", icon: MessageSquare },
+  { href: "/v2/whatsapp", label: "WhatsApp", icon: WhatsAppIcon },
   { href: "/v2/multi-platform", label: "Multi-Platform", icon: Inbox },
   { href: "/v2/inbox", label: "Unified Inbox", icon: Inbox },
   { href: "/v2/tasks", label: "Tasks", icon: ListChecks },
@@ -159,11 +160,6 @@ export function DashboardSidebar() {
           <ExternalLink className="size-4" />
           View customer flow
         </Link>
-
-        <div className="mt-3 flex items-center gap-2 rounded-lg bg-primary/5 px-3 py-2 text-xs text-primary">
-          <ShieldCheck className="size-4 shrink-0" />
-          <span>Compliant mode active</span>
-        </div>
       </div>
 
       <div className="shrink-0 border-t border-border p-3">
@@ -204,6 +200,16 @@ export function DashboardSidebar() {
             }}>
               {canAddBusiness ? "Add business" : `Upgrade (${businesses.length}/${businessLimit} used)`}
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <div className="px-2 py-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                <ShieldCheck className="size-3.5" />
+                Compliant mode active
+              </div>
+              <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+                Consent, quiet hours and review rules are enforced.
+              </p>
+            </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => logout()} className="text-destructive">
               <LogOut className="size-4 mr-2" />
@@ -306,11 +312,6 @@ export function DashboardSidebar() {
             <ExternalLink className="size-4" />
             View customer flow
           </Link>
-  
-          <div className="mt-3 flex items-center gap-2 rounded-lg bg-primary/5 px-3 py-2 text-xs text-primary">
-            <ShieldCheck className="size-4 shrink-0" />
-            <span>Compliant mode active</span>
-          </div>
         </div>
         <div className="shrink-0 border-t border-border p-3">
           <DropdownMenu>
@@ -350,6 +351,16 @@ export function DashboardSidebar() {
               }}>
                 {canAddBusiness ? "Add business" : `Upgrade (${businesses.length}/${businessLimit} used)`}
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <div className="px-2 py-2">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                  <ShieldCheck className="size-3.5" />
+                  Compliant mode active
+                </div>
+                <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+                  Consent, quiet hours and review rules are enforced.
+                </p>
+              </div>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => logout()} className="text-destructive">
                 <LogOut className="size-4 mr-2" />

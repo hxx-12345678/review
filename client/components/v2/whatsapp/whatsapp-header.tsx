@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { AlertTriangle, CheckCircle2, Clock, ExternalLink, RefreshCw, Settings, Users, Send } from "lucide-react"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -78,8 +79,8 @@ export function WhatsAppHeader({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         {/* Connection & Identity */}
         <div className="flex items-center gap-3.5">
-          <div className="size-12 rounded-2xl bg-[#25D366] text-white flex items-center justify-center text-2xl shadow-sm shrink-0">
-            💬
+          <div className="size-12 rounded-2xl bg-[#25D366] text-white flex items-center justify-center shadow-sm shrink-0">
+            <WhatsAppIcon className="size-7" title="WhatsApp" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">

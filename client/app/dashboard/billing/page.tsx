@@ -2,7 +2,8 @@
 
 import { Suspense, useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, Receipt, Loader2, AlertCircle, IndianRupee, Download, ArrowUpDown, Calendar, Building2, ExternalLink, Sparkles, Info, MessageSquare } from "lucide-react";
+import { Check, Receipt, Loader2, AlertCircle, IndianRupee, Download, ArrowUpDown, Calendar, Building2, ExternalLink, Sparkles, Info } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -891,7 +892,7 @@ function BillingPage() {
             </a>
           </div>
           <div className="mb-4 flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
-            <MessageSquare className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <WhatsAppIcon className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <div className="text-xs leading-relaxed text-muted-foreground">
               <p className="font-semibold text-foreground">WhatsApp automation is included on every plan.</p>
               <p className="mt-0.5">

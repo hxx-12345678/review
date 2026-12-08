@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, MessageSquare, QrCode } from "lucide-react";
+import { Building2, QrCode } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { StatCards } from "@/components/dashboard/stat-cards";
@@ -199,7 +200,7 @@ if (!biz) {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 transition hover:border-emerald-500/30">
           <div className="flex items-start sm:items-center gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <MessageSquare className="size-5" />
+              <WhatsAppIcon className="size-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -215,7 +216,7 @@ if (!biz) {
             </div>
           </div>
           <Button render={<Link href="/dashboard/whatsapp" />} nativeButton={false} size="sm" className="gap-1.5 shrink-0 bg-emerald-600 text-white hover:bg-emerald-700">
-            <MessageSquare className="size-3.5" />
+            <WhatsAppIcon className="size-3.5" />
             Open WhatsApp
           </Button>
         </div>

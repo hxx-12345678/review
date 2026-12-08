@@ -2,13 +2,13 @@
 
 import Link from "next/link"
 import {
-  MessageSquare,
   Globe,
   Inbox,
   ListChecks,
   AtSign,
   Smartphone,
 } from "lucide-react"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { Card } from "@/components/ui/card"
 
 const features = [
@@ -16,7 +16,7 @@ const features = [
     title: "WhatsApp Review Flows",
     description: "Interactive review collection via WhatsApp (API + opt-in required).",
     href: "/v2/whatsapp",
-    icon: MessageSquare,
+    icon: WhatsAppIcon,
     color: "bg-green-500/10 text-green-600",
   },
   {

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react"
 import QRCode from "qrcode"
-import { Download, Copy, Link2, QrCode as QrIcon, Smartphone, Loader2, Send, MessageCircle, Mail, Nfc } from "lucide-react"
+import { Download, Copy, Link2, QrCode as QrIcon, Smartphone, Loader2, Send, Mail, Nfc } from "lucide-react"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -315,7 +316,7 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
 
         <Card className="p-6 space-y-4">
           <div className="flex items-center gap-2">
-            <MessageCircle className="size-5 text-green-500" />
+            <WhatsAppIcon className="size-5 text-[#25D366]" />
             <h2 className="font-semibold text-foreground">Share via WhatsApp</h2>
           </div>
           <div className="space-y-2">

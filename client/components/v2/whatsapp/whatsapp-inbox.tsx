@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { BookOpen, CheckCheck, Clock, Loader2, MessageSquare, RefreshCw, Save, Send, ShieldCheck, Sparkles, User } from "lucide-react"
+import { BookOpen, CheckCheck, Clock, Loader2, RefreshCw, Save, Send, ShieldCheck, Sparkles, User } from "lucide-react"
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
@@ -220,7 +221,7 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
         <div className="p-3 border-b bg-background space-y-2.5">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <MessageSquare className="size-4 text-[#25D366]" />
+              <WhatsAppIcon className="size-4 text-[#25D366]" />
               WhatsApp Chats
             </h4>
             <Button
