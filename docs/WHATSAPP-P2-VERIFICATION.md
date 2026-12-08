@@ -1,6 +1,6 @@
 # WhatsApp P2/P3 — Achievable Features, Deferred Features, and Verification
 
-Date: 2026-12-07
+Date: 2026-12-07 (updated 2026-12-08)
 Scope: the seven P2/P3 WhatsApp candidates proposed for this build.
 
 This note separates what is implemented in code from what is deferred and what
@@ -112,6 +112,40 @@ the mount path and attach a persistent disk. The code and UI say this openly.
 - UI: Integrations tab with source creation/rotation, mappings, media library,
   event log, and a signed test-event form. The secret is shown once.
 
+### 6. CSV / Excel event import
+
+- `POST /api/v2/whatsapp/events/import` (authenticated, multipart `file` +
+  `businessId`). Add `?dryRun=true` to validate and preview without importing.
+- Accepts `.csv`, `.tsv`, and `.xlsx` up to 5 MB. Old binary `.xls` files are
+  rejected with a message to save as `.xlsx` or CSV. The server uses
+  `read-excel-file` for `.xlsx`; CSV/TSV is parsed by a quoting-aware parser
+  (quoted commas, escaped quotes, CRLF, BOM, comma/tab/semicolon detection).
+- Up to 200 non-empty data rows and 30 extra data columns per file. The current
+  normalizer still accepts only Indian and US numbers.
+- Required columns: `event_type` and `phone`. Optional `event_id`. Every other
+  column becomes `data.<column>` (for example, `order_id` becomes
+  `data.order_id`). Header aliases such as `phone_number` and `event` are
+  accepted; spaces and punctuation in other headers are normalized to
+  underscores so the mapping path is predictable.
+- The import creates a dedicated **“CSV / Excel import”** event source
+  automatically. No signing secret is needed by the owner for this path; the
+  import signs each row internally and calls the same `handleExternalEvent`
+  pipeline.
+- Consent, contact existence, mapping selection, marketing consent, template
+  approval, media requirements, idempotency, and the 24-hour service window are
+  unchanged. The import never grants consent.
+- A blank `event_id` becomes a deterministic `csv_<hash>` key based on the
+  business, event type, normalized phone, and sorted data. Re-importing the same
+  row does not send twice. To send a repeated reminder, include an explicit
+  `event_id` with a new value.
+- Import attempts are capped at 10 per 10 minutes per IP. Actual sends are paced
+  by the automation worker and still require a delivery webhook before they count
+  as delivered.
+- UI: the first card in the Integrations tab. Download a CSV template, choose a
+  file, see a dry-run preview (event type, phone, saved contact/consent status,
+  mapping status, data keys, and row errors), then confirm the import. The result
+  shows queued, duplicate, skipped, failed, and invalid-row counts.
+
 ## Explicitly deferred
 
 ### Full chatbot flows with conditions and branching
@@ -169,7 +203,16 @@ built in.
 - New unit coverage: carousel payloads, video-card rejection, HMAC signature
   format, event variable validation, auto-reply normalization, escalation
   keyword detection, intent preference, default-off owner-written auto-reply
-  rules, and media path/filename safety.
+  rules, media path/filename safety, CSV quoted-field/CRLF/BOM parsing,
+  deterministic import event IDs, header aliases, and invalid-phone row errors.
+- A generated `.xlsx` was read through `read-excel-file` and parsed correctly.
+- The local preview/import pipeline was exercised against the local database:
+  the import source was created, the HMAC path ran, an unmapped event was
+  skipped with `NO_MAPPING`, and the test event/source were cleaned up.
+- The WhatsApp page summary was corrected: carousel sending, stored media, AI
+  drafts, constrained auto-replies, and CSV/Excel import are listed as live;
+  autonomous chat, in-app carousel/template creation, and direct connectors
+  remain explicitly out of scope.
 
 ### Production deployment check (2026-12-07)
 
@@ -195,8 +238,11 @@ built in.
   payment/eligibility on WABA `4276029909196375`. Until a message reaches
   `DELIVERED` or `READ` in the webhook, do not claim delivery proof.
 - The authenticated production smoke test for media upload, drafts, auto-reply,
-  mappings, and real sends has not been run. The unauthenticated event-source
-  probe only proves the route and table exist.
+  mappings, CSV/Excel import, and real sends has not been run. The
+  unauthenticated event-source probe only proves the route and table exist.
+- The CSV/Excel import source stores a signing secret encrypted with
+  `TOKEN_ENCRYPTION_KEY`, even though the owner never sees it. Rotating that key
+  affects the import source as well as webhook sources.
 - `WHATSAPP_MEDIA_DIR` is not configured in production yet, so durable media is
   not production-proven.
 - The exposed production database password and `TOKEN_ENCRYPTION_KEY` still need
