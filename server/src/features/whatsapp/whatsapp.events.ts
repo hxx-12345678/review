@@ -93,10 +93,19 @@ export async function createEventSource(input: {
   businessId: string;
   name: string;
   createdBy?: string | null;
+  /** Internal flag for the system-managed CSV / Excel import source. */
+  system?: boolean;
 }) {
   const name = String(input.name || "").trim();
   if (!name) {
     throw new WhatsAppServiceError("Name the integration.", 400, "INVALID_NAME");
+  }
+  if (!input.system && name.toLowerCase() === "csv / excel import") {
+    throw new WhatsAppServiceError(
+      "This name is reserved for the CSV / Excel import source. Choose a different name.",
+      400,
+      "RESERVED_SOURCE_NAME",
+    );
   }
   const secret = newSigningSecret();
   const encrypted = encrypt(secret);

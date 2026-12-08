@@ -19,6 +19,12 @@ import { canonicalTemplateStatus } from "./whatsapp.webhook";
 import { verifyMetaSignature } from "./whatsapp.meta";
 import { normalizeEventVariableMap, signEventPayload } from "./whatsapp.events";
 import {
+  dataKeyFromHeader,
+  deterministicImportEventId,
+  parseCsvRows,
+  parseEventImportRows,
+} from "./whatsapp.event-import";
+import {
   DEFAULT_AUTO_REPLY_RULES,
   hasEscalationLanguage,
   normalizeAutoReplyText,
@@ -471,5 +477,81 @@ assert(
 const safeFilename = safeStorageFilename("../../evil.pdf", "DOCUMENT");
 assert(!safeFilename.includes("/") && !safeFilename.includes("\\"));
 assert(safeFilename.endsWith(".pdf"));
+
+// CSV / Excel event import ----------------------------------------------------
+const csvRows = parseCsvRows(
+  '\uFEFFevent_type,phone,event_id,order_id,note\r\n' +
+    'order.delivered,+919876543210,ord_1,ORD-1,"Please, call first"\r\n' +
+    'order.delivered,+919876543211,,ORD-2,"He said ""thanks"""\r\n',
+);
+assert.strictEqual(csvRows.length, 3);
+assert.strictEqual(csvRows[1][1], "+919876543210");
+assert.strictEqual(csvRows[1][4], "Please, call first");
+assert.strictEqual(csvRows[2][4], 'He said "thanks"');
+
+const parsedImport = parseEventImportRows({
+  rows: csvRows,
+  businessId: "biz_test",
+  defaultCountry: "IN",
+});
+assert.strictEqual(parsedImport.errors.length, 0);
+assert.strictEqual(parsedImport.records.length, 2);
+assert.strictEqual(parsedImport.records[0].eventType, "order.delivered");
+assert.strictEqual(parsedImport.records[0].normalizedPhone, "919876543210");
+assert.strictEqual(parsedImport.records[0].eventId, "ord_1");
+assert.deepStrictEqual(parsedImport.records[0].data, {
+  order_id: "ORD-1",
+  note: "Please, call first",
+});
+assert(parsedImport.records[1].eventId.startsWith("csv_"));
+assert.strictEqual(
+  parsedImport.records[1].eventId,
+  deterministicImportEventId({
+    businessId: "biz_test",
+    eventType: "order.delivered",
+    normalizedPhone: "919876543211",
+    data: { order_id: "ORD-2", note: 'He said "thanks"' },
+  }),
+  "Blank event IDs must be deterministic so re-imports do not send twice",
+);
+assert.notStrictEqual(
+  deterministicImportEventId({
+    businessId: "biz_test",
+    eventType: "order.delivered",
+    normalizedPhone: "919876543211",
+    data: { order_id: "ORD-2" },
+  }),
+  deterministicImportEventId({
+    businessId: "biz_test",
+    eventType: "order.delivered",
+    normalizedPhone: "919876543211",
+    data: { order_id: "ORD-3" },
+  }),
+);
+
+assert.throws(
+  () =>
+    parseEventImportRows({
+      rows: [["phone"], ["+919876543210"]],
+      businessId: "biz_test",
+      defaultCountry: "IN",
+    }),
+  /must include event_type and phone/,
+);
+assert.strictEqual(dataKeyFromHeader("data.orderId"), "orderId");
+assert.strictEqual(dataKeyFromHeader("order id"), "order_id");
+assert.strictEqual(dataKeyFromHeader("123abc"), "field_123abc");
+
+const badPhoneImport = parseEventImportRows({
+  rows: [
+    ["event_type", "phone"],
+    ["order.delivered", "not-a-phone"],
+  ],
+  businessId: "biz_test",
+  defaultCountry: "IN",
+});
+assert.strictEqual(badPhoneImport.records.length, 0);
+assert.strictEqual(badPhoneImport.errors.length, 1);
+assert.match(badPhoneImport.errors[0].message, /valid Indian number/);
 
 console.log("WhatsApp unit tests passed");

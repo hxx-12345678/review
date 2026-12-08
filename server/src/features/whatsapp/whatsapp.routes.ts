@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "../../config/database";
 import { getEnv } from "../../config/env";
 import { authRequired, AuthRequest } from "../../middleware/auth";
-import { generateReplyLimiter, publicWhatsAppLimiter } from "../../middleware/rate-limit";
+import { generateReplyLimiter, publicWhatsAppLimiter, whatsAppImportLimiter } from "../../middleware/rate-limit";
 import { checkCreditLimit, consumeCredits, requireSubscription } from "../../middleware/subscription";
 import { MetaApiError, getWhatsAppPlatformConfig } from "./whatsapp.meta";
 import {
@@ -25,6 +25,11 @@ import {
   setEventSourceActive,
   updateEventMapping,
 } from "./whatsapp.events";
+import {
+  MAX_EVENT_IMPORT_FILE_BYTES,
+  importEventRows,
+  previewEventImport,
+} from "./whatsapp.event-import";
 import {
   deleteWhatsAppMediaAsset,
   getMediaStorageInfo,
@@ -78,6 +83,14 @@ const upload = multer({
   // Meta: images 5 MB, documents 100 MB. Per-type validation lives in the
   // service so a valid 20 MB PDF is not rejected by multer before we see it.
   limits: { fileSize: 100 * 1024 * 1024 },
+});
+
+const importUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_EVENT_IMPORT_FILE_BYTES,
+    files: 1,
+  },
 });
 
 const idSchema = z.string().min(1).max(100);
@@ -360,6 +373,18 @@ async function assertBusiness(businessId: string, userId?: string) {
 function handleError(res: Response, err: any) {
   if (err instanceof z.ZodError) {
     return res.status(400).json({ error: "Invalid input", details: err.errors });
+  }
+  if (err?.code === "LIMIT_FILE_SIZE") {
+    return res.status(413).json({
+      error: "The uploaded file is too large.",
+      code: "FILE_TOO_LARGE",
+    });
+  }
+  if (err?.name === "MulterError") {
+    return res.status(400).json({
+      error: err?.message || "Could not read the uploaded file.",
+      code: err?.code || "UPLOAD_ERROR",
+    });
   }
   if (err instanceof WhatsAppServiceError) {
     return res.status(err.status).json({ error: err.message, code: err.code });
@@ -1160,6 +1185,50 @@ router.post(
         data: data.data,
       });
       res.json({ success: true, result });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
+
+/**
+ * CSV / Excel import for businesses without a booking, POS, or store
+ * integration. This writes through the same signed-event pipeline, so consent,
+ * mapping and idempotency checks are not bypassed.
+ */
+router.post(
+  "/events/import",
+  authRequired,
+  whatsAppImportLimiter,
+  importUpload.single("file"),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const body = z
+        .object({
+          businessId: idSchema,
+        })
+        .parse(req.body);
+      await assertBusiness(body.businessId, req.userId);
+      if (!req.file) {
+        throw new WhatsAppServiceError(
+          "Choose a CSV or Excel file to import.",
+          400,
+          "EVENT_IMPORT_FILE_REQUIRED",
+        );
+      }
+      const dryRun = String(req.query.dryRun || "").toLowerCase() === "true";
+      const input = {
+        businessId: body.businessId,
+        buffer: req.file.buffer,
+        filename: req.file.originalname || "events.csv",
+        createdBy: req.userId,
+      };
+      if (dryRun) {
+        const preview = await previewEventImport(input);
+        return res.json({ success: true, ...preview });
+      }
+      const result = await importEventRows(input);
+      res.json({ success: true, ...result });
     } catch (err) {
       handleError(res, err);
     }

@@ -118,6 +118,16 @@ export const whatsAppEventLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// A spreadsheet import can queue up to 200 events. Keep it owner-driven and
+// prevent accidental double-clicks from multiplying the work.
+export const whatsAppImportLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  message: { error: "Too many import attempts. Wait a few minutes and try again." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // ── Per-(IP + Business) Cooldown ──
 // Prevents the same IP from repeatedly hitting an expensive endpoint for the same
 // business within a short time window. Uses the database for persistence so it
