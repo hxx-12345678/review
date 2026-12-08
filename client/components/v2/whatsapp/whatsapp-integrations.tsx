@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import type { Contact, Template } from "./whatsapp-send-composer"
+import { WhatsAppEventImport } from "./whatsapp-event-import"
 
 interface EventSource {
   id: string
@@ -195,30 +196,34 @@ export function WhatsAppIntegrations({
     [assets],
   )
 
+  const fetchAll = useCallback(async () => {
+    const [sourceData, mappingData, logData, assetData] = await Promise.all([
+      api.v2.whatsapp.eventSources(businessId),
+      api.v2.whatsapp.eventMappings(businessId),
+      api.v2.whatsapp.eventLogs(businessId, 25),
+      api.v2.whatsapp.listMediaAssets(businessId),
+    ])
+    setSources(sourceData.sources || [])
+    setMappings((mappingData.mappings || []) as EventMapping[])
+    setEvents((logData.events || []) as EventLog[])
+    setAssets((assetData.assets || []) as MediaAsset[])
+    setStorageNote(assetData.storage?.note || "")
+    setTestSourceId(
+      (current) =>
+        current || (sourceData.sources || []).find((source) => source.active)?.id || "",
+    )
+  }, [businessId])
+
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [sourceData, mappingData, logData, assetData] = await Promise.all([
-        api.v2.whatsapp.eventSources(businessId),
-        api.v2.whatsapp.eventMappings(businessId),
-        api.v2.whatsapp.eventLogs(businessId, 25),
-        api.v2.whatsapp.listMediaAssets(businessId),
-      ])
-      setSources(sourceData.sources || [])
-      setMappings((mappingData.mappings || []) as EventMapping[])
-      setEvents((logData.events || []) as EventLog[])
-      setAssets((assetData.assets || []) as MediaAsset[])
-      setStorageNote(assetData.storage?.note || "")
-      if (!testSourceId) {
-        const firstActive = (sourceData.sources || []).find((source) => source.active)
-        if (firstActive) setTestSourceId(firstActive.id)
-      }
+      await fetchAll()
     } catch (err: any) {
       toast.error(err?.message || "Could not load integrations")
     } finally {
       setLoading(false)
     }
-  }, [businessId, testSourceId])
+  }, [fetchAll])
 
   useEffect(() => {
     load()
@@ -508,6 +513,8 @@ export function WhatsAppIntegrations({
 
   return (
     <div className="space-y-4">
+      <WhatsAppEventImport businessId={businessId} onImported={fetchAll} />
+
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
@@ -585,47 +592,65 @@ export function WhatsAppIntegrations({
                 No integrations yet. Create one to get a signing secret.
               </p>
             ) : (
-              sources.map((source) => (
-                <div
-                  key={source.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-xs font-semibold truncate">{source.name}</p>
-                      <Badge
-                        variant={source.active ? "default" : "secondary"}
-                        className="text-[10px]"
-                      >
-                        {source.active ? "Active" : "Paused"}
-                      </Badge>
+              sources.map((source) => {
+                const isImportSource = source.name === "CSV / Excel import"
+                return (
+                  <div
+                    key={source.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs font-semibold truncate">{source.name}</p>
+                        <Badge
+                          variant={source.active ? "default" : "secondary"}
+                          className="text-[10px]"
+                        >
+                          {source.active ? "Active" : "Paused"}
+                        </Badge>
+                        {isImportSource && (
+                          <Badge variant="outline" className="text-[10px]">
+                            Spreadsheet
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-muted-foreground">
+                        {isImportSource
+                          ? "Created automatically for CSV / Excel imports. No signing secret is needed."
+                          : `Last used: ${formatDate(source.lastUsedAt)}`}
+                      </p>
                     </div>
-                    <p className="text-[10px] text-muted-foreground">
-                      Last used: {formatDate(source.lastUsedAt)}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {!isImportSource && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => rotateSecret(source.id)}
+                          >
+                            Rotate secret
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => toggleSource(source)}
+                          >
+                            {source.active ? "Pause" : "Activate"}
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="size-8 text-red-600 dark:text-red-400"
+                            onClick={() => deleteSource(source)}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => rotateSecret(source.id)}
-                    >
-                      Rotate secret
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => toggleSource(source)}>
-                      {source.active ? "Pause" : "Activate"}
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="size-8 text-red-600 dark:text-red-400"
-                      onClick={() => deleteSource(source)}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
         </CardContent>

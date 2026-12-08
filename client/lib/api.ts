@@ -681,6 +681,97 @@ export const api = {
         ),
       eventLogs: (businessId: string, limit = 50) =>
         request<{ events: any[] }>(`/v2/whatsapp/event-logs/${businessId}?limit=${limit}`),
+      validateEventImport: async (businessId: string, file: File) => {
+        const token =
+          typeof window !== "undefined" ? localStorage.getItem("beyondvyu_token") : null;
+        const formData = new FormData();
+        formData.append("businessId", businessId);
+        formData.append("file", file);
+        const res = await fetch(`${API_URL}/v2/whatsapp/events/import?dryRun=true`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: formData,
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({ error: "Could not validate this file" }));
+          throw new ApiError(
+            body.error || "Could not validate this file",
+            res.status,
+            body.code,
+          );
+        }
+        return res.json() as Promise<{
+          success: boolean;
+          dryRun: true;
+          fileName: string;
+          summary: {
+            totalRows: number;
+            validRows: number;
+            invalidRows: number;
+            skippedEmptyRows: number;
+            eventTypes: string[];
+            missingMappings: string[];
+            contactsFound: number;
+            whatsappConnectionStatus: string;
+          };
+          preview: Array<{
+            rowNumber: number;
+            eventType: string;
+            phone: string;
+            eventId: string;
+            dataKeys: string[];
+            mapping: boolean;
+            contact: {
+              name: string | null;
+              consentStatus: string;
+              marketingOptIn: boolean;
+              marketingOptOut: boolean;
+            } | null;
+          }>;
+          errors: Array<{ rowNumber: number; message: string }>;
+        }>;
+      },
+      importEvents: async (businessId: string, file: File) => {
+        const token =
+          typeof window !== "undefined" ? localStorage.getItem("beyondvyu_token") : null;
+        const formData = new FormData();
+        formData.append("businessId", businessId);
+        formData.append("file", file);
+        const res = await fetch(`${API_URL}/v2/whatsapp/events/import`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: formData,
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({ error: "Could not import this file" }));
+          throw new ApiError(body.error || "Could not import this file", res.status, body.code);
+        }
+        return res.json() as Promise<{
+          success: boolean;
+          dryRun: false;
+          source: { id: string; name: string } | null;
+          summary: {
+            totalRows: number;
+            validRows: number;
+            invalidRows: number;
+            skippedEmptyRows: number;
+            queued: number;
+            duplicates: number;
+            skipped: number;
+            failed: number;
+          };
+          results: Array<{
+            rowNumber: number;
+            eventId: string;
+            eventType: string;
+            status: string;
+            duplicate: boolean;
+            reason: string | null;
+            code?: string | null;
+          }>;
+          errors: Array<{ rowNumber: number; message: string }>;
+        }>;
+      },
       send: (data: {
         businessId: string
         contactId?: string

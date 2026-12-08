@@ -46,9 +46,18 @@ export default function DashboardWhatsAppPage() {
               <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-muted-foreground">
                 <li>Own WABA connection and Meta billing</li>
                 <li>Approved template broadcasts and scheduled campaigns</li>
-                <li>Feedback and opt-in triggered follow-ups</li>
                 <li>Two-way inbox with delivery and read status</li>
+                <li>Signed event API and CSV / Excel event import</li>
+                <li>Feedback and opt-in triggered follow-ups</li>
+                <li>AI reply drafts for owner review</li>
+                <li>Constrained keyword auto-replies, off by default</li>
+                <li>Approved image-card carousel sending</li>
+                <li>Durable image/PDF library for sends and mappings</li>
               </ul>
+              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                Media files survive redeploys only when the server uses a persistent disk. The
+                Integrations tab shows the current storage status.
+              </p>
             </div>
             <div>
               <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
@@ -59,6 +68,10 @@ export default function DashboardWhatsAppPage() {
                 <li>Order, shipping and payment events from a POS or store</li>
                 <li>Per-customer bills, prescriptions or reports</li>
               </ul>
+              <p className="mt-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+                No connector yet? Use the signed event API or the CSV / Excel import in the
+                Integrations tab. Direct booking, POS and store connectors are not built.
+              </p>
             </div>
             <div>
               <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
@@ -66,9 +79,14 @@ export default function DashboardWhatsAppPage() {
               </p>
               <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-muted-foreground">
                 <li>Autonomous AI replies or a chatbot</li>
-                <li>Carousel template sending</li>
-                <li>In-app upload of image or PDF template headers</li>
+                <li>Creating carousel templates in-app</li>
+                <li>Creating image or PDF template headers in-app</li>
+                <li>Direct booking, POS and e-commerce connectors</li>
               </ul>
+              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                Sending approved image-card carousels and stored image/PDF files is live.
+                New carousel and media-header templates still need WhatsApp Manager.
+              </p>
             </div>
           </div>
         </details>

@@ -89,15 +89,18 @@ export function WhatsAppInbox({ businessId }: { businessId: string }) {
       const data = await api.v2.whatsapp.conversations(businessId)
       const list = data.conversations || []
       setConversations(list)
-      if (list.length > 0 && !selectedId) {
-        setSelectedId(list[0].id)
-      }
+      setSelectedId((current) => {
+        if (current && list.some((conversation) => conversation.id === current)) {
+          return current
+        }
+        return list[0]?.id || ""
+      })
     } catch (err: any) {
       toast.error(err?.message || "Could not load conversations")
     } finally {
       setLoading(false)
     }
-  }, [businessId, selectedId])
+  }, [businessId])
 
   useEffect(() => {
     loadConversations()
