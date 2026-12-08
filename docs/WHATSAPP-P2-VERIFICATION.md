@@ -232,6 +232,23 @@ built in.
 - No authenticated production smoke test or real WhatsApp send has been run.
   This is deployment evidence, not delivery proof.
 
+### Production deployment check (2026-12-08)
+
+- `main` was pushed through
+  `a2b08621389f7d72a6cb06e19a678bea1b708b23`.
+- Render served that commit at `https://review-ewye.onrender.com`; `/api/health`
+  returned `200` with `"commit":"a2b08621389f7d72a6cb06e19a678bea1b708b23"`.
+- An unauthenticated multipart `POST /api/v2/whatsapp/events/import` returned
+  `401 {"error":"Authentication required"}` (not `404`). That proves the new
+  import route is deployed and auth-gated. The response carried the general API
+  limiter headers (`ratelimit-limit: 100`); the import-specific limiter runs
+  after `authRequired`, so it was not observable without a session.
+- A headerless `POST /api/v2/whatsapp/events` still returned
+  `401 INVALID_EVENT_SIGNATURE` with `ratelimit-limit: 300`, so the raw-body
+  public event route and its limiter were not regressed by the new route.
+- No authenticated production import or real WhatsApp send was run. This is
+  route/deployment evidence, not import or delivery proof.
+
 ## Still blocked / not proven
 
 - Real WhatsApp delivery is still blocked by Meta `131042`
