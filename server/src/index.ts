@@ -22,6 +22,7 @@ import googlePlacesRoutes from "./routes/google-places";
 import uploadRoutes from "./routes/upload";
 import paymentsRoutes, { handleTopUpWebhook, applyTopUpEvent, recordInvoice } from "./routes/payments";
 import { promoteSubscription, ensureFreeSubscription } from "./services/subscriptions";
+import { getEmailProviderStatus } from "./services/email-provider";
 import adminRoutes from "./routes/admin";
 import adminAnalyticsRoutes from "./routes/admin-analytics";
 import consentRoutes from "./routes/consent";
@@ -618,6 +619,21 @@ async function start() {
       console.log(`BEYONDVYU API server running on port ${env.PORT} (boot ${Date.now() - bootStart}ms)`);
       console.log(`Environment: ${env.NODE_ENV}`);
       console.log(`Allowed origins: ${allowedOrigins.join(", ")}`);
+
+      // Loud, secret-free email diagnostics. A missing key used to disable mail
+      // silently, which is how password resets and review requests vanish.
+      const email = getEmailProviderStatus();
+      if (!email.configured) {
+        console.warn(`Email delivery is OFF — missing: ${email.missing.join(", ")}`);
+        console.warn(`Email reason: ${email.reason}`);
+      } else {
+        console.log(`Email provider: ${email.provider} — from ${email.sender?.email}`);
+        if (env.NODE_ENV === "production" && email.provider !== "brevo-api") {
+          console.warn(
+            "Email is not using the Brevo HTTPS API. Render free web services block outbound ports 25/465/587; set BREVO_API_KEY or upgrade the instance.",
+          );
+        }
+      }
     });
   } catch (err) {
     console.error("Failed to start server:", err);
