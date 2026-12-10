@@ -2,10 +2,13 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { toast } from "sonner";
+import { speechLocale } from "@/lib/review-help";
 
 export interface UseVoiceInputOptions {
   language: string;
   isUS?: boolean;
+  /** Business country (US, GB, CA, AU, IN…) — picks the speech accent. */
+  country?: string | null;
   initialText?: string;
   onTranscriptChange: (text: string) => void;
 }
@@ -13,6 +16,7 @@ export interface UseVoiceInputOptions {
 export function useVoiceInput({
   language,
   isUS = false,
+  country = null,
   initialText = "",
   onTranscriptChange,
 }: UseVoiceInputOptions) {
@@ -105,22 +109,11 @@ export function useVoiceInput({
       recognition.continuous = true;
       recognition.interimResults = true;
 
-      // Map chosen language code for speech engine
-      const langMap: Record<string, string> = {
-        english: isUS ? "en-US" : "en-IN",
-        spanish: "es-US",
-        hinglish: "hi-IN",
-        gujlish: "gu-IN",
-        hindi: "hi-IN",
-        marathi: "mr-IN",
-        gujarati: "gu-IN",
-        tamil: "ta-IN",
-        telugu: "te-IN",
-        bengali: "bn-IN",
-        kannada: "kn-IN",
-      };
-
-      recognition.lang = langMap[language] || (isUS ? "en-US" : "en-IN");
+      recognition.lang = speechLocale(language, {
+        country,
+        isUS,
+        deviceLang: typeof navigator !== "undefined" ? navigator.language : null,
+      });
 
       committedRef.current = accumulatedRef.current.trim();
 
@@ -221,7 +214,7 @@ export function useVoiceInput({
       setInterimText("");
       toast.error("Voice input could not start. Please type your feedback below.");
     }
-  }, [language, isUS]);
+  }, [language, isUS, country]);
 
   const toggleListening = useCallback(() => {
     if (isListening) {

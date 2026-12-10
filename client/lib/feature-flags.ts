@@ -18,3 +18,11 @@ export function isV2Visible(userEmail?: string | null): boolean {
   if (!userEmail) return false
   return userEmail.toLowerCase() === DEV_EMAIL.toLowerCase()
 }
+
+/**
+ * Review writing help in the customer flow: a short draft built only from what the
+ * customer ticked, typed or said, plus "tidy up" for dictated text. The customer edits
+ * and posts it themselves. On unless NEXT_PUBLIC_AI_REVIEW_DRAFTS_ENABLED=false.
+ * Must match the server's AI_REVIEW_DRAFTS_ENABLED.
+ */
+export const AI_REVIEW_DRAFTS_ENABLED = process.env.NEXT_PUBLIC_AI_REVIEW_DRAFTS_ENABLED !== "false"

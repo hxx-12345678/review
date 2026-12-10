@@ -13,7 +13,7 @@ const FAQS = [
   },
   {
     q: "Does BeyondVyu write reviews for my customers?",
-    a: "Never. The customer describes their visit in their own words and edits and owns the final review before choosing what to post. AI only turns what they already shared into short reminder talking points — it never invents experiences, names or wording they can paste.",
+    a: "Never. The customer describes their visit themselves by tapping what stood out, typing or speaking. If they want help, AI only tidies what they said into a short draft and never adds experiences, details or names they didn't give. They edit every word and decide whether to post it from their own Google account.",
   },
   {
     q: "How much does BEYONDVYU cost?",

@@ -879,7 +879,7 @@ export function SettingsForm({ business }: { business: any }) {
           These protections keep your Google profile safe. They&apos;re locked on by design.
         </p>
         <div className="mt-5 space-y-1">
-          <LockedToggle title="AI talking points only" body="The AI generates reminders, never finished reviews customers can paste." />
+          <LockedToggle title="Customer's own words only" body="Writing help drafts only from what the customer tapped, typed or said, and never adds details. Businesses can't write customer reviews." />
           <Separator />
           <LockedToggle title="No review gating" body="Every customer sees the same Google review link, regardless of rating." />
           <Separator />

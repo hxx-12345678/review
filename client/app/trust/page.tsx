@@ -184,7 +184,7 @@ export default function TrustPage() {
               </thead>
               <tbody>
                 <tr className="border-b border-border/40">
-                  <td className="px-4 py-3">Turn what the customer shared into reminder talking points</td>
+                  <td className="px-4 py-3">Turn what the customer shared into reminder points or a short draft they edit</td>
                   <td className="px-4 py-3 text-muted-foreground">Invent experiences, names or facts the customer did not provide</td>
                 </tr>
                 <tr className="border-b border-border/40">

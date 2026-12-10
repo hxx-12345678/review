@@ -1,4 +1,5 @@
 import { Router, Response, Request } from "express";
+import { getEnv } from "../config/env";
 import { z } from "zod";
 import { prisma } from "../config/database";
 import { authRequired, AuthRequest } from "../middleware/auth";
@@ -24,6 +25,16 @@ import {
   type AiProvider,
 } from "../utils/gemini";
 import { normalizeReviewIndustry } from "../utils/review-options";
+import {
+  DRAFT_SYSTEM_PROMPT,
+  TIDY_SYSTEM_PROMPT,
+  buildDraftPrompt,
+  buildTidyPrompt,
+  groundedFallbackDraft,
+  hasCustomerInput,
+  tidyTranscriptBasic,
+  ungroundedDetails,
+} from "../utils/review-draft";
 import { REVIEW_INDUSTRY_LABELS } from "../utils/business-type-inference";
 import type { ReviewInput } from "../utils/gemini";
 import { loadEntitledSubscription, resetMonthlyCreditsIfDue } from "../services/subscriptions";
@@ -472,7 +483,10 @@ Produce 2-5 short reminder bullets grounded strictly in what the customer wrote 
 
 // ── T5: AI Review Draft Generation Route ──────────────────────────────────────
 const generateReviewSchema = z.object({
-  highlights: z.string().max(500).optional().default(""),
+  // Typed notes, or a whole spoken review in "tidy" mode.
+  highlights: z.string().max(2000).optional().default(""),
+  mode: z.enum(["draft", "tidy"]).optional().default("draft"),
+  length: z.enum(["short", "detailed"]).optional().default("short"),
   selectedTopics: z.array(z.string()).optional().default([]),
   businessName: z.string().max(100).optional().default("a local business"),
   promptTopics: z.array(z.string()).optional().default([]),
@@ -485,11 +499,30 @@ const generateReviewSchema = z.object({
 });
 
 router.post("/generate-review", aiBurstLimiter, generateReviewLimiter, aiDailyLimiter, async (req: Request, res: Response) => {
+  if (!getEnv().AI_REVIEW_DRAFTS_ENABLED) {
+    return res.status(410).json({
+      error: "Review drafts are turned off. Customers write their review in their own words using their talking points.",
+      code: "REVIEW_DRAFTS_DISABLED",
+    });
+  }
   try {
-    const { highlights, selectedTopics, businessName, promptTopics, rating, language, talkingPoints, businessSlug, industry, regenerate } = generateReviewSchema.parse(req.body);
+    // promptTopics (business signature items) and talkingPoints are accepted for old clients but
+    // never used: the review is written only from what the customer said and ticked.
+    const { highlights, selectedTopics, businessName, rating, language, businessSlug, industry, regenerate, mode, length } = generateReviewSchema.parse(req.body);
+    const source = `${highlights} ${selectedTopics.join(" ")}`;
+
+    if (mode === "draft" && !hasCustomerInput(highlights, selectedTopics)) {
+      return res.status(422).json({
+        error: "Tell us a little about your visit first — tick an option, type a few words or tap the mic.",
+        code: "NEED_CUSTOMER_INPUT",
+      });
+    }
+    if (mode === "tidy" && highlights.trim().length < 3) {
+      return res.json({ review: highlights, provider: "none", usage: null, costUsd: 0 });
+    }
 
     // Cache check: return cached review on first load unless user clicked "Regenerate with AI"
-    const gKey = reviewCacheKey(highlights, businessName, rating ?? 0, language, selectedTopics, industry || "");
+    const gKey = `${mode}:${length}:${reviewCacheKey(highlights, businessName, rating ?? 0, language, selectedTopics, industry || "")}`;
     if (!regenerate) {
       const gCached = reviewResultCache.get(gKey);
       if (gCached && gCached.expiresAt > Date.now()) {
@@ -499,7 +532,7 @@ router.post("/generate-review", aiBurstLimiter, generateReviewLimiter, aiDailyLi
 
     // Zero-key resilience: if no provider API key is configured, return compliant deterministic draft without charging credits
     if (!hasAnyAiProvider()) {
-      const review = buildFallbackReview({ highlights, businessName, rating, talkingPoints, selectedTopics, language });
+      const review = mode === "tidy" ? tidyTranscriptBasic(highlights) : groundedFallbackDraft(highlights, selectedTopics);
       return res.json({ review, provider: "fallback", usage: null, costUsd: 0 });
     }
 
@@ -533,69 +566,53 @@ router.post("/generate-review", aiBurstLimiter, generateReviewLimiter, aiDailyLi
       languageInstruction = "Write the review draft in natural, conversational Latin American / US Spanish (español neutro). Use everyday spoken phrasing like 'La comida estuvo riquísima', 'Nos atendieron de maravilla', 'El lugar tiene un ambiente muy agradable'. Avoid robotic or peninsular translations (use 'ustedes' or Latin American phrasing, not 'vosotros'). Sound like a genuine customer typing a quick review on their phone.";
     }
 
-    const SYSTEM_PROMPT = `You are a review draft assistant. You work for ALL types of businesses — restaurants, clinics, dental practices, salons, barbershops, gyms, auto repair shops, home services (plumbing, electrical, cleaning), retail stores, D2C/ecommerce brands, agencies, professional services (legal, consulting, accounting), real estate, and more. Adapt your output naturally to the business type.
-
-CRITICAL RULES:
-1. You generate a DRAFT only — the customer will review, edit, and own every word before posting.
-2. Ground EVERY claim in the specific details the customer provided. Never fabricate names, items, services, or experiences.
-3. COMPLIANCE (Google 2026 policy): NEVER write a review that mentions a staff member's name, even if the customer hinted at it. NEVER suggest the customer should mention a staff name. This is now explicitly banned by Google and causes automatic review removal.
-4. Sound like a GENUINE real person from the customer's region — use natural, conversational language with varied sentence structure. Write like someone typing on their phone, not a copywriter or marketing person.
-5. Keep it between 2-5 sentences (roughly 30-80 words). Real Google reviews are concise.
-6. NEVER use these generic phrases: "highly recommend", "amazing service", "10/10", "best ever", "five stars", "great experience", "top notch", "would recommend", "exceeded expectations", "second to none", "hidden gem", "must visit". Zero tolerance.
-7. VARY your output — every generation should sound different in structure, opening, and tone even with similar inputs. NEVER start with "I recently visited" or "I recently went to".
-8. If the customer provided the business name, weave it in naturally ONLY if it flows (e.g. "I went to ABC Dental for a checkup" not "I recently visited ABC Dental"). If no business name, write the review without mentioning it.
-9. If rating >= 4: positive but specific — mention what exactly made it good (not just "it was good"). If rating === 3: mixed/balanced — mention both what was okay and what could improve. If rating <= 2: constructive — focus on what specifically went wrong.
-10. Weave selected topics and talking points into a smooth narrative — do NOT list them like bullet points.
-11. HANDLE CONTRADICTIONS GRACEFULLY: The customer may select positive topic tags (e.g. "Friendly staff") but write negative highlights (e.g. "bad experience"). This IS possible — they liked the staff but had a bad overall experience. When topics and highlights conflict, PRIORITIZE the customer's own words (highlights) over pre-selected topic tags. Weave both sides naturally: acknowledge what was good (the staff) while addressing what went wrong (the overall experience). Don't ignore either side.
-12. Output ONLY the review text — no labels, no prefixes, no quotation marks, no emojis.`;
-
     const indKey = industry ? normalizeReviewIndustry(industry) : undefined;
     const indLabel = indKey ? REVIEW_INDUSTRY_LABELS[indKey] : undefined;
-    const industryLine = indLabel ? `\nBusiness Category: ${indLabel}` : "";
-    const bizLine = businessName && businessName !== "a local business"
-      ? `Business: ${businessName}`
-      : "";
-    let prompt = `${bizLine}${industryLine}
-Customer's rating: ${rating ?? "unknown"}/5
-Customer's own words: "${highlights || "(none provided)"}"`;
-
-    if (selectedTopics.length > 0) {
-      prompt += `\nTopics the customer selected that describe their experience: ${selectedTopics.join(", ")}`;
-    }
-    if (talkingPoints.length > 0) {
-      prompt += `\nTalking points to reference:\n${talkingPoints.map((p) => `- ${p}`).join("\n")}`;
-    }
-    if (promptTopics.length > 0) {
-      prompt += `\nSignature dishes, treatments, products, or services the business is known for (mention ONE only if the customer's own words show they tried it; otherwise ignore): ${promptTopics.join(", ")}`;
-    }
-
-    prompt += `\n\nMANDATORY OUTPUT LANGUAGE (every word must be in this language):
-${languageInstruction}
-
-Write a short, natural, authentic-sounding review draft (2-5 sentences) in the exact language specified above. Make it sound like a real customer sharing their genuine experience — casual, specific, and unique. Vary the opening — NEVER start with "I recently visited" or "I recently went to". Every generation should sound different.`;
+    const systemPrompt = mode === "tidy" ? TIDY_SYSTEM_PROMPT : DRAFT_SYSTEM_PROMPT;
+    const prompt = mode === "tidy"
+      ? buildTidyPrompt(highlights, languageInstruction)
+      : buildDraftPrompt({ customerWords: highlights, selectedTopics, rating, businessName, industryLabel: indLabel, length, languageInstruction });
+    void sentiment;
 
     let review = "";
     let reviewProvider: AiProvider = "fallback";
     let reviewModel: string | undefined;
     let reviewUsage: { inputTokens: number; outputTokens: number } | undefined;
+    const fallback = () => (mode === "tidy" ? tidyTranscriptBasic(highlights) : groundedFallbackDraft(highlights, selectedTopics));
     try {
-      const generated = await generateWithFailover(prompt, SYSTEM_PROMPT, {
-        task: "review",
-        language,
-        temperature: regenerate ? 0.85 : 0.65,
-      });
-      review = generated.text.trim().replace(/^["']|["']$/g, "");
-      reviewProvider = generated.provider;
-      reviewModel = generated.model;
-      reviewUsage = generated.usage;
+      // Up to two tries: if the first adds a detail the customer never gave, retry stricter.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const strict = attempt > 0 ? "\n\nYour last version added details the customer did not give. Use ONLY their words and ticked options." : "";
+        const generated = await generateWithFailover(prompt + strict, systemPrompt, {
+          task: "review",
+          language,
+          temperature: mode === "tidy" ? 0.2 : attempt > 0 ? 0.3 : regenerate ? 0.8 : 0.6,
+        });
+        const text = generated.text.trim().replace(/^["'“”]+|["'“”]+$/g, "");
+        reviewProvider = generated.provider;
+        reviewModel = generated.model;
+        reviewUsage = generated.usage;
+        const added = ungroundedDetails(text, source, businessName);
+        const tooLong = mode === "tidy" && text.split(/\s+/).length > highlights.split(/\s+/).length * 1.3 + 5;
+        if (!added.length && !tooLong && text) {
+          review = text;
+          break;
+        }
+        console.warn(`Review ${mode} rejected (added: ${added.join(", ") || "length"}); attempt ${attempt + 1}`);
+      }
+      if (!review) {
+        review = fallback();
+        reviewProvider = "fallback";
+      }
     } catch (err) {
-      console.warn("AI review generation failed on all providers, falling back to deterministic builder:", err);
-      review = buildFallbackReview({ highlights, businessName, rating, talkingPoints, selectedTopics, language });
+      console.warn("AI review help failed on all providers, using the customer's own words:", err);
+      review = fallback();
       reviewProvider = "fallback";
     }
 
-    // Cache result for 300 seconds (5 min) — same input = same review
-    reviewResultCache.set(gKey, { value: review, expiresAt: Date.now() + 300_000 });
+    // Cache AI results for 5 minutes (same input = same text). Never cache the offline
+    // fallback, or a brief provider outage would block AI help for that input.
+    if (reviewProvider !== "fallback") reviewResultCache.set(gKey, { value: review, expiresAt: Date.now() + 300_000 });
     if (reviewResultCache.size > 1000) {
       const firstKey = reviewResultCache.keys().next().value;
       if (firstKey) reviewResultCache.delete(firstKey);

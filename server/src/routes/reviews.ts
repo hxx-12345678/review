@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { prisma } from "../config/database";
+import { getEnv } from "../config/env";
 import { authRequired, AuthRequest } from "../middleware/auth";
 
 const router = Router();
@@ -17,6 +18,11 @@ const saveDraftSchema = z.object({
 });
 
 router.post("/generate-draft", authRequired, async (req: AuthRequest, res: Response) => {
+  // A business writing first-person review text for its customer is exactly what
+  // Google's review policy and the FTC review rule warn against.
+  if (!getEnv().OWNER_REVIEW_DRAFTS_ENABLED) {
+    return res.status(410).json({ error: "Businesses can't write review text for customers. Customers write their own (with optional help) on the review page.", code: "REVIEW_DRAFTS_DISABLED" });
+  }
   try {
     const data = generateDraftSchema.parse(req.body);
 

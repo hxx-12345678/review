@@ -34,7 +34,7 @@ const STEPS = [
   {
     icon: Sparkles,
     title: "Let the customer own the review",
-    body: "AI reminder points come only from what the customer shared. They edit and approve every word, then choose what to post to Google. BEYONDVYU never posts on their behalf and never invents experiences.",
+    body: "Writing help uses only what the customer shared: their taps, words or voice. They edit and approve every word, then choose what to post to Google. BEYONDVYU never posts on their behalf and never invents experiences.",
     color: "border-l-violet-500",
     iconBg: "bg-violet-500/10",
     iconColor: "text-violet-600",

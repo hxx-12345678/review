@@ -40,7 +40,7 @@ export default function TermsPage() {
           </p>
           <ul className="list-disc space-y-2 pl-6">
             <li>A branded review collection flow accessible via QR code or link</li>
-            <li>AI-powered talking points that remind customers of their experience without writing the review for them</li>
+            <li>Optional AI writing help that turns only what the customer shared into talking points or a short draft they edit, without adding experiences or details</li>
             <li>Review draft generation based on customer feedback (always editable by the customer)</li>
             <li>Analytics dashboard showing feedback trends, conversion rates, and review performance</li>
             <li>Integration with Google Reviews and the Google Places API</li>
@@ -140,7 +140,7 @@ export default function TermsPage() {
           </p>
           <ul className="list-disc space-y-2 pl-6">
             <li><strong>No review gating:</strong> Every customer sees the same Google review link, regardless of their rating or feedback. You cannot condition review collection on positive feedback.</li>
-            <li><strong>No writing on behalf of customers:</strong> AI generates talking points that remind customers of their experience. Customers always write their own review in their own words. The platform never posts to Google on anyone&rsquo;s behalf.</li>
+            <li><strong>No writing on behalf of customers:</strong> Customers write their own review. Optional AI help only rephrases what the customer shared (by tapping, typing or speaking) and never adds experiences, details or names; the customer edits it and decides whether to post. Businesses cannot write review text for customers, and the platform never posts to Google on anyone&rsquo;s behalf.</li>
             <li><strong>Authenticity checks:</strong> Automated checks flag generic, templated, or artificially similar review drafts to help maintain genuineness.</li>
             <li><strong>Transparency:</strong> Customers are informed that they are leaving a Google review and that their feedback (excluding private notes) may be shared with the business.</li>
           </ul>

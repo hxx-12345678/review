@@ -16,7 +16,9 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
 import { handleAiError } from "@/lib/ai-error-handler"
-import { buildFallbackReview as buildClientFallbackReview, deriveTalkingPoints as deriveClientTalkingPoints } from "@/lib/ai-fallback"
+import { AI_REVIEW_DRAFTS_ENABLED } from "@/lib/feature-flags"
+import { deriveTalkingPoints as deriveClientTalkingPoints } from "@/lib/ai-fallback"
+import { groundedFallbackDraft, looksLikeRawDictation, tidyTranscriptBasic } from "@/lib/review-help"
 import { getMCQCategories, getSignatureItems, getSignatureItemsLabel, getSpecialMentionPlaceholder } from "@/lib/industry-categories"
 import { localizeOptionLabel, localizeSignatureItemsLabel, localizeSpecialMentionPlaceholder, mcqText } from "@/lib/review-localization"
 import { useVoiceInput } from "@/lib/use-voice-input"
@@ -350,6 +352,7 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
             onReviewChange={setCustomerReview}
             businessSlug={slug || business.slug}
             industry={business.industry}
+            country={business.country}
           />
         )}
         {step === "done" && (
@@ -626,9 +629,10 @@ function MCQStep({
 
   const isUsBusiness = business?.country === "US" || /\b(USA|United States)\b/i.test(business?.location || "") || /,\s*(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b/i.test(business?.location || "");
 
-  const { isListening, toggleListening } = useVoiceInput({
+  const { isListening, toggleListening, isSupported: voiceSupported } = useVoiceInput({
     language,
     isUS: isUsBusiness,
+    country: business?.country,
     initialText: specialMention,
     onTranscriptChange: onSpecialMentionChange,
   })
@@ -823,7 +827,7 @@ function MCQStep({
                     ? t("specialNeutral", "What could have been better or stood out?")
                     : t("specialNegative", "What went wrong? Help the business understand and improve...")}
               </label>
-              <VoiceButton isListening={isListening} onToggle={toggleListening} language={language} />
+              {voiceSupported && <VoiceButton isListening={isListening} onToggle={toggleListening} language={language} />}
             </div>
             <div className="relative">
               <textarea
@@ -834,7 +838,7 @@ function MCQStep({
                 maxLength={500}
                 rows={2}
               />
-              <button
+              {voiceSupported && <button
                 type="button"
                 onClick={toggleListening}
                 title={isListening ? t("stopListening", "Stop listening") : t("voiceHint", "Tap to speak in any language")}
@@ -846,7 +850,7 @@ function MCQStep({
                 )}
               >
                 {isListening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
-              </button>
+              </button>}
             </div>
             <VoiceWaveIndicator isListening={isListening} language={language} />
             <div className="flex items-start justify-between gap-4">
@@ -883,7 +887,7 @@ function MCQStep({
 }
 
 function ReviewStep({
-  config, talkingPoints, loadingPoints, combinedInput, rawHighlights, selectedTopics, authenticity, submitting, onPostToGoogle, onBack, businessName, promptTopics, language, rating, customerReview, onReviewChange, businessSlug, industry,
+  config, talkingPoints, loadingPoints, combinedInput, rawHighlights, selectedTopics, authenticity, submitting, onPostToGoogle, onBack, businessName, promptTopics: _promptTopics, language, rating, customerReview, onReviewChange, businessSlug, industry, country,
 }: {
   config: ReturnType<typeof getReviewStepConfig>
   talkingPoints: string[]
@@ -896,6 +900,7 @@ function ReviewStep({
   onPostToGoogle: (content: string) => void
   onBack: () => void
   businessName: string
+  /** Business signature items: never sent to the review writer (the business must not steer review content). */
   promptTopics: string[]
   language: string
   rating: number
@@ -903,32 +908,38 @@ function ReviewStep({
   onReviewChange: (v: string) => void
   businessSlug?: string
   industry?: string
+  country?: string | null
 }) {
-  const isUsReview = /\b(USA|United States)\b/i.test(businessName || "") || language === "spanish";
-  // Track whether the customer manually typed/dictated inside this Review step
+  const isUsReview = country === "US" || /\b(USA|United States)\b/i.test(businessName || "") || language === "spanish";
+  // Whether the text in the box was typed/dictated by the customer in this step (never overwrite that).
   const userEditedRef = useRef(false)
-  const { isListening: isListeningReview, toggleListening: toggleListeningReview } = useVoiceInput({
+  // Whether the box holds dictated text, so we can offer "Tidy up my words".
+  const [dictated, setDictated] = useState(false)
+  const { isListening: isListeningReview, toggleListening: toggleListeningReview, isSupported: voiceSupported } = useVoiceInput({
     language,
     isUS: isUsReview,
+    country,
     initialText: customerReview,
     onTranscriptChange: (val) => {
       userEditedRef.current = true
+      setDictated(true)
       onReviewChange(val)
     },
   });
   const [generatingReview, setGeneratingReview] = useState(false)
   const [reviewGenerated, setReviewGenerated] = useState(false)
-  const [talkingPointsExpanded, setTalkingPointsExpanded] = useState(true)
+  const [draftLength, setDraftLength] = useState<"short" | "detailed">("short")
+  const [tidying, setTidying] = useState(false)
+  const [undoText, setUndoText] = useState<string | null>(null)
+  const [talkingPointsExpanded, setTalkingPointsExpanded] = useState(!AI_REVIEW_DRAFTS_ENABLED)
   const [copiedReview, setCopiedReview] = useState(false)
   const [buttonCooldown, setButtonCooldown] = useState(0)
   const cooldownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   // Track last generated input to avoid redundant generations when user goes back and forth
   const lastGeneratedRef = useRef<string | null>(null)
-  // Track if auto-generation is pending (waiting for talking points)
   const autoGenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Clean up timers on unmount
   useEffect(() => {
     return () => {
       if (cooldownTimerRef.current) clearInterval(cooldownTimerRef.current)
@@ -939,62 +950,54 @@ function ReviewStep({
   const hasReminders = talkingPoints.length > 0
   const t = (key: string, fallback: string) => mcqText(language, key) || fallback
   const sentimentKey = rating >= 4 ? "Positive" : rating === 3 ? "Neutral" : "Negative"
+  const customerWords = rawHighlights || combinedInput
+  // Drafts are written only from what the customer ticked or said — never from a star rating alone.
+  const hasInput = customerWords.trim().length >= 3 || selectedTopics.length > 0
+  const thinInput = `${customerWords} ${selectedTopics.join(" ")}`.trim().split(/\s+/).filter(Boolean).length < 6
 
-  /** Build a stable fingerprint of the current input for change detection */
-  function inputFingerprint() {
-    return `${rawHighlights || combinedInput}|${selectedTopics.slice().sort().join(",")}|${rating}|${language}|${industry || ""}`
+  function inputFingerprint(length = draftLength) {
+    return `${customerWords}|${selectedTopics.slice().sort().join(",")}|${rating}|${language}|${industry || ""}|${length}`
   }
 
-  /** Core fetch logic — shared between auto-gen and manual click */
-  async function performGenerateReview(isRegenerate = false) {
-    if (!combinedInput && !hasReminders && !rawHighlights) return
+  async function callReviewHelp(body: Record<string, unknown>) {
+    const res = await fetch("/api/ai/generate-review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ businessName, rating, language, businessSlug, industry, selectedTopics, ...body }),
+    })
+    const data = await res.json().catch(() => null)
+    if (!res.ok) {
+      const err: any = new Error(data?.error || "API error")
+      err.code = data?.code
+      err.status = res.status
+      throw err
+    }
+    return data as { review?: string; provider?: string }
+  }
+
+  /** Draft from the customer's own notes + ticked options. */
+  async function performGenerateReview(isRegenerate = false, length = draftLength) {
+    if (!AI_REVIEW_DRAFTS_ENABLED || !hasInput) return
     setGeneratingReview(true)
     try {
-      const res = await fetch("/api/ai/generate-review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          highlights: rawHighlights || combinedInput,
-          selectedTopics,
-          businessName,
-          promptTopics,
-          rating,
-          language,
-          talkingPoints,
-          businessSlug,
-          industry,
-          regenerate: isRegenerate,
-        }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => null)
-        const err: any = new Error(body?.error || "API error")
-        err.code = body?.code
-        err.status = res.status
-        throw err
-      }
-      const data = await res.json()
+      const data = await callReviewHelp({ mode: "draft", length, highlights: customerWords, regenerate: isRegenerate })
       if (data.review) {
         userEditedRef.current = false
+        setDictated(false)
+        setUndoText(null)
         onReviewChange(data.review)
         setReviewGenerated(true)
-        lastGeneratedRef.current = inputFingerprint()
+        lastGeneratedRef.current = inputFingerprint(length)
       }
-    } catch (err) {
-      handleAiError(err)
-      // Never leave the guest with a blank review box when AI credits run out or network dips
+    } catch (err: any) {
+      if (err?.code !== "NEED_CUSTOMER_INPUT" && err?.code !== "REVIEW_DRAFTS_DISABLED") handleAiError(err)
+      // Never leave a blank box — but only ever use the customer's own words and ticks.
       if (!userEditedRef.current) {
-        const fallback = buildClientFallbackReview({
-          highlights: rawHighlights || combinedInput,
-          businessName,
-          rating,
-          talkingPoints,
-          selectedTopics,
-          language,
-        })
+        const fallback = groundedFallbackDraft(customerWords, selectedTopics)
         if (fallback) {
           onReviewChange(fallback)
-          lastGeneratedRef.current = inputFingerprint()
+          setReviewGenerated(true)
+          lastGeneratedRef.current = inputFingerprint(length)
         }
       }
     } finally {
@@ -1002,7 +1005,29 @@ function ReviewStep({
     }
   }
 
-  /** Manual button click — includes a 10s client-side cooldown & forces fresh draft */
+  /** Punctuate and clean the text in the box (usually dictated) without changing what it says. */
+  async function tidyUp() {
+    const original = customerReview
+    if (original.trim().length < 3 || tidying) return
+    setTidying(true)
+    try {
+      let cleaned = ""
+      try {
+        const data = await callReviewHelp({ mode: "tidy", highlights: original })
+        cleaned = (data.review || "").trim()
+      } catch {
+        cleaned = tidyTranscriptBasic(original)
+      }
+      if (cleaned && cleaned !== original.trim()) {
+        setUndoText(original)
+        onReviewChange(cleaned)
+        setDictated(false)
+      }
+    } finally {
+      setTidying(false)
+    }
+  }
+
   async function handleGenerateClick() {
     if (buttonCooldown > 0 || generatingReview) return
     setButtonCooldown(10)
@@ -1018,30 +1043,24 @@ function ReviewStep({
     await performGenerateReview(true)
   }
 
-  // Auto-generate review on mount only if input has actually changed
-  useEffect(() => {
-    const fp = inputFingerprint()
-    // If we already generated for this exact input, skip auto-generation
-    if (lastGeneratedRef.current === fp) return
-    // If user already manually edited inside this step, don't overwrite
-    if (userEditedRef.current) return
+  function chooseLength(length: "short" | "detailed") {
+    if (length === draftLength) return
+    setDraftLength(length)
+    // Re-draft in the new length unless the customer has already written their own text.
+    if (!userEditedRef.current && hasInput) performGenerateReview(false, length)
+  }
 
-    if (combinedInput || hasReminders) {
-      // If talking points are still loading, wait up to 1.8s max so UX feels crisp
-      if (loadingPoints) {
-        autoGenTimerRef.current = setTimeout(() => {
-          performGenerateReview(false)
-        }, 1800)
-      } else {
-        autoGenTimerRef.current = setTimeout(() => {
-          performGenerateReview(false)
-        }, 300)
-      }
-      return () => {
-        if (autoGenTimerRef.current) clearTimeout(autoGenTimerRef.current)
-      }
+  // First draft: as soon as the step opens, if the customer gave us something to work with.
+  useEffect(() => {
+    if (!AI_REVIEW_DRAFTS_ENABLED || !hasInput) return
+    if (lastGeneratedRef.current === inputFingerprint()) return
+    if (userEditedRef.current || customerReview.trim()) return
+    autoGenTimerRef.current = setTimeout(() => performGenerateReview(false), 300)
+    return () => {
+      if (autoGenTimerRef.current) clearTimeout(autoGenTimerRef.current)
     }
-  }, [combinedInput, selectedTopics, rating, language, loadingPoints])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerWords, selectedTopics, rating, language])
 
   function copyReviewText() {
     if (!customerReview.trim()) return
@@ -1052,6 +1071,8 @@ function ReviewStep({
   }
 
   const hasContent = customerReview.trim().length > 0
+  const showTidy = hasContent && !generatingReview && (dictated || looksLikeRawDictation(customerReview))
+  const busy = generatingReview || tidying
 
   return (
     <div className="flex flex-1 flex-col">
@@ -1067,18 +1088,12 @@ function ReviewStep({
       {/* MAIN REVIEW TEXTAREA */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between px-0.5">
-          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
             <Sparkles className={cn("size-3.5", reviewGenerated && "text-primary")} />
             {t("reviewYourReview", "Your Review")}
           </label>
           <div className="flex items-center gap-2">
-            <VoiceButton isListening={isListeningReview} onToggle={toggleListeningReview} language={language} />
-            {reviewGenerated && (
-              <Badge variant="secondary" className="text-[9px] px-1.5 py-0 h-4 font-normal uppercase tracking-wider border">
-                <Sparkles className="size-2.5 mr-0.5" />
-                {t("reviewAiDraft", "AI draft")}
-              </Badge>
-            )}
+            {voiceSupported && <VoiceButton isListening={isListeningReview} onToggle={toggleListeningReview} language={language} className="whitespace-nowrap" />}
             {hasContent && (
               <button
                 type="button"
@@ -1098,14 +1113,15 @@ function ReviewStep({
             value={customerReview}
             onChange={(e) => {
               userEditedRef.current = true
+              setUndoText(null)
               onReviewChange(e.target.value)
             }}
             placeholder={
               generatingReview
-                ? t("reviewCrafting", "Crafting your review draft...")
-                : hasReminders
-                  ? t("reviewPlaceholderReminders", 'Write your review here, or tap "Generate with AI" for a draft...')
-                  : t("reviewPlaceholderEmpty", "Start typing your review in your own words...")
+                ? t("reviewCrafting", "Putting your answers into words...")
+                : voiceSupported
+                  ? t("reviewPlaceholderVoice", "Type or tap Speak and just talk — a sentence or two is perfect.")
+                  : t("reviewPlaceholderEmpty", "Write a sentence or two in your own words.")
             }
             className={cn(
               "min-h-[140px] resize-none rounded-xl border-2 p-4 text-sm leading-relaxed transition-all duration-200",
@@ -1113,70 +1129,120 @@ function ReviewStep({
               hasContent
                 ? "border-primary/40 bg-card shadow-sm"
                 : "border-dashed border-muted-foreground/30 bg-muted/20",
-              generatingReview && "animate-pulse"
+              busy && "animate-pulse"
             )}
             maxLength={2000}
-            disabled={generatingReview}
+            disabled={busy}
           />
-        <VoiceWaveIndicator isListening={isListeningReview} language={language} />
-          {generatingReview && (
+          <VoiceWaveIndicator isListening={isListeningReview} language={language} />
+          {busy && (
             <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-background/60 backdrop-blur-[1px]">
               <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                 <Loader2 className="size-4 animate-spin text-primary" />
-                {t("reviewGenerating", "Generating your review draft...")}
+                {tidying ? t("reviewTidying", "Tidying up your words...") : t("reviewGenerating", "Putting your answers into words...")}
               </div>
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between px-0.5">
+        <div className="flex items-center justify-between gap-2 px-0.5">
           <span className="text-[10px] text-muted-foreground">
-            {hasContent
-              ? t("reviewEditHint", "Edit freely or regenerate for a new version")
-              : t("reviewWriteHint", "Write your own or let AI help you start")}
+            {reviewGenerated && !userEditedRef.current
+              ? t("reviewDraftHint", "Made only from what you told us. Change anything that isn't right.")
+              : t("reviewOwnWordsHint", "Your words, your review. Short is fine.")}
           </span>
           <span className={cn("text-[10px] font-bold tabular-nums", customerReview.length > 1900 ? "text-destructive" : "text-muted-foreground")}>
             {customerReview.length}/2000
           </span>
         </div>
+
+        {!voiceSupported && (
+          <p className="px-0.5 text-[10px] text-muted-foreground">
+            {t("reviewKeyboardMicTip", "Prefer to talk? Tap the microphone on your keyboard to dictate.")}
+          </p>
+        )}
       </div>
 
-      {/* GENERATE / REGENERATE BUTTON */}
-      <div className="mt-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant={hasContent ? "outline" : "default"}
-            size="sm"
-            onClick={handleGenerateClick}
-            disabled={generatingReview || (!combinedInput && !hasReminders) || buttonCooldown > 0}
-            className={cn(
-              "rounded-lg text-xs h-9 px-3 transition-all",
-              !hasContent && !generatingReview && buttonCooldown === 0 && "bg-gradient-to-r from-primary to-primary/90 text-primary-foreground shadow-sm hover:shadow-md"
-            )}
-          >
-            {generatingReview ? (
-              <Loader2 className="size-3.5 animate-spin mr-1.5" />
-            ) : (
-              <RefreshCw className={cn("size-3.5 mr-1.5", !hasContent && !generatingReview && buttonCooldown === 0 && "text-primary-foreground")} />
-            )}
-            {generatingReview
-              ? t("reviewGeneratingShort", "Generating...")
-              : buttonCooldown > 0
-                ? `${t("reviewWait", "Wait")} ${buttonCooldown}s...`
-                : hasContent
-                  ? t("reviewRegenerate", "Regenerate with AI")
-                  : t("reviewGenerate", "Generate with AI")}
-          </Button>
-
-          {authenticity && authenticity.warnings.length > 0 && (
-            <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 text-[10px] text-amber-700 dark:text-amber-300">
-              <Lightbulb className="size-3 shrink-0" />
-              <span>{authenticity.warnings[0]}</span>
-            </div>
+      {/* WRITING HELP: tidy dictated text, length, re-draft */}
+      {AI_REVIEW_DRAFTS_ENABLED && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {showTidy && (
+            <Button type="button" size="sm" variant="default" onClick={tidyUp} disabled={busy} className="rounded-lg text-xs h-9 px-3">
+              {tidying ? <Loader2 className="size-3.5 animate-spin mr-1.5" /> : <Sparkles className="size-3.5 mr-1.5" />}
+              {t("reviewTidyUp", "Tidy up my words")}
+            </Button>
+          )}
+          {undoText !== null && (
+            <button
+              type="button"
+              onClick={() => {
+                onReviewChange(undoText)
+                setUndoText(null)
+                setDictated(true)
+              }}
+              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            >
+              {t("reviewUndo", "Undo")}
+            </button>
+          )}
+          {hasInput && !showTidy && (
+            <>
+              <div className="inline-flex rounded-lg border border-border p-0.5" role="group" aria-label={t("reviewLength", "Length")}>
+                {(["short", "detailed"] as const).map((len) => (
+                  <button
+                    key={len}
+                    type="button"
+                    onClick={() => chooseLength(len)}
+                    disabled={busy}
+                    aria-pressed={draftLength === len}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors",
+                      draftLength === len ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {len === "short" ? t("reviewShort", "Short") : t("reviewDetailed", "More detail")}
+                  </button>
+                ))}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleGenerateClick}
+                disabled={busy || buttonCooldown > 0}
+                className="rounded-lg text-xs h-9 px-3"
+              >
+                {generatingReview ? <Loader2 className="size-3.5 animate-spin mr-1.5" /> : <RefreshCw className="size-3.5 mr-1.5" />}
+                {buttonCooldown > 0
+                  ? `${t("reviewWait", "Wait")} ${buttonCooldown}s...`
+                  : hasContent
+                    ? t("reviewRedraft", "Try different wording")
+                    : t("reviewDraftIt", "Write it from my answers")}
+              </Button>
+            </>
           )}
         </div>
-      </div>
+      )}
+
+      {AI_REVIEW_DRAFTS_ENABLED && draftLength === "detailed" && thinInput && hasInput && !userEditedRef.current && (
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          {t("reviewAddDetailNudge", "For more detail, add one thing you noticed — type it in or tap Speak. We only use what you tell us.")}
+        </p>
+      )}
+
+      {!hasInput && !hasContent && (
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          {t("reviewNoInputNudge", "Not sure what to say? Go back and tick what stood out, or just say one sentence about your visit.")}
+        </p>
+      )}
+
+      {/* Based on the notes from the previous screen; hide once the review itself has substance. */}
+      {authenticity && authenticity.warnings.length > 0 && customerReview.trim().split(/\s+/).filter(Boolean).length < 12 && (
+        <div className="mt-3 flex items-center gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 text-[10px] text-amber-700 dark:text-amber-300">
+          <Lightbulb className="size-3 shrink-0" />
+          <span>{authenticity.warnings[0]}</span>
+        </div>
+      )}
 
       {/* TALKING POINTS REFERENCE */}
       {hasReminders && (
@@ -1254,6 +1320,9 @@ function ReviewStep({
           {submitting ? <Loader2 className="size-4 animate-spin" /> : <ExternalLink className="size-4" />}
           {submitting ? t("reviewJustAMoment", "Just a moment...") : t("reviewPostGoogle", "Post your review on Google")}
         </Button>
+        <p className="-mt-1 text-center text-[10px] text-muted-foreground">
+          {t("reviewPostHonesty", "Post it only if it matches your real experience. You can edit it on Google too.")}
+        </p>
 
         <button
           type="button"
