@@ -278,7 +278,11 @@ router.get("/overview/:businessId", authRequired, async (req: AuthRequest, res: 
         },
         whatsappStatus: whatsappStatusCounts,
         matchedFeedback,
-        matchRatePct: requestsSent ? Math.round((matchedFeedback / requestsSent) * 100) : null,
+        // One request can produce several feedback rows, and a feedback row can
+        // match more than one request, so this is capped at 100%.
+        matchRatePct: requestsSent
+          ? Math.min(100, Math.round((matchedFeedback / requestsSent) * 100))
+          : null,
         note:
           "A match means the feedback used the same email or last 10 phone digits as a request sent in the previous 14 days. It is a lower bound: QR scans and customers who use another contact detail are not counted.",
       },
