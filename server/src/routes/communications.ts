@@ -7,10 +7,18 @@ import { sendReviewRequestEmail } from "../services/email";
 import { sendSms } from "../services/sms";
 import { normalizePhoneNumber } from "../utils/phone";
 import {
+  REVIEW_REQUEST_COOLDOWN_DAYS,
+  TWILIO_OPTED_OUT_ERROR,
+  buildReviewRequestSms,
+  normalizeEmailAddress,
+  reviewRequestCooldownStart,
+} from "../utils/review-request-compliance";
+import {
   getBusinessConnection,
   sendTemplateToContact,
   upsertContactWithConsent,
 } from "../features/whatsapp/whatsapp.service";
+import { toCountryCode } from "../utils/regions";
 
 const whatsappReportSchema = z.object({
   businessId: z.string().min(1),
@@ -68,13 +76,47 @@ const sendEmailSchema = z.object({
   businessId: z.string().min(1),
   toEmail: z.string().email(),
   customMessage: z.string().max(500).optional(),
+  // The owner confirms the customer agreed to be contacted (TCPA / CAN-SPAM / CASL).
+  consentConfirmed: z.literal(true, {
+    errorMap: () => ({ message: "Confirm the customer agreed to be contacted before sending." }),
+  }),
 });
 
 const sendSmsSchema = z.object({
   businessId: z.string().min(1),
   toPhone: z.string().min(5).max(20),
   customMessage: z.string().max(300).optional(),
+  consentConfirmed: z.literal(true, {
+    errorMap: () => ({ message: "Confirm the customer agreed to receive texts before sending." }),
+  }),
 });
+
+/** Was a review request already sent to this recipient inside the cooldown? */
+async function recentlyRequested(
+  businessId: string,
+  action: "review_request_email_sent" | "review_request_sms_sent",
+  key: "toEmailNormalized" | "toE164",
+  value: string,
+): Promise<boolean> {
+  const hit = await prisma.activityLog.findFirst({
+    where: {
+      businessId,
+      action,
+      createdAt: { gte: reviewRequestCooldownStart() },
+      details: { path: [key], equals: value },
+    },
+    select: { id: true },
+  });
+  return Boolean(hit);
+}
+
+function cooldownMessage(channel: "email" | "text"): string {
+  return `This customer already got a review request ${channel} in the last ${REVIEW_REQUEST_COOLDOWN_DAYS} days. Asking again too soon gets messages reported as spam.`;
+}
+
+function firstZodMessage(err: z.ZodError): string {
+  return err.errors[0]?.message || "Invalid input";
+}
 
 router.post("/send-email", authRequired, async (req: AuthRequest, res: Response) => {
   try {
@@ -87,6 +129,13 @@ router.post("/send-email", authRequired, async (req: AuthRequest, res: Response)
       return res.status(404).json({ error: "Business not found" });
     }
 
+    const toEmailNormalized = normalizeEmailAddress(data.toEmail);
+    if (await recentlyRequested(business.id, "review_request_email_sent", "toEmailNormalized", toEmailNormalized)) {
+      return res.status(429).json({ error: cooldownMessage("email"), code: "REVIEW_REQUEST_COOLDOWN" });
+    }
+
+    const owner = await prisma.user.findUnique({ where: { id: req.userId }, select: { email: true } });
+
     const env = getEnv();
     const reviewUrl = `${env.FRONTEND_URL.split(",")[0].trim()}/r/${business.slug}?touchpoint=email`;
     const templateToUse = data.customMessage || business.emailTemplate || undefined;
@@ -96,6 +145,8 @@ router.post("/send-email", authRequired, async (req: AuthRequest, res: Response)
       businessName: business.name,
       reviewUrl,
       customTemplate: templateToUse,
+      businessLocation: business.location,
+      replyTo: owner?.email ?? null,
     });
 
     if (!result.success) {
@@ -107,14 +158,14 @@ router.post("/send-email", authRequired, async (req: AuthRequest, res: Response)
         userId: req.userId!,
         businessId: business.id,
         action: "review_request_email_sent",
-        details: { toEmail: data.toEmail },
+        details: { toEmail: data.toEmail, toEmailNormalized, consentConfirmed: true },
       },
     });
 
     res.json({ success: true, message: `Review request sent to ${data.toEmail}` });
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return res.status(400).json({ error: "Invalid input", details: err.errors });
+      return res.status(400).json({ error: firstZodMessage(err), details: err.errors });
     }
     console.error("Send email error:", err);
     res.status(500).json({ error: "Internal server error" });
@@ -130,6 +181,15 @@ router.post("/send-sms", authRequired, async (req: AuthRequest, res: Response) =
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
+    }
+
+    const defaultCountry = toCountryCode(business.country) ?? "IN";
+    const phone = normalizePhoneNumber(data.toPhone, defaultCountry);
+    if (!phone.isValid) {
+      return res.status(400).json({ error: "Enter a valid mobile number with country code." });
+    }
+    if (await recentlyRequested(business.id, "review_request_sms_sent", "toE164", phone.e164)) {
+      return res.status(429).json({ error: cooldownMessage("text"), code: "REVIEW_REQUEST_COOLDOWN" });
     }
 
     const env = getEnv();
@@ -148,18 +208,29 @@ router.post("/send-sms", authRequired, async (req: AuthRequest, res: Response) =
       message = `Share your feedback about ${business.name}: ${reviewUrl}`;
     }
 
-    if (message.length > 300) {
+    // Name the sender and add opt-out language everywhere except India
+    // (CTIA/10DLC in the US, CASL in Canada, PECR in the UK, Spam Act in Australia).
+    // India DLT messages must match a registered template, so they are sent unchanged.
+    if (phone.country !== "IN") {
+      message = buildReviewRequestSms({ body: message, businessName: business.name, nanpDestination: true });
+    } else if (message.length > 300) {
       message = message.substring(0, 297) + "...";
     }
 
     const result = await sendSms(
-      data.toPhone,
+      phone.e164,
       message,
       env.SMS_REVIEW_TEMPLATE_ID || undefined,
-      business.country === "US" ? "US" : "IN"
+      defaultCountry
     );
 
     if (!result.success) {
+      if (result.errorCode === TWILIO_OPTED_OUT_ERROR) {
+        return res.status(409).json({
+          error: "This customer replied STOP and has opted out of texts from this number. Use QR or email instead.",
+          code: "RECIPIENT_OPTED_OUT",
+        });
+      }
       return res.status(502).json({ error: result.error || "Failed to send SMS" });
     }
 
@@ -168,14 +239,14 @@ router.post("/send-sms", authRequired, async (req: AuthRequest, res: Response) =
         userId: req.userId!,
         businessId: business.id,
         action: "review_request_sms_sent",
-        details: { toPhone: data.toPhone, messageId: result.messageId },
+        details: { toPhone: data.toPhone, toE164: phone.e164, messageId: result.messageId, consentConfirmed: true },
       },
     });
 
     res.json({ success: true, message: `Review request SMS sent to ${data.toPhone}` });
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return res.status(400).json({ error: "Invalid input", details: err.errors });
+      return res.status(400).json({ error: firstZodMessage(err), details: err.errors });
     }
     console.error("Send SMS error:", err);
     res.status(500).json({ error: "Internal server error" });
@@ -224,7 +295,7 @@ router.post("/whatsapp-report", authRequired, async (req: AuthRequest, res: Resp
 
     let ownerPhoneE164: string | null = null;
     if (data.ownerPhone) {
-      const defaultCountry = business.country === "US" ? "US" : "IN";
+      const defaultCountry = toCountryCode(business.country) ?? "IN";
       const norm = normalizePhoneNumber(data.ownerPhone, defaultCountry);
       if (!norm.isValid) {
         return res.status(400).json({ error: "Invalid owner WhatsApp number. Please enter a valid mobile number." });

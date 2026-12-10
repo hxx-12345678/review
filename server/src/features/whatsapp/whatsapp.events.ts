@@ -11,6 +11,7 @@ import {
   templateHeaderFormat,
 } from "./whatsapp.service";
 import { getWhatsAppMediaAsset } from "./whatsapp.media";
+import { localeFor, toCountryCode } from "../../utils/regions";
 
 /**
  * Signed external events -> approved WhatsApp templates.
@@ -694,7 +695,7 @@ function resolveEventValue(
         );
       case "DATE":
         return new Date().toLocaleDateString(
-          context.business.country === "US" ? "en-US" : "en-IN",
+          localeFor(context.business.country),
           { day: "numeric", month: "short", year: "numeric" },
         );
       default:
@@ -932,7 +933,7 @@ export async function handleExternalEvent(input: { rawBody: Buffer; headers: Eve
 
     let phone: string;
     try {
-      phone = normalizeWhatsAppPhone(phoneRaw, business.country === "US" ? "US" : "IN");
+      phone = normalizeWhatsAppPhone(phoneRaw, toCountryCode(business.country) ?? "IN");
     } catch {
       await markSkipped(event.id, "INVALID_PHONE");
       return {

@@ -9,6 +9,7 @@ import {
   signEventPayload,
 } from "./whatsapp.events";
 import { normalizeWhatsAppPhone } from "./whatsapp.service";
+import { toCountryCode, type CountryCode } from "../../utils/regions";
 
 /**
  * CSV / Excel event import.
@@ -231,7 +232,7 @@ export function deterministicImportEventId(input: {
 export function parseEventImportRows(input: {
   rows: string[][];
   businessId: string;
-  defaultCountry: "IN" | "US";
+  defaultCountry: CountryCode;
 }): EventImportParseResult {
   const rows = Array.isArray(input.rows) ? input.rows : [];
   if (rows.length === 0) {
@@ -378,7 +379,7 @@ export function parseEventImportRows(input: {
   return { records, errors, skippedEmptyRows };
 }
 
-async function defaultCountryForBusiness(businessId: string): Promise<"IN" | "US"> {
+async function defaultCountryForBusiness(businessId: string): Promise<CountryCode> {
   const business = await prisma.business.findUnique({
     where: { id: businessId },
     select: { country: true },
@@ -386,7 +387,7 @@ async function defaultCountryForBusiness(businessId: string): Promise<"IN" | "US
   if (!business) {
     fail("Business not found.", "BUSINESS_NOT_FOUND", 404);
   }
-  return business.country === "US" ? "US" : "IN";
+  return toCountryCode(business.country) ?? "IN";
 }
 
 async function ensureImportSource(businessId: string, createdBy?: string | null) {

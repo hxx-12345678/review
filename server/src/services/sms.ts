@@ -1,17 +1,20 @@
 import { getEnv } from "../config/env";
 import { normalizePhoneNumber } from "../utils/phone";
+import type { CountryCode } from "../utils/regions";
 
 interface SmsResult {
   success: boolean;
   messageId?: string;
   error?: string;
+  /** Provider error code, e.g. Twilio 21610 when the recipient replied STOP. */
+  errorCode?: number;
 }
 
 export async function sendSms(
   phoneNumber: string,
   message: string,
   templateId?: string,
-  defaultCountry: "IN" | "US" = "IN"
+  defaultCountry: CountryCode | string = "IN"
 ): Promise<SmsResult> {
   const normalized = normalizePhoneNumber(phoneNumber, defaultCountry);
   if (!normalized.isValid) {
@@ -20,13 +23,14 @@ export async function sendSms(
 
   const env = getEnv();
 
-  // U.S. / NANP destination -> Twilio (A2P 10DLC compliant)
-  if (normalized.country === "US") {
+  // Every destination outside India -> Twilio (US/CA need A2P 10DLC registration;
+  // UK/AU/UAE use Twilio's international routes and sender rules).
+  if (normalized.country !== "IN") {
     if (!env.TWILIO_ACCOUNT_SID || !env.TWILIO_AUTH_TOKEN) {
-      console.warn(`[SMS] Twilio credentials not configured for US destination ${normalized.e164}`);
+      console.warn(`[SMS] Twilio credentials not configured for ${normalized.country} destination ${normalized.e164}`);
       return {
         success: false,
-        error: "Twilio SMS not configured for U.S. numbers (TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN required in server/.env)",
+        error: "Twilio SMS not configured for numbers outside India (TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN required in server/.env)",
       };
     }
 
@@ -56,7 +60,11 @@ export async function sendSms(
       if (res.ok && data.sid) {
         return { success: true, messageId: data.sid };
       }
-      return { success: false, error: data.message || "Twilio SMS send failed" };
+      return {
+        success: false,
+        error: data.message || "Twilio SMS send failed",
+        errorCode: typeof data.code === "number" ? data.code : undefined,
+      };
     } catch (err: any) {
       console.error("Twilio SMS send error:", err);
       return { success: false, error: err.message || "Twilio SMS send failed" };

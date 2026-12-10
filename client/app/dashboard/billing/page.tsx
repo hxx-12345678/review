@@ -240,7 +240,7 @@ function BillingPage() {
   }, [balance]);
 
   const activeCurrency = useMemo(() => {
-    return businesses[0]?.currency || (businesses[0]?.country === "US" ? "USD" : "INR");
+    return businesses[0]?.currency || (businesses[0]?.country && businesses[0].country !== "IN" ? "USD" : "INR");
   }, [businesses]);
 
   // Credit top-ups and auto-recharge currently create INR Razorpay payment

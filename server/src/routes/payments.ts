@@ -23,6 +23,7 @@ import {
   promoteSubscription,
   resetMonthlyCreditsIfDue,
 } from "../services/subscriptions";
+import { billingCurrency } from "../utils/regions";
 
 
 const router = Router();
@@ -211,7 +212,7 @@ router.get("/plans", authOptional, async (req: AuthRequest, res: Response) => {
         select: { country: true, currency: true },
       });
       if (userBiz) {
-        targetCurrency = userBiz.currency || (userBiz.country === "US" ? "USD" : "INR");
+        targetCurrency = userBiz.currency || billingCurrency(userBiz.country);
       }
     } else {
       // Unauthenticated visitor (e.g. public pricing page):
@@ -315,7 +316,7 @@ router.post("/create-subscription", authRequired, async (req: AuthRequest, res: 
       orderBy: { createdAt: "desc" },
       select: { country: true, currency: true },
     });
-    const expectedCurrency = userBusiness?.currency || (userBusiness?.country === "US" ? "USD" : "INR");
+    const expectedCurrency = userBusiness?.currency || billingCurrency(userBusiness?.country);
     if (plan.currency && plan.currency !== expectedCurrency) {
       return res.status(400).json({ error: `This plan (${plan.currency}) does not match your business location (${expectedCurrency}).` });
     }

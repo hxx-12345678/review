@@ -9,6 +9,7 @@ import {
   sanitizeCustomReviewTopics,
   sanitizeEnabledCategories,
 } from "../utils/review-options";
+import { COUNTRY_CODES, billingCurrency, inferCountryFromLocation, toCountryCode, type BillingCurrency, type CountryCode } from "../utils/regions";
 
 const router = Router();
 
@@ -31,7 +32,7 @@ const createBusinessSchema = z.object({
   googleReviewUrl: z.string().url().optional().or(z.literal("")),
   googlePlaceId: z.string().max(200).optional().or(z.literal("")),
   location: z.string().max(500).optional().or(z.literal("")),
-  country: z.enum(["IN", "US"]).optional(),
+  country: z.enum(COUNTRY_CODES).optional(),
   currency: z.enum(["INR", "USD"]).optional(),
   phoneNumber: z.string().max(20).optional().or(z.literal("")),
   website: z.string().url().optional().or(z.literal("")),
@@ -46,7 +47,7 @@ const updateBusinessSchema = z.object({
   googleReviewUrl: z.string().url().optional().or(z.literal("")),
   googlePlaceId: z.string().max(200).optional().or(z.literal("")),
   location: z.string().max(500).optional().or(z.literal("")),
-  country: z.enum(["IN", "US"]).optional(),
+  country: z.enum(COUNTRY_CODES).optional(),
   currency: z.enum(["INR", "USD"]).optional(),
   phoneNumber: z.string().max(20).optional().or(z.literal("")),
   website: z.string().url().optional().or(z.literal("")),
@@ -63,25 +64,14 @@ const updateBusinessSchema = z.object({
   showPoweredBy: z.boolean().optional(),
 });
 
-export function inferCountryAndCurrency(location?: string | null, requestedCountry?: string | null): { country: "IN" | "US"; currency: "INR" | "USD" } {
-  if (requestedCountry === "US") return { country: "US", currency: "USD" };
-  if (requestedCountry === "IN") return { country: "IN", currency: "INR" };
-
-  if (location) {
-    const loc = location.toUpperCase();
-    if (loc.includes("USA") || loc.includes("UNITED STATES")) {
-      return { country: "US", currency: "USD" };
-    }
-    const usStateRegex = /,\s*(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b/i;
-    if (usStateRegex.test(location)) {
-      return { country: "US", currency: "USD" };
-    }
-    if (loc.includes("INDIA") || /\b\d{6}\b/.test(location)) {
-      return { country: "IN", currency: "INR" };
-    }
-  }
-
-  return { country: "IN", currency: "INR" };
+export function inferCountryAndCurrency(
+  location?: string | null,
+  requestedCountry?: string | null,
+): { country: CountryCode; currency: BillingCurrency } {
+  // An explicit, supported country wins; otherwise read it from the address.
+  // Unknown addresses keep the historical India default.
+  const country = toCountryCode(requestedCountry) ?? inferCountryFromLocation(location) ?? "IN";
+  return { country, currency: billingCurrency(country) };
 }
 
 function generateSlug(name: string): string {

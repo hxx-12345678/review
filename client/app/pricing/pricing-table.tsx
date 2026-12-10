@@ -227,8 +227,8 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <span className="text-sm">🇺🇸</span>
-              <span>United States (USD)</span>
+              <span className="text-sm">🌍</span>
+              <span>US & international (USD)</span>
             </button>
             <button
               type="button"
@@ -248,7 +248,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
           <p className="flex items-center gap-1.5 text-center text-[11px] text-muted-foreground">
             <ShieldCheck className="size-3.5 shrink-0 text-primary/80" />
             <span>
-              Subscription currency is verified and locked to your business location at setup.
+              India is billed in INR; the US, UK, Canada, Australia, UAE and other countries are billed in USD. Currency is set from your business location at setup.
             </span>
           </p>
         </div>

@@ -2,6 +2,7 @@ import { prisma } from "../../config/database";
 import { getEnv } from "../../config/env";
 import { normalizePhoneNumber } from "../../utils/phone";
 import { sendTemplateToContact } from "../whatsapp/whatsapp.service";
+import { toCountryCode } from "../../utils/regions";
 
 interface WhatsAppApiResult {
   success: boolean;
@@ -50,7 +51,7 @@ export async function sendWhatsAppReviewFlow(
       };
     }
 
-    const country = business.country === "US" ? "US" : "IN";
+    const country = toCountryCode(business.country) ?? "IN";
     const normalized = normalizePhoneNumber(phoneNumber, country);
     if (!normalized.isValid) return { success: false, error: "Invalid customer phone number" };
 

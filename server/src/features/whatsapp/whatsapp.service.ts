@@ -22,6 +22,7 @@ import {
 import { getWhatsAppMediaAsset, uploadStoredAssetToMeta } from "./whatsapp.media";
 
 import { WhatsAppServiceError } from "./whatsapp.errors";
+import { localeFor, toCountryCode, type CountryCode } from "../../utils/regions";
 
 export { WhatsAppServiceError } from "./whatsapp.errors";
 
@@ -1097,15 +1098,15 @@ export async function updateBusinessTemplate(
 /* Contacts and consent                                                       */
 /* -------------------------------------------------------------------------- */
 
-async function businessDefaultCountry(businessId: string): Promise<"IN" | "US"> {
+async function businessDefaultCountry(businessId: string): Promise<CountryCode> {
   const business = await prisma.business.findUnique({
     where: { id: businessId },
     select: { country: true },
   });
-  return business?.country === "US" ? "US" : "IN";
+  return toCountryCode(business?.country) ?? "IN";
 }
 
-export function normalizeWhatsAppPhone(raw: string, country: "IN" | "US"): string {
+export function normalizeWhatsAppPhone(raw: string, country: CountryCode): string {
   const normalized = normalizePhoneNumber(raw, country);
   if (!normalized.isValid) {
     throw new WhatsAppServiceError("Enter a valid mobile number with country code.", 400, "INVALID_PHONE");
@@ -2242,7 +2243,7 @@ function resolveAutomationValue(
     case "RATING":
       return context.automation?.rating ? `${context.automation.rating}/5` : "";
     case "DATE":
-      return new Date().toLocaleDateString(context.business.country === "US" ? "en-US" : "en-IN", {
+      return new Date().toLocaleDateString(localeFor(context.business.country), {
         day: "numeric",
         month: "short",
         year: "numeric",
