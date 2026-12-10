@@ -26,6 +26,7 @@ import adminRoutes from "./routes/admin";
 import adminAnalyticsRoutes from "./routes/admin-analytics";
 import consentRoutes from "./routes/consent";
 import aiVisibilityRoutes from "./routes/ai-visibility";
+import reputationRoutes from "./routes/reputation";
 import v2Features from "./features/index";
 import metaComplianceRoutes from "./features/meta/meta-compliance";
 import { handleWhatsAppWebhook, verifyWhatsAppWebhook } from "./features/whatsapp/whatsapp.webhook";
@@ -498,6 +499,7 @@ app.use("/api/auth", consentRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/admin", adminAnalyticsRoutes);
 app.use("/api/ai", aiVisibilityRoutes);
+app.use("/api/reputation", reputationRoutes);
 
 // Meta Platform Terms callbacks: Deauthorize + Data Deletion. Signed with the
 // Meta app secret, not our bearer auth, so they are mounted before v2 auth

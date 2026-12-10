@@ -1,61 +1,91 @@
 "use client";
-import { useEffect, useState } from "react";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import {
+  AlertTriangle,
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  Clock,
+  Info,
+  Loader2,
+  MessageSquare,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
+import { api, type ReputationOverview } from "@/lib/api";
 import { useBusiness } from "@/lib/business-context";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
+
+const WINDOWS = [
+  { days: 30, label: "30 days" },
+  { days: 90, label: "90 days" },
+  { days: 365, label: "12 months" },
+];
+
+function fmtPct(value: number | null | undefined) {
+  return value === null || value === undefined ? "—" : `${value}%`;
+}
+
+function fmtAvg(value: number | null | undefined) {
+  return value === null || value === undefined ? "—" : value.toFixed(1);
+}
+
+function toneClasses(tone: "urgent" | "attention" | "info") {
+  if (tone === "urgent") return "border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200";
+  if (tone === "attention") return "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200";
+  return "border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200";
+}
 
 export default function ReputationPage() {
   const { currentBusiness, businesses, isLoading } = useBusiness();
-  const [checks, setChecks] = useState<any[]>([]);
+  const [days, setDays] = useState(90);
+  const [data, setData] = useState<ReputationOverview | null>(null);
   const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState<any | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const businessId = currentBusiness?.id;
 
-  async function load() {
-    if (!businessId) return;
-    const res = await api.aiVisibility.list(businessId).catch(() => ({ checks: [] }));
-    setChecks(res.checks);
-    if (res.checks[0]) setSelected(res.checks[0]);
-  }
-  useEffect(() => { load(); }, [businessId]);
+  const load = useCallback(
+    async (background = false) => {
+      if (!businessId) return;
+      background ? setRefreshing(true) : setLoading(true);
+      try {
+        const res = await api.reputation.overview(businessId, days);
+        setData(res);
+        setError(null);
+      } catch (e: any) {
+        setError(e?.message || "Could not load reputation data");
+      } finally {
+        background ? setRefreshing(false) : setLoading(false);
+      }
+    },
+    [businessId, days],
+  );
 
-  async function runCheck() {
-    if (!businessId) return toast.error("Select a business");
-    if (!currentBusiness?.location) {
-      return toast.error("Add a city to your business profile before running the estimate.");
-    }
-    setLoading(true);
-    try {
-      const res = await api.aiVisibility.runCheck({
-        businessId,
-        city: currentBusiness.location,
-        website: currentBusiness.website || "",
-      });
-      toast.success("Estimate completed — " + res.check.score + "/100 (modeled)");
-      load();
-      setSelected(res.check);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to run the estimate");
-    }
-    setLoading(false);
-  }
+  useEffect(() => {
+    setData(null);
+    load();
+  }, [load]);
 
-  async function genFix(idx: number) {
-    if (!selected) return;
-    try {
-      const res = await api.aiVisibility.fix(selected.id, idx);
-      setSelected(res.check);
-      toast.success("Draft generated — review before publishing.");
-    } catch (e: any) {
-      toast.error(e.message);
-    }
+  const ratings = data?.ratings.combined;
+  const distribution = useMemo(
+    () => (ratings ? [...ratings.distribution].reverse() : []),
+    [ratings],
+  );
+
+  if (isLoading) {
+    return <div className="p-6 text-sm text-muted-foreground">Loading businesses…</div>;
   }
 
-  if (isLoading) return <div className="p-6 text-sm text-muted-foreground">Loading businesses…</div>;
   if (!businessId) {
     return (
       <div className="p-6">
@@ -65,358 +95,499 @@ export default function ReputationPage() {
     );
   }
 
-  const engineMentioned = selected
-    ? (selected.engineResults as any[]).filter((r: any) => r.mentioned).length
-    : 0;
-  const engineTotal = selected ? (selected.engineResults as any[]).length : 0;
-  const benchmarks = (selected?.competitors as any[]) || [];
-  const loves = (selected?.customerTruth as any)?.loves || [];
-  const complaints = (selected?.customerTruth as any)?.complaints || [];
-
   return (
-    <div className="p-6 space-y-6 max-w-5xl mx-auto">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">AI visibility estimate</h1>
-          <p className="text-sm text-muted-foreground">
-            A modeled diagnostic for {currentBusiness?.name} — {currentBusiness?.location || "add a city to your profile"}.
-            It estimates how AI assistants may describe your business; it is not a live query of
-            ChatGPT, Perplexity or Google AI.
+          <h1 className="text-2xl font-bold text-foreground">Reputation</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Real ratings, review activity and response backlog for {currentBusiness?.name}. Every number
+            comes from private feedback, synced Google reviews, or requests you actually sent.
           </p>
         </div>
-        <Button onClick={runCheck} disabled={loading}>
-          {loading ? "Estimating…" : "Run estimate"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={days}
+            onChange={(e) => setDays(Number(e.target.value))}
+            className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
+            aria-label="Reporting window"
+          >
+            {WINDOWS.map((option) => (
+              <option key={option.days} value={option.days}>
+                Last {option.label}
+              </option>
+            ))}
+          </select>
+          <Button variant="outline" size="sm" onClick={() => load(true)} disabled={refreshing}>
+            {refreshing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+            Refresh
+          </Button>
+        </div>
       </div>
 
-      {!selected && (
-        <Card className="p-8 text-center text-muted-foreground">
-          <p className="font-medium text-foreground">No estimate yet</p>
-          <p className="mt-2 text-sm">
-            Run a check to see how a configured AI model might answer common customer questions using
-            your business profile, feedback and synced Google reviews.
-          </p>
-          <p className="mt-3 text-xs">
-            Includes: industry queries, modeled engine answers, benchmark gaps, customer themes and
-            AI-assisted action drafts.
-          </p>
+      {error && (
+        <Card className="flex flex-col gap-2 border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+          <div className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="size-4" />
+            {error}
+          </div>
+          <div>
+            <Button size="sm" variant="outline" onClick={() => load()}>
+              Try again
+            </Button>
+          </div>
         </Card>
       )}
 
-      {selected && (
+      {loading && !data && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          Building your reputation report…
+        </div>
+      )}
+
+      {data && ratings && (
         <>
-          <div className="grid lg:grid-cols-3 gap-4">
-            <Card className="p-5 bg-gradient-to-br from-slate-900 to-slate-800 text-white border-0 shadow-lg">
-              <div className="flex items-center justify-between">
-                <div className="text-[11px] uppercase tracking-widest text-slate-300">
-                  AI visibility estimate
-                </div>
-                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-200">
-                  Modeled
-                </span>
+          {/* At a glance */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card className="p-5">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <Star className="size-4 text-amber-500" />
+                Average rating
               </div>
-              <div className="flex items-baseline gap-2 mt-1">
-                <div className="text-5xl font-black tracking-tight">{selected.score}</div>
-                <div className="text-xl font-medium text-slate-300">/100</div>
-                <span
-                  className={`ml-2 px-2 py-0.5 rounded-full text-xs font-semibold ${
-                    selected.score >= 70
-                      ? "bg-emerald-500 text-white"
-                      : selected.score >= 40
-                      ? "bg-amber-500 text-white"
-                      : "bg-red-500 text-white"
-                  }`}
-                >
-                  {selected.score >= 70 ? "Strong" : selected.score >= 40 ? "Needs work" : "At risk"}
-                </span>
+              <div className="mt-2 flex items-baseline gap-1">
+                <span className="text-3xl font-black text-foreground">{fmtAvg(ratings.average)}</span>
+                <span className="text-sm text-muted-foreground">/ 5</span>
               </div>
-              <div className="mt-3 h-2 rounded-full bg-white/15 overflow-hidden">
-                <div className="h-full bg-white transition-all" style={{ width: `${selected.score}%` }} />
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded bg-white/10 px-2 py-1.5">
-                  <div className="text-slate-300 text-[11px]">Customer reputation</div>
-                  <div className="font-bold">{selected.customerReputation}/100</div>
-                </div>
-                <div className="rounded bg-amber-500/20 px-2 py-1.5 border border-amber-500/30">
-                  <div className="text-amber-200 text-[11px]">Gap</div>
-                  <div className="font-bold text-amber-300">{selected.gap} pts</div>
-                </div>
-              </div>
-              <div className="mt-3 grid grid-cols-3 gap-1.5 text-[11px]">
-                <div className="text-center">
-                  <div className="text-slate-400">Profile signals</div>
-                  <div className="font-semibold">{(selected.subScores as any)?.consistency ?? "—"}</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-slate-400">Freshness</div>
-                  <div className="font-semibold">{(selected.subScores as any)?.reviewFreshness ?? "—"}</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-slate-400">Coverage</div>
-                  <div className="font-semibold">{(selected.subScores as any)?.coverage ?? "—"}</div>
-                </div>
-              </div>
-              <div className="text-[11px] text-slate-400 mt-2">
-                Updated {new Date(selected.createdAt).toLocaleString()} — {selected.queries.length} queries ×{" "}
-                {selected.queries.length ? engineTotal / selected.queries.length : 0} modeled engines
-              </div>
-              <div className="text-[10px] text-slate-400 mt-1">
-                Profile signals use available fields only. Hours and photos are not fetched yet.
-              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {ratings.total > 0
+                  ? `${ratings.total} review${ratings.total === 1 ? "" : "s"}: ${data.ratings.feedback.total} private, ${data.ratings.google.total} Google`
+                  : "No private feedback or Google reviews in this window yet."}
+              </p>
             </Card>
 
             <Card className="p-5">
-              <div className="flex items-center justify-between mb-2">
-                <div className="text-xs font-semibold">Modeled answers — {selected.queries.length} queries</div>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-900 text-white">
-                  {engineMentioned}/{engineTotal} mentioned
-                </span>
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <BarChart3 className="size-4 text-sky-500" />
+                Review volume
               </div>
-              <div className="space-y-1.5 max-h-[220px] overflow-auto pr-1">
-                {selected.queries.map((q: string, qi: number) => {
-                  const rows = (selected.engineResults as any[]).filter((r: any) => r.query === q);
-                  return (
-                    <div key={qi} className="rounded-lg border px-2.5 py-2 bg-card">
-                      <div className="text-xs font-medium leading-tight line-clamp-2">{q}</div>
-                      <div className="flex gap-1.5 mt-1.5 flex-wrap">
-                        {rows.map((r: any, ri: number) => (
-                          <span
-                            key={ri}
-                            className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${
-                              r.mentioned
-                                ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                                : "bg-slate-50 border-slate-200 text-slate-500"
-                            }`}
-                            title={r.snippet || r.engine}
-                          >
-                            {r.engine}: {r.mentioned ? "mentioned" : "not mentioned"}
-                            {r.cited ? " · cited" : ""}
-                          </span>
-                        ))}
-                      </div>
-                      {rows[0]?.snippet && (
-                        <div className="text-[11px] text-muted-foreground mt-1 line-clamp-2">
-                          {rows.find((r: any) => r.snippet)?.snippet}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-3xl font-black text-foreground">{ratings.last30}</span>
+                <span className="text-sm text-muted-foreground">last 30 days</span>
               </div>
-              <div className="text-[11px] text-muted-foreground mt-2">
-                Modeled estimate: one configured LLM simulates each engine&apos;s answer. Not a live
-                query. Results vary by model, prompt and profile data.
-              </div>
+              <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                {ratings.velocityChangePct === null ? (
+                  ratings.last30 > 0 ? "No prior 30-day history to compare." : "Nothing in the last 30 days."
+                ) : ratings.velocityChangePct >= 0 ? (
+                  <>
+                    <TrendingUp className="size-3.5 text-emerald-600" />
+                    {ratings.velocityChangePct}% vs the prior 30 days ({ratings.previous30})
+                  </>
+                ) : (
+                  <>
+                    <TrendingDown className="size-3.5 text-red-600" />
+                    {Math.abs(ratings.velocityChangePct)}% vs the prior 30 days ({ratings.previous30})
+                  </>
+                )}
+              </p>
             </Card>
 
             <Card className="p-5">
-              <div className="text-xs font-semibold mb-2">Benchmark gaps — internal targets</div>
-              {benchmarks.length === 0 ? (
-                <div className="text-xs text-muted-foreground border rounded-lg p-3 bg-muted/30">
-                  No benchmark gaps yet. Collect at least 3 reviews so a comparison can be made.
-                </div>
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <MessageSquare className="size-4 text-indigo-500" />
+                Google reply rate
+              </div>
+              <div className="mt-2 flex items-baseline gap-1">
+                <span className="text-3xl font-black text-foreground">
+                  {data.google.connected ? fmtPct(data.responses.google.responseRatePct) : "—"}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {data.google.connected
+                  ? `${data.responses.google.needsReply} awaiting a reply · ${data.responses.google.replied} replied`
+                  : "Connect your Google Business Profile to see reply backlog."}
+              </p>
+            </Card>
+
+            <Card className="p-5">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <Send className="size-4 text-emerald-500" />
+                Review requests
+              </div>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-3xl font-black text-foreground">{data.requests.sent}</span>
+                <span className="text-sm text-muted-foreground">sent</span>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Email {data.requests.byChannel.email} · SMS {data.requests.byChannel.sms} · WhatsApp{" "}
+                {data.requests.byChannel.whatsapp}
+              </p>
+            </Card>
+          </div>
+
+          {/* Next actions */}
+          <Card className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold text-foreground">What needs attention</h2>
+              <span className="text-[11px] text-muted-foreground">
+                Generated from the data in this window
+              </span>
+            </div>
+            {data.followUps.length === 0 ? (
+              <div className="mt-3 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                <p>Nothing urgent right now. Keep review requests going and reply to new reviews within a day or two.</p>
+              </div>
+            ) : (
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                {data.followUps.map((item) => (
+                  <div key={item.id} className={`rounded-xl border p-3 ${toneClasses(item.tone)}`}>
+                    <p className="text-sm font-semibold">{item.title}</p>
+                    <p className="mt-1 text-xs opacity-90">{item.detail}</p>
+                    <Link
+                      href={item.href}
+                      className="mt-2 inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-2"
+                    >
+                      {item.actionLabel}
+                      <ArrowRight className="size-3.5" />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          {/* Ratings + responses */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-semibold text-foreground">Rating distribution</h2>
+                <span className="text-[11px] text-muted-foreground">
+                  {ratings.total} review{ratings.total === 1 ? "" : "s"} in this window
+                </span>
+              </div>
+              {ratings.total === 0 ? (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  No ratings yet. Share your QR or send a review request to collect the first one.
+                </p>
               ) : (
-                benchmarks.map((b: any, i: number) => (
-                  <div key={i} className="rounded-lg border px-3 py-2.5 mb-2">
-                    <div className="flex items-center justify-between">
-                      <div className="text-sm font-semibold">{b.name}</div>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-slate-900 text-white">
-                        {b.score}/100
+                <div className="mt-3 space-y-2">
+                  {distribution.map((row) => (
+                    <div key={row.stars} className="flex items-center gap-2 text-xs">
+                      <span className="flex w-10 items-center gap-0.5 text-muted-foreground">
+                        {row.stars}
+                        <Star className="size-3 fill-amber-400 text-amber-400" />
+                      </span>
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full bg-amber-400"
+                          style={{ width: `${row.pct}%` }}
+                        />
+                      </div>
+                      <span className="w-16 text-right tabular-nums text-muted-foreground">
+                        {row.count} · {row.pct}%
                       </span>
                     </div>
-                    <ul className="mt-1.5 space-y-0.5 text-xs text-muted-foreground list-disc ml-4">
-                      {(b.gapReasons || []).map((g: string, j: number) => (
-                        <li key={j}>{g}</li>
-                      ))}
-                    </ul>
+                  ))}
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                    <div className="rounded-lg border border-border bg-muted/30 p-2">
+                      <p className="text-muted-foreground">Private feedback</p>
+                      <p className="font-semibold text-foreground">
+                        {fmtAvg(data.ratings.feedback.average)}/5 · {data.ratings.feedback.total}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-border bg-muted/30 p-2">
+                      <p className="text-muted-foreground">Google reviews</p>
+                      <p className="font-semibold text-foreground">
+                        {fmtAvg(data.ratings.google.average)}/5 · {data.ratings.google.total}
+                      </p>
+                    </div>
                   </div>
-                ))
+                </div>
               )}
-              <div className="text-[11px] text-muted-foreground mt-2">
-                These are internal targets, not competitor data. We do not fetch or invent competitor
-                names, scores or research multipliers.
+            </Card>
+
+            <Card className="p-5">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <h2 className="font-semibold text-foreground">Response backlog</h2>
+                <span className="text-[11px] text-muted-foreground">Google: all synced · feedback: this window</span>
+              </div>
+              <div className="mt-3 space-y-3">
+                <div className="rounded-xl border border-border p-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium text-foreground">
+                      Google reviews
+                      <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                        ({data.google.reviewsSynced} synced)
+                      </span>
+                    </p>
+                    <Link href="/v2/gbp" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                      Open
+                      <ArrowRight className="size-3.5" />
+                    </Link>
+                  </div>
+                  {data.google.connected ? (
+                    <>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {data.responses.google.needsReply} need a reply · {data.responses.google.replied} replied ·{" "}
+                        {fmtPct(data.responses.google.responseRatePct)} response rate
+                      </p>
+                      {data.responses.google.oldestWaitingDays !== null && (
+                        <p className="mt-1 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
+                          <Clock className="size-3.5" />
+                          Oldest unanswered review: {data.responses.google.oldestWaitingDays} day
+                          {data.responses.google.oldestWaitingDays === 1 ? "" : "s"} old
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Not connected.{" "}
+                      <Link href="/dashboard/settings" className="font-medium text-primary hover:underline">
+                        Connect Google
+                      </Link>{" "}
+                      to sync reviews and replies.
+                    </p>
+                  )}
+                  <p className="mt-2 text-[10px] text-muted-foreground">{data.responses.google.medianResponseReason}</p>
+                </div>
+
+                <div className="rounded-xl border border-border p-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium text-foreground">Private feedback</p>
+                    <Link href="/dashboard/inbox" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                      Open inbox
+                      <ArrowRight className="size-3.5" />
+                    </Link>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {data.responses.feedback.replied} replied · {data.responses.feedback.needsFollowUp} awaiting a reply
+                  </p>
+                  {data.responses.feedback.lowRatingUnresolved > 0 && (
+                    <p className="mt-1 flex items-center gap-1 text-xs text-red-700 dark:text-red-300">
+                      <AlertTriangle className="size-3.5" />
+                      {data.responses.feedback.lowRatingUnresolved} low-rating guest
+                      {data.responses.feedback.lowRatingUnresolved === 1 ? "" : "s"} without a completed reply
+                    </p>
+                  )}
+                  <p className="mt-2 text-[10px] text-muted-foreground">{data.responses.feedback.medianResponseReason}</p>
+                </div>
               </div>
             </Card>
           </div>
 
+          {/* Requests */}
           <Card className="p-5">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <h3 className="font-semibold">Customer themes — from your feedback and synced reviews</h3>
-              <span className="text-[11px] px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {loves.length} love{loves.length === 1 ? "" : "s"} · {complaints.length} complaint
-                {complaints.length === 1 ? "" : "s"}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              These are real themes from the data available to us. They are not an &ldquo;AI
-              perception&rdquo; score, and we do not compare them to themes derived from the same
-              phrases.
-            </p>
-            <div className="mt-3 grid gap-4 md:grid-cols-2">
-              <div className="rounded-xl border p-3">
-                <div className="text-xs font-semibold text-emerald-700">What customers praise</div>
-                {loves.length === 0 ? (
-                  <p className="mt-1 text-xs text-muted-foreground">No themes yet.</p>
-                ) : (
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {loves.map((l: any, i: number) => (
-                      <li key={i} className="flex items-center justify-between gap-2">
-                        <span className="capitalize">{l.phrase}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {l.count} mention{l.count === 1 ? "" : "s"}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 className="font-semibold text-foreground">Review requests</h2>
+                <p className="text-xs text-muted-foreground">
+                  Requests sent in this window and the feedback they can be matched to.
+                </p>
               </div>
-              <div className="rounded-xl border p-3">
-                <div className="text-xs font-semibold text-amber-700">What customers complain about</div>
-                {complaints.length === 0 ? (
-                  <p className="mt-1 text-xs text-muted-foreground">No recurring complaint detected yet.</p>
-                ) : (
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {complaints.map((c: any, i: number) => (
-                      <li key={i} className="flex items-center justify-between gap-2">
-                        <span className="capitalize">{c.phrase}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {c.count} mention{c.count === 1 ? "" : "s"}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <h3 className="font-semibold mb-1">Recommended actions — AI-assisted drafts</h3>
-            <p className="text-xs text-muted-foreground mb-3">
-              Review and edit every draft before publishing. Each generation uses 1 AI credit. A draft
-              is not proof that an action was taken.
-            </p>
-            {(selected.fixes as any[]).map((f: any, i: number) => (
-              <div key={f.id} className="border rounded-lg p-3 mb-2">
-                <div className="text-sm font-medium">{i + 1}. {f.title}</div>
-                <div className="text-xs text-muted-foreground">{f.why}</div>
-                {f.content && (
-                  <pre className="mt-2 text-xs bg-muted p-2 rounded whitespace-pre-wrap">{f.content}</pre>
-                )}
-                <Button
-                  size="sm"
-                  variant={f.content ? "secondary" : "default"}
-                  className="mt-2"
-                  onClick={() => genFix(i)}
-                >
-                  {f.content ? "Regenerate draft" : "Generate draft"}
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" render={<Link href="/dashboard/qr" />} nativeButton={false}>
+                  Send a request
+                </Button>
+                <Button size="sm" variant="ghost" render={<Link href="/dashboard/whatsapp?tab=automations" />} nativeButton={false}>
+                  Automate
                 </Button>
               </div>
-            ))}
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-border bg-muted/30 p-3">
+                <p className="text-[11px] text-muted-foreground">By channel</p>
+                <p className="mt-1 text-sm font-semibold text-foreground">
+                  {data.requests.byChannel.email} email · {data.requests.byChannel.sms} SMS ·{" "}
+                  {data.requests.byChannel.whatsapp} WhatsApp
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-muted/30 p-3">
+                <p className="text-[11px] text-muted-foreground">Matched feedback (lower bound)</p>
+                <p className="mt-1 text-sm font-semibold text-foreground">
+                  {data.requests.matchedFeedback} matched · {fmtPct(data.requests.matchRatePct)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-muted/30 p-3">
+                <p className="text-[11px] text-muted-foreground">WhatsApp status (Meta webhook)</p>
+                <p className="mt-1 text-xs text-foreground">
+                  {data.requests.whatsappStatus.sent} sent · {data.requests.whatsappStatus.delivered} delivered ·{" "}
+                  {data.requests.whatsappStatus.read} read · {data.requests.whatsappStatus.failed} failed
+                </p>
+              </div>
+            </div>
+            <p className="mt-3 text-[11px] text-muted-foreground">{data.requests.note}</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              A WhatsApp message counts as delivered or read only after Meta&apos;s webhook says so. An accepted API
+              request is shown as <strong>sent</strong>, never as delivered.
+            </p>
           </Card>
 
-          <Card className="p-5 bg-gradient-to-br from-violet-600 via-indigo-600 to-slate-900 text-white border-0 shadow-lg" id="share-report">
-            <div className="text-[11px] tracking-[0.2em] text-violet-200">
-              MODELED AI VISIBILITY — SHAREABLE REPORT
+          {/* Themes */}
+          <Card className="p-5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-semibold text-foreground">What customers talk about</h2>
+                <p className="text-xs text-muted-foreground">
+                  Extracted from {data.themes.analysedReviews} written review
+                  {data.themes.analysedReviews === 1 ? "" : "s"} in this window. Keyword themes, not an AI score.
+                </p>
+              </div>
+              <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                {data.themes.praises.length} positive · {data.themes.complaints.length} negative
+              </span>
             </div>
-            <div className="text-lg font-bold mt-1">
-              {currentBusiness?.name} — {currentBusiness?.location || "—"} — {selected.score}/100
-            </div>
-            <div className="text-sm text-violet-100">
-              Modeled visibility: mentioned in {engineMentioned}/{engineTotal} simulated queries.
-              Largest benchmark gap: {benchmarks[0]?.name || "—"} — {benchmarks[0]?.score ?? "—"}/100.
-            </div>
-            <div className="text-xs text-violet-200 mt-1">
-              See why → <span className="underline">{typeof window !== "undefined" ? `${location.origin}/c/${selected.shareSlug}` : `/c/${selected.shareSlug}`}</span>
-            </div>
-            <p className="mt-2 text-[11px] text-violet-200/80">
-              This is a modeled estimate, not a live query of ChatGPT, Perplexity or Google AI. Results
-              vary by model and prompt.
-            </p>
-            <div className="flex flex-wrap gap-2 mt-4">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={async () => {
-                  const url = `${location.origin}/c/${selected.shareSlug}`;
-                  try {
-                    await navigator.clipboard.writeText(url);
-                    toast.success("Link copied");
-                  } catch {
-                    const ta = document.createElement("textarea");
-                    ta.value = url;
-                    document.body.appendChild(ta);
-                    ta.select();
-                    document.execCommand("copy");
-                    ta.remove();
-                    toast.success("Link copied");
-                  }
-                }}
-              >
-                Copy link
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="bg-white text-slate-900 hover:bg-white/90 border-0"
-                onClick={() => {
-                  const url = `${location.origin}/c/${selected.shareSlug}`;
-                  const text = `Modeled AI visibility: ${currentBusiness?.name} ${selected.score}/100 — mentioned in ${engineMentioned}/${engineTotal} simulated queries. See why: ${url}`;
-                  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
-                }}
-              >
-                WhatsApp
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="bg-white/10 text-white hover:bg-white/20 border-white/30"
-                onClick={() => {
-                  const blob = new Blob(
-                    [
-                      `MODELED AI VISIBILITY ESTIMATE\n${currentBusiness?.name} — ${currentBusiness?.location}\nScore ${selected.score}/100  Gap ${selected.gap}  Customer ${selected.customerReputation}/100\n\nQueries:\n${selected.queries.join("\n")}\n\nModeled engine results:\n${(selected.engineResults as any[])
-                        .map((r: any) => `${r.engine} | ${r.query} | ${r.mentioned ? "mentioned" : "—"} ${r.snippet}`)
-                        .join("\n")}\n\nRecommended actions (drafts, review before publishing):\n${(selected.fixes as any[])
-                        .map((f: any, i: number) => `${i + 1}. ${f.title}\n${f.content || f.why}`)
-                        .join("\n\n")}\n\nThis is a modeled estimate, not a live query of ChatGPT, Perplexity or Google AI.\nShare: ${location.origin}/c/${selected.shareSlug}\nGenerated by BeyondVyu.`,
-                    ],
-                    { type: "text/plain" }
-                  );
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = url;
-                  a.download = `BeyondVyu-AI-Estimate-${currentBusiness?.slug || "report"}.txt`;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                  toast.success("Report downloaded");
-                }}
-              >
-                Download report
-              </Button>
-            </div>
+
+            {data.themes.analysedReviews === 0 ? (
+              <p className="mt-3 rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                No written review text in this window yet. Ratings without comments are counted in the numbers
+                above but cannot produce themes.
+              </p>
+            ) : (
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <div className="rounded-xl border border-emerald-200 p-3 dark:border-emerald-900/60">
+                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Praised</p>
+                  {data.themes.praises.length === 0 ? (
+                    <p className="mt-1 text-xs text-muted-foreground">No recurring praise phrase found.</p>
+                  ) : (
+                    <ul className="mt-2 space-y-1.5 text-sm">
+                      {data.themes.praises.map((item) => (
+                        <li key={item.phrase} className="flex items-center justify-between gap-2">
+                          <span className="capitalize text-foreground">{item.phrase}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {item.count} mention{item.count === 1 ? "" : "s"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div className="rounded-xl border border-amber-200 p-3 dark:border-amber-900/60">
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">Complained about</p>
+                  {data.themes.complaints.length === 0 ? (
+                    <p className="mt-1 text-xs text-muted-foreground">No recurring complaint phrase found.</p>
+                  ) : (
+                    <ul className="mt-2 space-y-1.5 text-sm">
+                      {data.themes.complaints.map((item) => (
+                        <li key={item.phrase} className="flex items-center justify-between gap-2">
+                          <span className="capitalize text-foreground">{item.phrase}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {item.count} mention{item.count === 1 ? "" : "s"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
           </Card>
+
+          {/* Google sync + AI visibility */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="p-5">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="size-4 text-sky-500" />
+                <h2 className="font-semibold text-foreground">Google Business Profile</h2>
+              </div>
+              {data.google.connected ? (
+                <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+                  <p className="text-foreground">
+                    Connected · {data.google.reviewsSynced} review
+                    {data.google.reviewsSynced === 1 ? "" : "s"} synced
+                  </p>
+                  <p>
+                    Last review:{" "}
+                    {data.google.lastReviewAt ? new Date(data.google.lastReviewAt).toLocaleDateString() : "none yet"}
+                  </p>
+                  <p>
+                    Last sync:{" "}
+                    {data.google.lastSyncedAt ? new Date(data.google.lastSyncedAt).toLocaleString() : "not recorded"}
+                  </p>
+                  <p>
+                    Reviews appear only after a sync. New reviews are picked up when you sync or when Google sends a
+                    notification.
+                  </p>
+                  <div className="pt-2">
+                    <Button size="sm" variant="outline" render={<Link href="/v2/gbp" />} nativeButton={false}>
+                      Manage Google reviews
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2 space-y-2 text-xs text-muted-foreground">
+                  <p>Not connected. Google rating, review velocity and reply backlog stay empty until you connect.</p>
+                  <Button size="sm" render={<Link href="/dashboard/settings" />} nativeButton={false}>
+                    Connect Google Business Profile
+                  </Button>
+                </div>
+              )}
+            </Card>
+
+            <Card className="p-5">
+              <div className="flex items-center gap-2">
+                <Sparkles className="size-4 text-violet-500" />
+                <h2 className="font-semibold text-foreground">AI visibility estimate</h2>
+                <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                  Modeled
+                </span>
+              </div>
+              {data.aiVisibility ? (
+                <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+                  <p className="text-2xl font-black text-foreground">
+                    {data.aiVisibility.score}
+                    <span className="text-sm font-medium text-muted-foreground">/100</span>
+                  </p>
+                  <p>
+                    Last run {new Date(data.aiVisibility.createdAt).toLocaleDateString()}. This is a modeled estimate,
+                    not a live query of ChatGPT, Perplexity or Google AI.
+                  </p>
+                  <div className="pt-2">
+                    <Button size="sm" variant="outline" render={<Link href="/dashboard/reputation/ai-visibility" />} nativeButton={false}>
+                      Open estimate
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2 space-y-2 text-xs text-muted-foreground">
+                  <p>No estimate yet. It is optional and secondary to the review data above.</p>
+                  <Button size="sm" variant="outline" render={<Link href="/dashboard/reputation/ai-visibility" />} nativeButton={false}>
+                    Run an estimate
+                  </Button>
+                </div>
+              )}
+            </Card>
+          </div>
 
           <Card className="p-5">
-            <h3 className="font-semibold text-sm">Methodology &amp; limits</h3>
-            <ul className="mt-2 space-y-1.5 text-xs text-muted-foreground">
-              <li><strong className="text-foreground">Modeled, not live:</strong> one configured LLM simulates each engine. We do not poll ChatGPT, Perplexity or Google AI.</li>
-              <li><strong className="text-foreground">Inputs:</strong> your business profile, feedback and synced Google reviews (when connected). Hours and photos are not fetched yet.</li>
-              <li><strong className="text-foreground">Not a ranking:</strong> scores are directional and vary by model, prompt and data quality.</li>
-              <li><strong className="text-foreground">No competitor data:</strong> benchmark gaps are internal targets, not competitor claims.</li>
-              <li><strong className="text-foreground">AI drafts:</strong> review and edit before publishing. AI can be wrong.</li>
-            </ul>
-            <div className="mt-3 flex flex-wrap gap-3 text-xs">
-              <Link href="/trust" className="font-medium text-primary underline underline-offset-2">
-                AI &amp; data trust
-              </Link>
-              <Link href="/privacy" className="font-medium text-primary underline underline-offset-2">
-                Privacy policy
-              </Link>
-            </div>
-            <div className="mt-2 text-[11px] text-muted-foreground">
-              {checks.length} estimate{checks.length === 1 ? "" : "s"} in history.
-            </div>
+            <details>
+              <summary className="cursor-pointer text-sm font-semibold text-foreground">
+                Methodology &amp; limits
+              </summary>
+              <div className="mt-3 grid gap-4 text-xs text-muted-foreground md:grid-cols-2">
+                <div>
+                  <p className="font-medium text-foreground">Sources</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    {data.methodology.sources.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <p className="font-medium text-foreground">What we do not do</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    {data.methodology.excluded.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+              <p className="mt-3 flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                <Info className="mt-0.5 size-3.5 shrink-0" />
+                Window: last {data.windowDays} days, generated {new Date(data.generatedAt).toLocaleString()}.
+              </p>
+            </details>
           </Card>
         </>
       )}

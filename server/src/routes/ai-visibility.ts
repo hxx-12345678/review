@@ -46,7 +46,11 @@ router.post("/visibility-check", authRequired, requireSubscription, aiBurstLimit
     const feedbacks = await prisma.feedback.findMany({ where: { businessId }, take: 100 });
     const googleReviews = await prisma.googleReview.findMany({ where: { businessId }, take: 100 });
     const totalReviews = feedbacks.length + googleReviews.length;
-    const avgRating = totalReviews ? ((feedbacks.reduce((s, f) => s + f.rating, 0) + googleReviews.reduce((s, g) => s + g.starRating, 0)) / totalReviews) : 4.2;
+    // No default rating: a missing average is 0, not an invented 4.2. The
+    // scorer treats 0 as "no rating evidence" and the UI shows the sample size.
+    const avgRating = totalReviews
+      ? (feedbacks.reduce((s, f) => s + f.rating, 0) + googleReviews.reduce((s, g) => s + g.starRating, 0)) / totalReviews
+      : 0;
     const thirtyAgo = new Date(Date.now() - 30 * 86400000);
     const reviewsLast30 = [...feedbacks.filter((f) => new Date(f.createdAt) >= thirtyAgo), ...googleReviews.filter((g) => new Date(g.createTime) >= thirtyAgo)].length;
 
@@ -74,7 +78,11 @@ router.post("/visibility-check", authRequired, requireSubscription, aiBurstLimit
       try {
         const prompt = `Business: "${biz.name}" in ${resolvedCity} (${biz.industry})
 Website: ${resolvedWebsite || "none"}
-Reviews: ${totalReviews} total (${reviewsLast30} in last 30d), avg rating ${avgRating.toFixed(1)}
+Reviews: ${
+          totalReviews
+            ? `${totalReviews} total (${reviewsLast30} in last 30d), avg rating ${avgRating.toFixed(1)}`
+            : "none on file yet — do not assume a rating or review count"
+        }
 
 Customer AI search queries to evaluate for "${engine}":
 ${batchQueries.map((q, idx) => `${idx + 1}. "${q}"`).join("\n")}
@@ -155,9 +163,9 @@ Return valid JSON: {"results": [{"query": string, "mentioned": boolean, "cited":
       ...googleReviews.map((g) => ({ source: "google" as const, rating: g.starRating, text: g.comment || "", createdAt: g.createTime.toISOString() })),
     ].slice(0, 30);
     const fallback = buildFallbackInsights(reviewInputs, business.name);
-    const positivePct = fallback.metrics.positivePercent || 60;
-    const customerReputation = customerReputationFromFeedback(positivePct);
-    const gap = computeGap(customerReputation, score);
+    const positivePct = fallback.metrics.positivePercent;
+    const customerReputation = totalReviews ? customerReputationFromFeedback(positivePct) : 0;
+    const gap = totalReviews ? computeGap(customerReputation, score) : 0;
 
     const totalForPct = Math.max(totalReviews, 1);
     const customerTruth = {
@@ -170,29 +178,32 @@ Return valid JSON: {"results": [{"query": string, "mentioned": boolean, "cited":
     // that cannot be grounded. The UI shows customer themes separately.
     const alignmentTable: any[] = [];
 
-    // Benchmarks are internal targets, not competitor data. We do not fetch or
-    // invent competitor names, scores or research multipliers.
-    const idealFresh = 85;
-    const idealProfile = 85;
+    // Score drivers, not arbitrary targets or competitor data. Each row is one
+    // component of the completeness estimate, with the real counts behind it.
     const benchmarks =
-      totalReviews >= 3
+      totalReviews > 0
         ? [
             {
-              name: "Review freshness target",
-              score: idealFresh,
-              gapReasons: [`Target: 10+ reviews in the last 30 days. You have ${reviewsLast30}.`],
-            },
-            {
-              name: "Profile signals target",
-              score: idealProfile,
+              name: "Review freshness",
+              score: sub.reviewFreshness,
               gapReasons: [
-                `Target: 85+ on available profile signals. Your estimate: ${sub.consistency}. Hours and photos are not fetched yet, so they are not scored.`,
+                `${reviewsLast30} review${reviewsLast30 === 1 ? "" : "s"} in the last 30 days across feedback and Google.`,
               ],
             },
             {
-              name: "Review volume target",
-              score: 80,
-              gapReasons: [`Target: 50+ total reviews. You have ${totalReviews}.`],
+              name: "Review volume and rating",
+              score: sub.reputationStrength,
+              gapReasons: [
+                `${totalReviews} review${totalReviews === 1 ? "" : "s"} on file, average ${avgRating.toFixed(1)}/5.`,
+              ],
+            },
+            {
+              name: "Profile signals",
+              score: sub.consistency,
+              gapReasons: [
+                hasWebsite ? "A website is on file." : "No website is on file.",
+                "Opening hours and photos are not fetched from Google yet, so they are not scored.",
+              ],
             },
           ]
         : [];

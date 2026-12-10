@@ -179,6 +179,21 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
   const [sendTemplateId, setSendTemplateId] = useState<string | undefined>()
   const [sendContactId, setSendContactId] = useState<string | undefined>()
 
+  // Deep links from the QR page and review-request emails:
+  // /dashboard/whatsapp?tab=automations, ?tab=templates, ?template=<id>
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const requestedTab = params.get("tab")
+    if (requestedTab && TABS.some((item) => item.id === requestedTab)) {
+      setTab(requestedTab as Tab)
+    }
+    const requestedTemplate = params.get("template")
+    if (requestedTemplate) {
+      setSendTemplateId(requestedTemplate)
+      setTab("send")
+    }
+  }, [])
+
   const pendingCodeRef = useRef<string | null>(null)
   const pendingDataRef = useRef<{
     wabaId?: string

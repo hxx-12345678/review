@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import QRCode from "qrcode"
-import { Download, Copy, Link2, QrCode as QrIcon, Smartphone, Loader2, Send, Mail, Nfc } from "lucide-react"
+import { Download, Copy, Link2, QrCode as QrIcon, Smartphone, Loader2, Send, Mail, Nfc, ArrowRight, CheckCircle2, AlertTriangle } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -10,6 +11,47 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
+
+type WaTemplate = {
+  id: string
+  name: string
+  language: string
+  category: string
+  status: string
+  useCase: string | null
+  bodyText: string | null
+  parameterCount: number
+  headerParameterCount: number
+}
+
+type WaOverview = {
+  connection: {
+    displayPhoneNumber: string | null
+    verifiedName: string | null
+    status: string
+    lastError?: string | null
+  } | null
+  templates: WaTemplate[]
+  readiness: { connected: boolean; numberRegistered: boolean; approvedTemplate: boolean }
+  platform?: { configured?: boolean }
+}
+
+type WaSendResult = { ok: boolean; status?: string; messageId?: string; error?: string }
+
+/** Templates whose positional variables we can fill from real data. */
+function isReviewTemplate(template: WaTemplate | undefined | null): boolean {
+  if (!template) return false
+  return (
+    (template.useCase === "REVIEW_REQUEST" || template.useCase === "FEEDBACK") &&
+    template.parameterCount <= 3 &&
+    template.headerParameterCount === 0
+  )
+}
+
+function fillTemplateBody(body: string | null, values: string[]): string {
+  if (!body) return ""
+  return body.replace(/\{\{\s*(\d+)\s*\}\}/g, (_m, index) => values[Number(index) - 1] ?? `{{${index}}}`)
+}
 
 export function QrGenerator({ slug, businessName, businessId }: { slug: string; businessName: string; businessId?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -19,10 +61,24 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
 
   // Custom text triggers for multi-channel collection
   const [smsPhone, setSmsPhone] = useState("")
+  const [contactConsent, setContactConsent] = useState(false)
   const [waPhone, setWaPhone] = useState("")
   const [emailAddr, setEmailAddr] = useState("")
   const [sendingSms, setSendingSms] = useState(false)
   const [sendingEmail, setSendingEmail] = useState(false)
+
+  // WhatsApp Business (WABA) sending. This is the tracked path: the message is
+  // sent from the business's own number through Meta, consent is enforced
+  // server-side, and delivery only appears after Meta's webhook reports it.
+  const [waOverview, setWaOverview] = useState<WaOverview | null>(null)
+  const [waLoading, setWaLoading] = useState(false)
+  const [waLoadError, setWaLoadError] = useState<string | null>(null)
+  const [waTemplateId, setWaTemplateId] = useState("")
+  const [waName, setWaName] = useState("")
+  const [waVars, setWaVars] = useState<string[]>([])
+  const [waHeaderVars, setWaHeaderVars] = useState<string[]>([])
+  const [waSending, setWaSending] = useState(false)
+  const [waResult, setWaResult] = useState<WaSendResult | null>(null)
 
   // Sub-QR attribution (Table or Waiter/Staff tracking)
   const [attributionType, setAttributionType] = useState<"general" | "table" | "staff">("general")
@@ -50,12 +106,62 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
 
   const reviewUrl = origin ? `${origin}/r/${slug}${paramString}` : `/r/${slug}${paramString}`
 
+  useEffect(() => {
+    if (!businessId) return
+    let cancelled = false
+    setWaLoading(true)
+    api.v2.whatsapp
+      .overview(businessId)
+      .then((data: any) => {
+        if (cancelled) return
+        setWaOverview(data as WaOverview)
+        setWaLoadError(null)
+      })
+      .catch((err: any) => {
+        if (cancelled) return
+        setWaLoadError(err?.message || "Could not load WhatsApp status")
+      })
+      .finally(() => {
+        if (!cancelled) setWaLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [businessId])
+
+  useEffect(() => {
+    const template = waOverview?.templates.find((t) => t.id === waTemplateId)
+    setWaVars(Array.from({ length: template?.parameterCount ?? 0 }, () => ""))
+    setWaHeaderVars(Array.from({ length: template?.headerParameterCount ?? 0 }, () => ""))
+    setWaResult(null)
+  }, [waTemplateId, waOverview])
+
   function channelUrl(channel: "whatsapp" | "sms" | "email") {
     const channelParams = new URLSearchParams(params)
     channelParams.set("touchpoint", channel)
     const query = channelParams.toString()
     return origin ? `${origin}/r/${slug}?${query}` : `/r/${slug}?${query}`
   }
+
+  const approvedWaTemplates = (waOverview?.templates || [])
+    .filter((template) => template.status === "APPROVED")
+    .sort((a, b) => {
+      const rank = (t: WaTemplate) => (t.useCase === "REVIEW_REQUEST" ? 0 : t.useCase === "FEEDBACK" ? 1 : 2)
+      return rank(a) - rank(b) || a.name.localeCompare(b.name)
+    })
+  const waConnected = Boolean(
+    waOverview?.readiness?.connected && waOverview?.readiness?.numberRegistered,
+  )
+  const selectedWaTemplate = approvedWaTemplates.find((t) => t.id === waTemplateId)
+  const waAutoVars = isReviewTemplate(selectedWaTemplate)
+    ? [waName.trim() || "there", businessName, channelUrl("whatsapp")].slice(
+        0,
+        selectedWaTemplate?.parameterCount ?? 0,
+      )
+    : waVars
+  const waPreviewBody = selectedWaTemplate
+    ? fillTemplateBody(selectedWaTemplate.bodyText, waAutoVars)
+    : ""
 
   useEffect(() => {
     if (canvasRef.current && origin) {
@@ -125,11 +231,17 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
       toast.error("Business not found")
       return
     }
+    if (!contactConsent) {
+      toast.error("Confirm the customer agreed to be contacted first")
+      return
+    }
     setSendingSms(true)
     try {
       await api.communications.sendSms({
         businessId,
-        toPhone: smsPhone.replace(/\D/g, ""),
+        // Keep a leading "+" so international numbers (UK, Canada, Australia, UAE…) parse correctly.
+        toPhone: smsPhone.trim().startsWith("+") ? `+${smsPhone.replace(/\D/g, "")}` : smsPhone.replace(/\D/g, ""),
+        consentConfirmed: true,
       })
       toast.success(`Review request SMS sent to ${smsPhone}`)
       setSmsPhone("")
@@ -140,17 +252,79 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
     }
   }
 
-  function openWhatsAppLink() {
+  async function sendWhatsAppTemplate() {
+    if (!businessId) {
+      toast.error("Business not found")
+      return
+    }
+    if (!waConnected) {
+      toast.error("Connect a WhatsApp Business number first")
+      return
+    }
+    if (!selectedWaTemplate) {
+      toast.error("Choose an approved template")
+      return
+    }
+    if (!waPhone.trim()) {
+      toast.error("Enter the customer's WhatsApp number")
+      return
+    }
+    if (!contactConsent) {
+      toast.error("Confirm the customer agreed to receive WhatsApp messages first")
+      return
+    }
+    if (waAutoVars.some((value) => !value.trim())) {
+      toast.error("Fill in every template variable before sending")
+      return
+    }
+    if (waHeaderVars.some((value) => !value.trim())) {
+      toast.error("Fill in the template header variable before sending")
+      return
+    }
+
+    setWaSending(true)
+    setWaResult(null)
+    try {
+      const res = await api.v2.whatsapp.send({
+        businessId,
+        phone: waPhone.trim(),
+        name: waName.trim() || undefined,
+        consentConfirmed: true,
+        consentSource: "qr_page",
+        consentNote: "Owner confirmed the customer agreed to a review request",
+        templateId: selectedWaTemplate.id,
+        variables: waAutoVars,
+        headerVariables: waHeaderVars,
+      })
+      const message = (res as any)?.message
+      setWaResult({
+        ok: true,
+        status: message?.status || "SENT",
+        messageId: message?.metaMessageId || undefined,
+      })
+      toast.success("Accepted by Meta — delivery shows after the webhook confirms it")
+      setWaPhone("")
+    } catch (err: any) {
+      setWaResult({ ok: false, error: err.message || "Failed to send WhatsApp message" })
+      toast.error(err.message || "Failed to send WhatsApp message")
+    } finally {
+      setWaSending(false)
+    }
+  }
+
+  function openWhatsAppFallback() {
     if (!waPhone.trim()) {
       toast.error("Please enter a phone number")
       return
     }
-    // Clean phone number
+    // Fallback only: this opens WhatsApp from whatever number is signed in on
+    // this device. Nothing is sent from the business WABA, consent is not
+    // recorded, and there is no delivery tracking.
     const cleanedPhone = waPhone.replace(/\D/g, "")
     const whatsappUrl = channelUrl("whatsapp")
     const text = encodeURIComponent(`Hi! We would love to hear your feedback on your recent visit to ${businessName}. Please take 1 minute to share it here: ${whatsappUrl}`)
     window.open(`https://wa.me/${cleanedPhone}?text=${text}`, "_blank", "noopener,noreferrer")
-    toast.success("WhatsApp web redirect opened successfully")
+    toast.info("Opened WhatsApp on this device — this chat is not logged or tracked by BEYONDVYU")
   }
 
   async function triggerEmailLink() {
@@ -162,11 +336,16 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
       toast.error("Business not found")
       return
     }
+    if (!contactConsent) {
+      toast.error("Confirm the customer agreed to be contacted first")
+      return
+    }
     setSendingEmail(true)
     try {
       await api.communications.sendEmail({
         businessId,
         toEmail: emailAddr,
+        consentConfirmed: true,
       })
       toast.success(`Review request email sent to ${emailAddr}`)
       setEmailAddr("")
@@ -293,6 +472,20 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
 
       {/* Multi-channel Customer Triggers */}
       <div className="space-y-6">
+        <label className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-primary"
+            checked={contactConsent}
+            onChange={(e) => setContactConsent(e.target.checked)}
+          />
+          <span className="text-muted-foreground">
+            <span className="font-medium text-foreground">This customer agreed to hear from us.</span>{" "}
+            Texts and emails are only for customers who gave you their number or email and agreed to be contacted.
+            US/Canada texts include &ldquo;Reply STOP to opt out&rdquo;, and each customer gets at most one request every 30 days.
+            WhatsApp messages are sent only with consent, use an approved template, and are blocked for anyone who opted out.
+          </span>
+        </label>
         <Card className="p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Smartphone className="size-5 text-indigo-500" />
@@ -303,7 +496,7 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
             <div className="flex gap-2">
               <Input
                 id="sms-phone"
-                placeholder="+15550199"
+                placeholder="+1 512 555 0199"
                 value={smsPhone}
                 onChange={(e) => setSmsPhone(e.target.value)}
               />
@@ -315,24 +508,204 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
         </Card>
 
         <Card className="p-6 space-y-4">
-          <div className="flex items-center gap-2">
-            <WhatsAppIcon className="size-5 text-[#25D366]" />
-            <h2 className="font-semibold text-foreground">Share via WhatsApp</h2>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="wa-phone">Customer WhatsApp Number</Label>
-            <div className="flex gap-2">
-              <Input
-                id="wa-phone"
-                placeholder="15550199"
-                value={waPhone}
-                onChange={(e) => setWaPhone(e.target.value)}
-              />
-              <Button onClick={openWhatsAppLink} variant="outline" className="shrink-0 flex gap-2">
-                Open Chat
-              </Button>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <WhatsAppIcon className="size-5 text-[#25D366]" />
+              <div>
+                <h2 className="font-semibold text-foreground">WhatsApp review request</h2>
+                <p className="text-xs text-muted-foreground">Sent from your own WhatsApp Business number</p>
+              </div>
             </div>
+            <Link
+              href="/dashboard/whatsapp"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
+            >
+              WhatsApp hub
+              <ArrowRight className="size-3.5" />
+            </Link>
           </div>
+
+          {waLoading && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              Checking your WhatsApp connection…
+            </div>
+          )}
+
+          {!waLoading && !waConnected && (
+            <div className="rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+              <div className="flex gap-2">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <div className="space-y-1.5">
+                  <p className="font-medium">
+                    {waLoadError ? "Could not check your WhatsApp status" : "No WhatsApp Business number connected"}
+                  </p>
+                  <p>
+                    {waLoadError ||
+                      "Connect your own WhatsApp Business Account and get a review-request template approved to send tracked review requests. Meta bills message fees directly to you."}
+                  </p>
+                  <Link href="/dashboard/whatsapp" className="inline-flex items-center gap-1 font-semibold text-amber-900 underline dark:text-amber-100">
+                    {waLoadError ? "Open WhatsApp hub" : "Connect WhatsApp"}
+                    <ArrowRight className="size-3.5" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {waConnected && (
+            <>
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <p className="flex items-center gap-1.5 font-medium">
+                  <CheckCircle2 className="size-4" />
+                  Sending from {waOverview?.connection?.displayPhoneNumber || waOverview?.connection?.verifiedName || "your connected number"}
+                </p>
+                <p className="mt-1">
+                  Consent is checked before every send. Meta charges message fees directly to your account — BEYONDVYU never marks them up.
+                </p>
+              </div>
+
+              {approvedWaTemplates.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No approved templates yet.{" "}
+                  <Link href="/dashboard/whatsapp?tab=templates" className="font-medium text-primary hover:underline">
+                    Sync your Meta templates
+                  </Link>{" "}
+                  — you need one APPROVED Utility template before a review request can be sent outside the 24-hour service window.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="wa-template">Approved template</Label>
+                    <select
+                      id="wa-template"
+                      value={waTemplateId}
+                      onChange={(e) => setWaTemplateId(e.target.value)}
+                      className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                    >
+                      <option value="">Choose a template</option>
+                      {approvedWaTemplates.map((template) => (
+                        <option key={template.id} value={template.id}>
+                          {template.name} · {template.category}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] text-muted-foreground">
+                      Only templates Meta has approved are listed. Review-request templates are filled with the customer name, business name, and your tracked review link.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Input
+                      placeholder="Customer name (optional)"
+                      value={waName}
+                      maxLength={100}
+                      onChange={(e) => setWaName(e.target.value)}
+                    />
+                    <Input
+                      id="wa-phone"
+                      placeholder="WhatsApp number, with country code"
+                      value={waPhone}
+                      onChange={(e) => setWaPhone(e.target.value)}
+                    />
+                  </div>
+
+                  {waHeaderVars.map((value, index) => (
+                    <Input
+                      key={`wa-header-${index}`}
+                      placeholder={`Header text {{${index + 1}}}`}
+                      value={value}
+                      maxLength={300}
+                      onChange={(e) =>
+                        setWaHeaderVars((current) => current.map((v, i) => (i === index ? e.target.value : v)))
+                      }
+                    />
+                  ))}
+
+                  {selectedWaTemplate && !isReviewTemplate(selectedWaTemplate) &&
+                    waAutoVars.map((value, index) => (
+                      <Input
+                        key={`wa-var-${index}`}
+                        placeholder={`Variable {{${index + 1}}}`}
+                        value={value}
+                        maxLength={1000}
+                        onChange={(e) =>
+                          setWaVars((current) => current.map((v, i) => (i === index ? e.target.value : v)))
+                        }
+                      />
+                    ))}
+
+                  {waPreviewBody && (
+                    <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs">
+                      <p className="font-medium text-foreground">Message preview</p>
+                      <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{waPreviewBody}</p>
+                    </div>
+                  )}
+
+                  {waResult && (
+                    <div
+                      className={`rounded-lg border p-3 text-xs ${
+                        waResult.ok
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200"
+                          : "border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
+                      }`}
+                    >
+                      {waResult.ok ? (
+                        <>
+                          <p className="font-medium">
+                            Accepted by Meta{waResult.status ? ` — status ${waResult.status}` : ""}.
+                          </p>
+                          <p className="mt-1">
+                            Delivery and read status appear only after Meta&apos;s webhook reports DELIVERED or READ. An accepted request is not proof of delivery.
+                          </p>
+                          {waResult.messageId && (
+                            <p className="mt-1 break-all font-mono text-[10px] opacity-80">Message id: {waResult.messageId}</p>
+                          )}
+                        </>
+                      ) : (
+                        <p>{waResult.error}</p>
+                      )}
+                    </div>
+                  )}
+
+                  <Button
+                    onClick={sendWhatsAppTemplate}
+                    disabled={waSending || !selectedWaTemplate}
+                    className="w-full"
+                  >
+                    {waSending ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Send className="size-4" />
+                    )}
+                    {waSending ? "Sending…" : "Send WhatsApp template"}
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+
+          <details className="rounded-lg border border-border bg-muted/30 p-3 text-xs">
+            <summary className="cursor-pointer font-medium text-foreground">
+              No WhatsApp API access? Open a WhatsApp chat instead
+            </summary>
+            <p className="mt-2 text-muted-foreground">
+              This opens WhatsApp on this device with a pre-filled message. It uses whatever number is signed in here, not
+              your business WABA. Consent is not recorded, the message is not logged in WhatsApp automation, and no delivery
+              status is available.
+            </p>
+            <Button onClick={openWhatsAppFallback} variant="outline" size="sm" className="mt-2">
+              Open WhatsApp chat
+            </Button>
+          </details>
+
+          <Link
+            href="/dashboard/whatsapp?tab=automations"
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            Automate review requests after every visit
+            <ArrowRight className="size-3.5" />
+          </Link>
         </Card>
 
         <Card className="p-6 space-y-4">

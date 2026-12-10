@@ -102,6 +102,13 @@ export function FeedbackInbox({ businessId }: { businessId: string }) {
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
 
+  // Deep links from the reputation page: /dashboard/inbox?maxRating=2
+  useEffect(() => {
+    const maxRating = Number(new URLSearchParams(window.location.search).get("maxRating"))
+    if (maxRating === 2) setRatingFilter("dissatisfied")
+    else if (maxRating === 3) setRatingFilter("neutral")
+  }, [])
+
   // Debounce typing so each keystroke does not hit the API.
   useEffect(() => {
     const timer = setTimeout(() => {

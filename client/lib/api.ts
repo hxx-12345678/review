@@ -95,6 +95,91 @@ async function request<T>(path: string, options: RequestInit & { timeoutMs?: num
   return res.json();
 }
 
+export interface ReputationRatingSummary {
+  total: number
+  average: number | null
+  distribution: { stars: number; count: number; pct: number }[]
+  positive: number
+  neutral: number
+  negative: number
+  last30: number
+  previous30: number
+  velocityChangePct: number | null
+  mostRecentAt: string | null
+  daysSinceMostRecent: number | null
+}
+
+export interface ReputationFollowUp {
+  id: string
+  tone: "urgent" | "attention" | "info"
+  title: string
+  detail: string
+  href: string
+  actionLabel: string
+}
+
+export interface ReputationOverview {
+  business: {
+    id: string
+    name: string
+    slug: string
+    location: string | null
+    industry: string
+    website: string | null
+  }
+  windowDays: number
+  generatedAt: string
+  ratings: {
+    combined: ReputationRatingSummary
+    feedback: ReputationRatingSummary
+    google: ReputationRatingSummary
+  }
+  responses: {
+    google: {
+      total: number
+      replied: number
+      needsReply: number
+      responseRatePct: number | null
+      oldestWaitingDays: number | null
+      medianResponseHours: number | null
+      medianResponseReason: string
+    }
+    feedback: {
+      total: number
+      replied: number
+      needsFollowUp: number
+      lowRatingUnresolved: number
+      responseRatePct: number | null
+      medianResponseHours: number | null
+      medianResponseReason: string
+    }
+  }
+  requests: {
+    sent: number
+    byChannel: { email: number; sms: number; whatsapp: number }
+    whatsappStatus: { sent: number; delivered: number; read: number; failed: number }
+    matchedFeedback: number
+    matchRatePct: number | null
+    note: string
+  }
+  themes: {
+    summary: string
+    praises: { phrase: string; count: number }[]
+    complaints: { phrase: string; count: number }[]
+    analysedReviews: number
+  }
+  google: {
+    connected: boolean
+    locationId: string | null
+    reviewsSynced: number
+    lastReviewAt: string | null
+    lastSyncedAt: string | null
+  }
+  aiVisibility: { id: string; score: number; shareSlug: string; createdAt: string } | null
+  followUps: ReputationFollowUp[]
+  methodology: { sources: string[]; excluded: string[] }
+}
+
 export const api = {
   auth: {
     signup: (data: { email: string; password: string; name?: string }) =>
@@ -319,13 +404,17 @@ export const api = {
     share: (shareSlug: string) => fetch(`${API_URL}/ai/visibility-check/share/${shareSlug}`).then((r) => r.json() as Promise<{ check: any }>),
     fix: (id: string, fixIndex: number) => request<{ check: any }>(`/ai/visibility-check/${id}/fix`, { method: "POST", body: JSON.stringify({ fixIndex }) }),
   },
+  reputation: {
+    overview: (businessId: string, days = 90) =>
+      request<ReputationOverview>(`/reputation/overview/${businessId}?days=${days}`),
+  },
   communications: {
-    sendEmail: (data: { businessId: string; toEmail: string; customMessage?: string }) =>
+    sendEmail: (data: { businessId: string; toEmail: string; customMessage?: string; consentConfirmed: true }) =>
       request<{ success: boolean; message: string }>("/communications/send-email", {
         method: "POST",
         body: JSON.stringify(data),
       }),
-    sendSms: (data: { businessId: string; toPhone: string; customMessage?: string }) =>
+    sendSms: (data: { businessId: string; toPhone: string; customMessage?: string; consentConfirmed: true }) =>
       request<{ success: boolean; message: string }>("/communications/send-sms", {
         method: "POST",
         body: JSON.stringify(data),
