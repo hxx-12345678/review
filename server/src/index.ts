@@ -477,10 +477,14 @@ app.use(sanitizeInput);
 app.use(apiLimiter);
 
 app.get("/api/health", (_req, res) => {
+  const email = getEmailProviderStatus();
   res.json({
     status: "ok",
     timestamp: new Date().toISOString(),
     commit: process.env.RENDER_GIT_COMMIT || null,
+    // Non-sensitive deployment signal: whether mail can be sent and over which
+    // channel. Never includes the sender, keys or missing variable values.
+    email: { configured: email.configured, provider: email.provider },
   });
 });
 

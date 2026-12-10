@@ -74,7 +74,7 @@ The server prints the resolved provider and sender at boot, and prints the **nam
 ## Checking platform status
 
 
-- `GET /api/health` still covers process health; email is deliberately not a readiness probe (a mail outage should not take the app down).
+- `GET /api/health` still covers process health and now includes `email.configured` and `email.provider` (never the sender or keys). Email is deliberately not a readiness probe, so a mail outage cannot take the app down.
 - In code, `getEmailProviderStatus()` returns the provider, sender, and missing env var **names** — never values.
 - Failures log `context`, `provider` and `error` only; message bodies, recipients and credentials are never logged.
 
