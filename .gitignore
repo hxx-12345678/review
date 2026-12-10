@@ -16,3 +16,17 @@ server/uploads/*
 keychain-credential-storage/
 keychain-credential-storage.zip
 industry_check.js
+
+# Generated prospect lists (contain third-party contact data)
+server/leads/
+lead-engine/
+
+# Local research scratch — never shipped
+research-findings.md
+transcript.md
+tools.txt
+client/app/dashboard/billing/page_rbi_section.txt
+server/food-businesses-contacts.csv
+server/food-businesses-research.txt
+server/food-from-contacts.csv
+server/food-from-leads.csv

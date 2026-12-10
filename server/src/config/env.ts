@@ -14,6 +14,19 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional().default(""),
   SMTP_PASS: z.string().optional().default(""),
   SMTP_FROM: z.string().optional().default("noreply@beyondvyu.com"),
+  // Transactional email. Brevo is the supported provider; keep the generic
+  // SMTP_* block as the legacy fallback.
+  // auto = Brevo API key → Brevo SMTP key → SMTP_*.
+  EMAIL_PROVIDER: z.enum(["auto", "brevo-api", "brevo-smtp", "smtp"]).optional().default("auto"),
+  BREVO_API_KEY: z.string().optional().default(""),
+  BREVO_SMTP_HOST: z.string().optional().default("smtp-relay.brevo.com"),
+  BREVO_SMTP_PORT: z.coerce.number().optional().default(587),
+  // The SMTP relay login and the SMTP key — not the API key.
+  BREVO_SMTP_USER: z.string().optional().default(""),
+  BREVO_SMTP_PASS: z.string().optional().default(""),
+  // Must be a sender or domain verified in Brevo, otherwise Brevo rejects sends.
+  BREVO_SENDER_EMAIL: z.string().optional().default(""),
+  BREVO_SENDER_NAME: z.string().optional().default("BEYONDVYU"),
   FRONTEND_URL: z.string().default("http://localhost:3000"),
   SMS_API_KEY: z.string().optional().default(""),
   SMS_SENDER_ID: z.string().optional().default(""),
@@ -61,6 +74,15 @@ const envSchema = z.object({
   AI_PRIVACY_STRICT: z
     .preprocess((v) => v === "true" || v === true, z.boolean())
     .default(false),
+  // Full customer-voice review drafts (/api/ai/generate-review, /api/reviews/generate-draft).
+  // Off by default: Google treats business-proposed review text as a policy risk and the
+  // product promises customers write their own words. Talking points stay available.
+  // Customer review writing help (drafts from the customer's own input, voice tidy-up).
+  // On unless explicitly set to "false".
+  AI_REVIEW_DRAFTS_ENABLED: z.preprocess((v) => !(v === "false" || v === false), z.boolean()),
+  // Owner-generated first-person review text for a customer (dashboard). Off: a business
+  // writing its customers' reviews is what the FTC review rule and Google policy prohibit.
+  OWNER_REVIEW_DRAFTS_ENABLED: z.preprocess((v) => v === "true" || v === true, z.boolean()),
   AI_REDACT_PII: z
     .preprocess((v) => (v === "false" || v === false ? false : true), z.boolean())
     .default(true),
