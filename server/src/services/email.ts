@@ -21,10 +21,13 @@ export async function sendFeedbackNotification(
   userId: string,
   businessName: string,
   rating: number,
-  details?: { comment?: string; customerName?: string; purchaseInfo?: string }
+  details?: { comment?: string; customerName?: string; purchaseInfo?: string },
+  /** Business-level routing address. Falls back to the owner's account email. */
+  toEmailOverride?: string | null
 ) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user?.email) return;
+  const toEmail = toEmailOverride?.trim() || user?.email;
+  if (!toEmail) return;
 
   const isUrgent = rating <= 2;
   const locSuffix = details?.purchaseInfo ? ` [${details.purchaseInfo}]` : "";
@@ -62,7 +65,7 @@ export async function sendFeedbackNotification(
   `;
 
   const result = await deliverEmail({
-    to: user.email,
+    to: toEmail,
     subject,
     html,
     tags: isUrgent ? ["feedback", "urgent"] : ["feedback"],

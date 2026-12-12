@@ -616,8 +616,8 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
       {!isConnected ? (
         <Card className="border-dashed border-2 shadow-xs">
           <CardContent className="py-12 text-center space-y-4 max-w-md mx-auto">
-            <div className="size-14 rounded-3xl bg-[#25D366] text-white flex items-center justify-center text-3xl mx-auto shadow-sm">
-              💬
+            <div className="size-14 rounded-3xl bg-[#25D366] text-white flex items-center justify-center mx-auto shadow-sm">
+              <WhatsAppIcon className="size-7" />
             </div>
             <div>
               <h3 className="text-base font-bold text-foreground">

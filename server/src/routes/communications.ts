@@ -413,7 +413,10 @@ router.post("/whatsapp-report", authRequired, async (req: AuthRequest, res: Resp
         userId: req.userId!,
         businessId: business.id,
         action: data.test ? (deliveredVia === "whatsapp" ? "whatsapp_report_test" : "whatsapp_report_preview") : "whatsapp_report_saved",
-        details: { frequency: data.frequency, days, totalFeedback, avgRating, velocityPerMonth, conversion, unresolved, ownerPhone: ownerPhoneE164 ? "***" : null, deliveredVia, messageId: delivery.messageId ?? null },
+        // The owner's own number is stored so the settings form can show it
+        // again on reload (it is the same number already kept on their contact
+        // record). It is never exposed on a public route.
+        details: { frequency: data.frequency, days, totalFeedback, avgRating, velocityPerMonth, conversion, unresolved, ownerPhone: ownerPhoneE164, deliveredVia, messageId: delivery.messageId ?? null },
       },
     });
 

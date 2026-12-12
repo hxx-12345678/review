@@ -36,6 +36,7 @@ export function WhatsAppReportCard({ businessId }: Props) {
         setConfigured(s.whatsappConfigured)
         setConfiguredReason(s.whatsappReason ?? null)
         setDeliveredVia(s.deliveredVia)
+        if (s.ownerPhone) setOwnerPhone(s.ownerPhone)
         if (s.preference === "weekly" || s.preference === "monthly") {
           setEnabled(true)
           setFrequency(s.preference)
@@ -125,7 +126,8 @@ export function WhatsAppReportCard({ businessId }: Props) {
           <CardTitle>WhatsApp Reputation Pulse</CardTitle>
         </div>
         <CardDescription>
-          Weekly digest: feedback volume, review velocity, rating change, top praise/issues, follow-ups.
+          {enabled ? (frequency === "weekly" ? "Weekly" : "Monthly") : "Weekly or monthly"} digest: feedback
+          volume, review velocity, rating change, top praise/issues, follow-ups.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -158,7 +160,7 @@ export function WhatsAppReportCard({ businessId }: Props) {
             onChange={(e) => setEnabled(e.target.checked)}
             className="size-4 rounded border-gray-300 text-primary focus:ring-primary"
           />
-          <span className="text-sm font-medium text-foreground">Save weekly/monthly digest preference</span>
+          <span className="text-sm font-medium text-foreground">Send me the digest on WhatsApp</span>
         </label>
         <p className="text-[11px] text-muted-foreground">
           This release saves the preference and lets you send a test digest through an approved Meta

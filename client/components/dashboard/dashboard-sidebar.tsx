@@ -43,7 +43,7 @@ const NAV_GROUPS: { label?: string; items: NavItem[] }[] = [
   {
     label: "WhatsApp automation",
     items: [
-      { href: "/dashboard/whatsapp", label: "WhatsApp workspace", icon: WhatsAppIcon, badge: "Core" },
+      { href: "/dashboard/whatsapp", label: "WhatsApp workspace", icon: WhatsAppIcon },
     ],
   },
   {

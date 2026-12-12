@@ -947,7 +947,7 @@ function BillingPage() {
                 : 0;
               const isDowngrade = hasSubscription && !isCurrentPlan && plan.price < currentMonthly;
               return (
-                <Card key={plan.id} className={cn(isCurrentPlan && "border-primary ring-1 ring-primary")}>
+                <Card key={plan.id} className={cn("h-full", isCurrentPlan && "border-primary ring-1 ring-primary")}>
                   <CardHeader>
                     <div className="flex items-center justify-between">
                       <CardTitle className="text-base">{plan.name.replace(/ \(Monthly\)$/, "")}</CardTitle>
@@ -959,8 +959,8 @@ function BillingPage() {
                     </div>
                     <CardDescription>{plan.description}</CardDescription>
                   </CardHeader>
-                  <CardContent>
-                    <div className="mb-3 grid grid-cols-2 gap-2">
+                  <CardContent className="flex flex-1 flex-col">
+                    <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div className="rounded-lg bg-primary/5 px-3 py-2 text-sm">
                         <p className="font-semibold">{creditsLabel(plan.creditsLimit)}</p>
                         <p className="text-[11px] text-muted-foreground">Included each month</p>
@@ -986,7 +986,7 @@ function BillingPage() {
                       disabled={isCurrentPlan || subscribing || changingPlan}
                       onClick={() => hasSubscription ? handleChangePlan(plan.id) : handleSubscribeClick(plan.id)}
                     >
-                      {subscribing || changingPlan ? (
+                      {subscribing && selectedMonthlyPlan?.id === plan.id ? (
                         <Loader2 className="size-4 animate-spin" />
                       ) : isCurrentPlan ? (
                         "Current plan"

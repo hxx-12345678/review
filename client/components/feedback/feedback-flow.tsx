@@ -950,6 +950,12 @@ function ReviewStep({
   const [generatingReview, setGeneratingReview] = useState(false)
   const [reviewGenerated, setReviewGenerated] = useState(false)
   const [draftLength, setDraftLength] = useState<"short" | "detailed">("short")
+  // A length change that would replace the customer's own edits waits for an
+  // explicit choice instead of silently doing nothing (or silently overwriting).
+  const [pendingLength, setPendingLength] = useState<"short" | "detailed" | null>(null)
+  const [draftNudge, setDraftNudge] = useState("")
+  // Sequence number of the latest draft request: stale responses are ignored.
+  const requestSeqRef = useRef(0)
   const [tidying, setTidying] = useState(false)
   const [undoText, setUndoText] = useState<string | null>(null)
   const [talkingPointsExpanded, setTalkingPointsExpanded] = useState(!AI_REVIEW_DRAFTS_ENABLED)
@@ -996,21 +1002,36 @@ function ReviewStep({
     return data as { review?: string; provider?: string }
   }
 
-  /** Draft from the customer's own notes + ticked options. */
-  async function performGenerateReview(isRegenerate = false, length = draftLength) {
+  /**
+   * Draft from the customer's own notes + ticked options.
+   * Requests are sequenced so a slow earlier draft can never overwrite a newer one.
+   */
+  async function performGenerateReview(
+    isRegenerate = false,
+    length = draftLength,
+    opts: { keepUndo?: boolean } = {},
+  ) {
     if (!AI_REVIEW_DRAFTS_ENABLED || !hasInput) return
+    const seq = ++requestSeqRef.current
+    const previous = customerReview
     setGeneratingReview(true)
+    setDraftNudge("")
     try {
       const data = await callReviewHelp({ mode: "draft", length, highlights: customerWords, regenerate: isRegenerate })
+      if (seq !== requestSeqRef.current) return
       if (data.review) {
         userEditedRef.current = false
         setDictated(false)
-        setUndoText(null)
+        if (!opts.keepUndo) setUndoText(null)
         onReviewChange(data.review)
         setReviewGenerated(true)
         lastGeneratedRef.current = inputFingerprint(length)
+        if (length === "detailed" && data.review.trim() === previous.trim()) {
+          setDraftNudge(t("reviewNoMoreDetail", "We could not add more detail from what you gave us. Add one thing you noticed, then try again."))
+        }
       }
     } catch (err: any) {
+      if (seq !== requestSeqRef.current) return
       if (err?.code !== "NEED_CUSTOMER_INPUT" && err?.code !== "REVIEW_DRAFTS_DISABLED") handleAiError(err)
       // Never leave a blank box — but only ever use the customer's own words and ticks.
       if (!userEditedRef.current) {
@@ -1019,10 +1040,13 @@ function ReviewStep({
           onReviewChange(fallback)
           setReviewGenerated(true)
           lastGeneratedRef.current = inputFingerprint(length)
+          if (length === "detailed" && fallback.trim() === previous.trim()) {
+            setDraftNudge(t("reviewNoMoreDetail", "We could not add more detail from what you gave us. Add one thing you noticed, then try again."))
+          }
         }
       }
     } finally {
-      setGeneratingReview(false)
+      if (seq === requestSeqRef.current) setGeneratingReview(false)
     }
   }
 
@@ -1066,9 +1090,26 @@ function ReviewStep({
 
   function chooseLength(length: "short" | "detailed") {
     if (length === draftLength) return
+    setDraftNudge("")
+    // The customer's own edits are never replaced without an explicit choice.
+    if (hasInput && userEditedRef.current) {
+      setPendingLength(length)
+      return
+    }
     setDraftLength(length)
-    // Re-draft in the new length unless the customer has already written their own text.
-    if (!userEditedRef.current && hasInput) performGenerateReview(false, length)
+    if (hasInput) {
+      setUndoText(customerReview)
+      performGenerateReview(false, length, { keepUndo: true })
+    }
+  }
+
+  function confirmPendingLength() {
+    if (!pendingLength) return
+    const length = pendingLength
+    setPendingLength(null)
+    setDraftLength(length)
+    setUndoText(customerReview)
+    performGenerateReview(false, length, { keepUndo: true })
   }
 
   // First draft: as soon as the step opens, if the customer gave us something to work with.
@@ -1135,6 +1176,8 @@ function ReviewStep({
             onChange={(e) => {
               userEditedRef.current = true
               setUndoText(null)
+              setPendingLength(null)
+              setDraftNudge("")
               onReviewChange(e.target.value)
             }}
             placeholder={
@@ -1199,7 +1242,7 @@ function ReviewStep({
               onClick={() => {
                 onReviewChange(undoText)
                 setUndoText(null)
-                setDictated(true)
+                setDictated(false)
               }}
               className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
             >
@@ -1208,7 +1251,7 @@ function ReviewStep({
           )}
           {hasInput && !showTidy && (
             <>
-              <div className="inline-flex rounded-lg border border-border p-0.5" role="group" aria-label={t("reviewLength", "Length")}>
+              <div className="inline-flex rounded-lg border border-border p-0.5" role="group" aria-label={t("reviewLength", "Length")} aria-busy={generatingReview}>
                 {(["short", "detailed"] as const).map((len) => (
                   <button
                     key={len}
@@ -1243,6 +1286,37 @@ function ReviewStep({
             </>
           )}
         </div>
+      )}
+
+      {pendingLength && (
+        <div
+          className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2"
+          role="status"
+        >
+          <span className="text-xs text-muted-foreground">
+            {pendingLength === "detailed"
+              ? t("reviewReplaceEditsDetailed", "Replace your edits with a more detailed draft?")
+              : t("reviewReplaceEditsShort", "Replace your edits with a shorter draft?")}
+          </span>
+          <Button type="button" size="sm" className="h-7 px-2.5 text-xs" onClick={confirmPendingLength} disabled={busy}>
+            {t("reviewReplace", "Replace")}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2.5 text-xs"
+            onClick={() => setPendingLength(null)}
+          >
+            {t("reviewKeepEdits", "Keep my edits")}
+          </Button>
+        </div>
+      )}
+
+      {draftNudge && (
+        <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300" role="status">
+          {draftNudge}
+        </p>
       )}
 
       {AI_REVIEW_DRAFTS_ENABLED && draftLength === "detailed" && thinInput && hasInput && !userEditedRef.current && (

@@ -15,6 +15,7 @@ interface Business {
   phoneNumber: string | null;
   website: string | null;
   promptTopics: string[];
+  notificationEmail?: string | null;
   createdAt: string;
   country?: string;
   currency?: string;

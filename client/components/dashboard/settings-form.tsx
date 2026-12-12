@@ -126,6 +126,10 @@ export function SettingsForm({ business }: { business: any }) {
   const [website, setWebsite] = useState(business?.website || "")
   const [emailTemplate, setEmailTemplate] = useState(business?.emailTemplate || "")
   const [smsTemplate, setSmsTemplate] = useState(business?.smsTemplate || "")
+  const [notificationEmail, setNotificationEmail] = useState(business?.notificationEmail || "")
+  const [savingNotification, setSavingNotification] = useState(false)
+  const emailTemplateRef = useRef<HTMLTextAreaElement>(null)
+  const smsTemplateRef = useRef<HTMLTextAreaElement>(null)
   // Branding
   const [logoUrl, setLogoUrl] = useState(business?.logoUrl || "")
   const [primaryColor, setPrimaryColor] = useState(business?.primaryColor || "#1c3a35")
@@ -260,8 +264,10 @@ export function SettingsForm({ business }: { business: any }) {
         location: location || undefined,
         phoneNumber: phoneNumber || undefined,
         website: website || undefined,
-        emailTemplate: emailTemplate || undefined,
-        smsTemplate: smsTemplate || undefined,
+        // Send the actual value (including ""): an empty template means "use
+        // the default", so clearing the field must clear the saved template.
+        emailTemplate,
+        smsTemplate,
         // Branding
         logoUrl: finalLogoUrl || undefined,
         primaryColor: primaryColor || undefined,
@@ -281,6 +287,65 @@ export function SettingsForm({ business }: { business: any }) {
     } finally {
       setSaving(false)
     }
+  }
+
+  async function saveTemplates() {
+    if (!business?.id) return
+    setSaving(true)
+    try {
+      await api.businesses.update(business.id, { emailTemplate, smsTemplate })
+      toast.success("Review request templates saved")
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save templates")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function saveNotificationEmail() {
+    if (!business?.id) return
+    const trimmed = notificationEmail.trim()
+    if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      toast.error("Enter a valid email address")
+      return
+    }
+    setSavingNotification(true)
+    try {
+      await api.businesses.update(business.id, { notificationEmail: trimmed })
+      toast.success(trimmed ? "Private feedback will be sent to this address" : "Using your account email")
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save")
+    } finally {
+      setSavingNotification(false)
+    }
+  }
+
+  /** Insert a placeholder at the cursor instead of making owners retype it. */
+  function insertPlaceholder(kind: "email" | "sms", token: string) {
+    const isEmail = kind === "email"
+    const el = isEmail ? emailTemplateRef.current : smsTemplateRef.current
+    const value = isEmail ? emailTemplate : smsTemplate
+    const max = isEmail ? 500 : 300
+    const start = el?.selectionStart ?? value.length
+    const end = el?.selectionEnd ?? value.length
+    const next = (value.slice(0, start) + token + value.slice(end)).slice(0, max)
+    if (isEmail) setEmailTemplate(next)
+    else setSmsTemplate(next)
+    requestAnimationFrame(() => {
+      if (!el) return
+      el.focus()
+      const pos = Math.min(start + token.length, next.length)
+      el.setSelectionRange(pos, pos)
+    })
+  }
+
+  // Sample values for the template preview (static, so server and client render the same).
+  const sampleBusinessName = business?.name || "Your business"
+  const sampleReviewUrl = "https://beyondvyu.com/r/your-business"
+  function previewOf(template: string, fallback: string) {
+    return (template.trim() || fallback)
+      .replace(/\{\{business_name\}\}/g, sampleBusinessName)
+      .replace(/\{\{review_url\}\}/g, sampleReviewUrl)
   }
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -950,11 +1015,22 @@ export function SettingsForm({ business }: { business: any }) {
         </h2>
         <p className="text-sm text-muted-foreground">
           Customize the message sent to customers when requesting reviews via email.
-          Use {"{"}{"{"}business_name{"}"}{"}"} for business name and {"{"}{"{"}review_url{"}"}{"}"} for the review link.
+          Leave it empty to use the default message.
         </p>
         <div className="mt-4 space-y-2">
-          <Label htmlFor="email-template">Email body (max 500 characters)</Label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor="email-template">Email body (max 500 characters)</Label>
+            <div className="flex gap-1.5">
+              <button type="button" onClick={() => insertPlaceholder("email", "{{business_name}}")} className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">
+                {"{{business_name}}"}
+              </button>
+              <button type="button" onClick={() => insertPlaceholder("email", "{{review_url}}")} className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">
+                {"{{review_url}}"}
+              </button>
+            </div>
+          </div>
           <textarea
+            ref={emailTemplateRef}
             id="email-template"
             value={emailTemplate}
             onChange={(e) => setEmailTemplate(e.target.value)}
@@ -963,7 +1039,28 @@ export function SettingsForm({ business }: { business: any }) {
             className="w-full resize-none rounded-lg border border-input bg-transparent p-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             placeholder={`Hi there,\n\nWe'd love to hear your feedback on your recent visit to {{business_name}}.\n\nPlease take 1 minute to share your experience here:\n{{review_url}}\n\nThank you!`}
           />
-          <p className="text-xs text-muted-foreground text-right">{emailTemplate.length}/500</p>
+          <div className="flex items-start justify-between gap-3">
+            <p className={`text-xs ${emailTemplate && !emailTemplate.includes("{{review_url}}") ? "text-amber-600" : "text-muted-foreground"}`}>
+              {emailTemplate && !emailTemplate.includes("{{review_url}}")
+                ? "No {{review_url}} placeholder - customers will not get your review link."
+                : "Preview with sample values:"}
+            </p>
+            <p className={`text-xs text-right tabular-nums ${emailTemplate.length > 450 ? "text-amber-600" : "text-muted-foreground"}`}>{emailTemplate.length}/500</p>
+          </div>
+          <div className="whitespace-pre-wrap rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+            {previewOf(emailTemplate, `Hi there,\n\nWe'd love to hear your feedback on your recent visit to {{business_name}}.\n\nPlease take 1 minute to share your experience here:\n{{review_url}}\n\nThank you!`)}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={saveTemplates} disabled={saving}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+              Save templates
+            </Button>
+            {emailTemplate && (
+              <Button variant="ghost" size="sm" onClick={() => setEmailTemplate("")} className="text-xs text-muted-foreground">
+                Use the default email
+              </Button>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -982,8 +1079,19 @@ export function SettingsForm({ business }: { business: any }) {
           portal before sending, or messages will fail silently at carrier scrubbing.
         </p>
         <div className="mt-4 space-y-2">
-          <Label htmlFor="sms-template">SMS text (max 300 characters)</Label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor="sms-template">SMS text (max 300 characters)</Label>
+            <div className="flex gap-1.5">
+              <button type="button" onClick={() => insertPlaceholder("sms", "{{business_name}}")} className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">
+                {"{{business_name}}"}
+              </button>
+              <button type="button" onClick={() => insertPlaceholder("sms", "{{review_url}}")} className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">
+                {"{{review_url}}"}
+              </button>
+            </div>
+          </div>
           <textarea
+            ref={smsTemplateRef}
             id="sms-template"
             value={smsTemplate}
             onChange={(e) => setSmsTemplate(e.target.value)}
@@ -992,7 +1100,28 @@ export function SettingsForm({ business }: { business: any }) {
             className="w-full resize-none rounded-lg border border-input bg-transparent p-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             placeholder={`Share your feedback about {{business_name}}: {{review_url}}`}
           />
-          <p className="text-xs text-muted-foreground text-right">{smsTemplate.length}/300</p>
+          <div className="flex items-start justify-between gap-3">
+            <p className={`text-xs ${smsTemplate && !smsTemplate.includes("{{review_url}}") ? "text-amber-600" : "text-muted-foreground"}`}>
+              {smsTemplate && !smsTemplate.includes("{{review_url}}")
+                ? "No {{review_url}} placeholder - customers will not get your review link."
+                : "Preview with sample values:"}
+            </p>
+            <p className={`text-xs text-right tabular-nums ${smsTemplate.length > 270 ? "text-amber-600" : "text-muted-foreground"}`}>{smsTemplate.length}/300</p>
+          </div>
+          <div className="break-words rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+            {previewOf(smsTemplate, `Share your feedback about {{business_name}}: {{review_url}}`)}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={saveTemplates} disabled={saving}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+              Save templates
+            </Button>
+            {smsTemplate && (
+              <Button variant="ghost" size="sm" onClick={() => setSmsTemplate("")} className="text-xs text-muted-foreground">
+                Use the default SMS
+              </Button>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -1001,15 +1130,28 @@ export function SettingsForm({ business }: { business: any }) {
       <Card className="p-6">
         <h2 className="font-medium text-foreground">Private feedback routing</h2>
         <p className="text-sm text-muted-foreground">
-          Where unhappy customers&apos; private notes are sent. (Public reviews are never affected.)
+          Where unhappy customers&apos; private notes are emailed. Public reviews are never affected.
+          Every note also stays in your{" "}
+          <a href="/dashboard/inbox" className="text-primary underline underline-offset-2">Inbox</a>.
         </p>
         <div className="mt-5 space-y-2">
           <Label htmlFor="notify">Notification email</Label>
-          <Input id="notify" type="email" defaultValue={business?.user?.email || ""} />
+          <Input
+            id="notify"
+            type="email"
+            value={notificationEmail}
+            onChange={(e) => setNotificationEmail(e.target.value)}
+            placeholder={business?.user?.email || "owner@example.com"}
+            autoComplete="email"
+          />
+          <p className="text-xs text-muted-foreground">
+            Leave empty to use your account email
+            {business?.user?.email ? ` (${business.user.email})` : ""}.
+          </p>
         </div>
         <div className="mt-5">
-          <Button variant="outline" onClick={save}>
-            <Save className="size-4" />
+          <Button variant="outline" onClick={saveNotificationEmail} disabled={savingNotification}>
+            {savingNotification ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
             Save
           </Button>
         </div>
@@ -1023,12 +1165,13 @@ function GoogleAccountSection({ businessId }: { businessId: string }) {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     if (!businessId) return;
     api.googleReviews.status(businessId)
       .then(setStatus)
-      .catch(() => {})
+      .catch((err: any) => setLoadError(err?.message || "Could not load your Google connection status."))
       .finally(() => setLoading(false));
   }, [businessId]);
 
@@ -1089,6 +1232,8 @@ function GoogleAccountSection({ businessId }: { businessId: string }) {
         <div>
           {loading ? (
             <div className="h-10 w-48 animate-pulse rounded-lg bg-muted" />
+          ) : loadError ? (
+            <p className="text-xs text-destructive" role="alert">{loadError}</p>
           ) : status?.connected ? (
             <div className="space-y-3">
               <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm space-y-1">

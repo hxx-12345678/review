@@ -392,7 +392,7 @@ router.post("/submit", authOptional, async (req: AuthRequest, res: Response) => 
       comment: commentDetails,
       customerName: data.customerName || undefined,
       purchaseInfo: contextLabel || undefined,
-    }).catch((err) => {
+    }, business.notificationEmail).catch((err) => {
       console.error("Feedback notification email failure:", err);
     });
 

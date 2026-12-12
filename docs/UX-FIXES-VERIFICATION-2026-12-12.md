@@ -163,6 +163,51 @@ opens `/r/<slug>?demo=false`, revisiting `/onboarding` redirects to `/dashboard`
 instead of re-prompting, and the dashboard lists the new business. `tsc --noEmit`
 clean and `next build` succeeds.
 
+## 4.2 Follow-up pass: review-step length, billing cards, settings sync
+
+### Review step "More detail" (guest flow)
+- **Symptom:** tapping "More detail" sometimes changed only the highlighted button,
+  leaving the draft unchanged; after any edit it never re-drafted, with no feedback.
+- **Cause:** `chooseLength` skipped regeneration whenever `userEditedRef` was set, and
+  concurrent draft requests were not sequenced, so a stale response could win.
+- **Fix:** requests are sequence-guarded; a length change regenerates the draft, keeps
+  the previous text in the existing Undo control, and shows a spinner/busy state. If the
+  customer edited the draft, an explicit inline choice ("Replace your edits with a more
+  detailed draft?" / Replace / Keep my edits) is shown instead of silently doing
+  nothing or silently overwriting. If no more detail can be produced, an inline message
+  says so instead of a no-op.
+- **Guidance applied:** never overwrite user-edited content without confirmation, treat
+  regeneration as a new version with a restore path, and expose regenerating state
+  (Regenerate/retry pattern, https://uxpatternsguide.com/patterns/regenerate-retry).
+- **Verified:** More detail changed the text and the request went to the API; after
+  editing, the confirmation appeared and the edits were kept; a 429 during Replace kept
+  the customer's text (no data loss).
+
+### Sidebar / WhatsApp page
+- Removed the "Core" badge next to "WhatsApp workspace" in the dashboard sidebar.
+- The WhatsApp connect card used a 💬 emoji; it now uses the shared `WhatsAppIcon`.
+
+### Billing plan cards
+- Plan cards are equal-height grid items, but their content did not grow, so each
+  footer button sat at a different height with dead space below. `CardContent` now
+  grows (`flex-1`), the credit/location tiles stack on narrow cards, and the row of
+  plan buttons now shares one bottom line (measured in the browser: all three in a
+  row at the same pixel). The subscribe spinner only shows on the card being charged.
+
+### Settings page sync audit
+| Control | Before | After |
+|---|---|---|
+| Email/SMS template | saved, but clearing the field did not clear it; no preview, no placeholder help, no save of its own | dedicated Save, placeholder insert chips, live preview, missing `{{review_url}}` warning, "use default", clearing now works |
+| Private feedback routing | dead input (defaultValue only, never saved); notifications always went to the account email | wired to `Business.notificationEmail` (new migration) and used by feedback notifications; falls back to the account email; card says notes also stay in the Inbox |
+| WhatsApp Reputation Pulse | owner phone was stored as `***`, so it never came back after reload | the number is stored and reloads; copy reflects the chosen frequency and that automatic delivery is not enabled |
+| Google Reviews integration | status errors were swallowed | an explicit error is shown |
+
+Verification: `tsc --noEmit` clean (client + server), `npm test` exit 0 (44+17 and the
+other suites), `next build` succeeds, and a Playwright run confirmed: sidebar has no
+"Core", WhatsApp page has no 💬, template preview substitutes values, chip inserts,
+template persists and clears, routing email persists, report phone persists, and plan
+buttons align per row.
+
 ## 5. Source ledger
 
 Legal, market and standards citations for the research that drove these decisions are in

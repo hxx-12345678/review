@@ -122,6 +122,9 @@ model Business {
   customReviewTopics String[] @default([])
   emailTemplate      String?
   smsTemplate        String?
+  // Where feedback notifications for this business are sent. Empty = the
+  // owner's account email (the previous behaviour).
+  notificationEmail  String?
 
   // Branding
   logoUrl         String?

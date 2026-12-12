@@ -56,6 +56,7 @@ const updateBusinessSchema = z.object({
   customReviewTopics: z.array(z.string().max(80)).max(20).optional(),
   emailTemplate: z.string().max(500).optional().or(z.literal("")),
   smsTemplate: z.string().max(300).optional().or(z.literal("")),
+  notificationEmail: z.string().email().max(200).optional().or(z.literal("")),
   // Branding
   logoUrl: z.string().url().optional().or(z.literal("")),
   primaryColor: z.string().max(7).optional().or(z.literal("")),
