@@ -23,6 +23,8 @@ export type Currency = "INR" | "USD";
 
 interface PlanItem {
   name: string;
+  slugInr: string;
+  slugUsd: string;
   priceMonthlyINR: number;
   priceAnnualINR: number;
   priceMonthlyUSD: number;
@@ -39,6 +41,8 @@ interface PlanItem {
 const PLANS: PlanItem[] = [
   {
     name: "Free",
+    slugInr: "free",
+    slugUsd: "free",
     priceMonthlyINR: 0,
     priceAnnualINR: 0,
     priceMonthlyUSD: 0,
@@ -56,6 +60,8 @@ const PLANS: PlanItem[] = [
   },
   {
     name: "Starter",
+    slugInr: "starter",
+    slugUsd: "starter-usd",
     priceMonthlyINR: 249,
     priceAnnualINR: 2499,
     priceMonthlyUSD: 29,
@@ -76,6 +82,8 @@ const PLANS: PlanItem[] = [
   },
   {
     name: "Growth",
+    slugInr: "growth",
+    slugUsd: "growth-usd",
     priceMonthlyINR: 499,
     priceAnnualINR: 4999,
     priceMonthlyUSD: 59,
@@ -94,6 +102,8 @@ const PLANS: PlanItem[] = [
   },
   {
     name: "Pro",
+    slugInr: "pro",
+    slugUsd: "pro-usd",
     priceMonthlyINR: 799,
     priceAnnualINR: 7999,
     priceMonthlyUSD: 99,
@@ -112,6 +122,8 @@ const PLANS: PlanItem[] = [
   },
   {
     name: "Restaurant Group",
+    slugInr: "restaurant-group-usd",
+    slugUsd: "restaurant-group-usd",
     priceMonthlyINR: 1999,
     priceAnnualINR: 19999,
     priceMonthlyUSD: 249,
@@ -220,6 +232,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
             <button
               type="button"
               onClick={() => setCurrency("USD")}
+              aria-pressed={isUSD}
               className={cn(
                 "flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-200",
                 isUSD
@@ -233,6 +246,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
             <button
               type="button"
               onClick={() => setCurrency("INR")}
+              aria-pressed={!isUSD}
               className={cn(
                 "flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-200",
                 !isUSD
@@ -257,6 +271,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
           <button
             type="button"
             onClick={() => setBillingCycle("monthly")}
+            aria-pressed={billingCycle === "monthly"}
             className={cn(
               "rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all",
               billingCycle === "monthly"
@@ -269,6 +284,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
           <button
             type="button"
             onClick={() => setBillingCycle("annual")}
+            aria-pressed={billingCycle === "annual"}
             className={cn(
               "flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all",
               billingCycle === "annual"
@@ -346,6 +362,21 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
             periodText = "/ month";
           }
 
+          // Unit price makes the ladder honestly comparable: a 10-location plan
+          // can cost less in total than a smaller specialist plan, and without
+          // this line that difference looks like a pricing mistake.
+          const effectiveMonthly = isFree
+            ? 0
+            : billingCycle === "annual"
+              ? Math.round((isUSD ? p.priceAnnualUSD : p.priceAnnualINR) / 12)
+              : isUSD
+                ? p.priceMonthlyUSD
+                : p.priceMonthlyINR;
+          const perLocation = p.locations > 0 ? Math.round(effectiveMonthly / p.locations) : effectiveMonthly;
+          const perLocationLabel = isUSD
+            ? `$${perLocation.toLocaleString("en-US")}`
+            : `₹${perLocation.toLocaleString("en-IN")}`;
+
           return (
             <div
               key={p.name}
@@ -378,15 +409,18 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
               <p className="mt-2 min-h-8 text-xs text-muted-foreground">{p.tagline}</p>
 
               <div className="mt-3 flex flex-wrap gap-1.5">
-                <Badge variant="secondary" className="gap-1 text-[10px] font-medium">
+                <Badge variant="secondary" className="gap-1 text-[11px] font-medium">
                   <Building2 className="size-3" />
                   {p.locations} {p.locations === 1 ? "location" : "locations"}
                 </Badge>
-                <Badge variant="secondary" className="gap-1 text-[10px] font-medium">
+                <Badge variant="secondary" className="gap-1 text-[11px] font-medium">
                   <Sparkles className="size-3" />
                   {p.credits.toLocaleString()} AI credits
                 </Badge>
               </div>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                {isFree ? "Free forever — no card" : `${perLocationLabel} per location / month (${billingCycle === "annual" ? "annual, monthly equivalent" : "monthly"})`}
+              </p>
 
               <ul className="mt-4 flex-1 space-y-2">
                 {p.features.map((f) => (
@@ -398,7 +432,11 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
               </ul>
 
               <Button
-                render={<Link href="/signup" />}
+                render={
+                  isFree
+                    ? <Link href="/signup" />
+                    : <Link href={`/signup?plan=${isUSD ? p.slugUsd : p.slugInr}`} />
+                }
                 nativeButton={false}
                 variant={p.highlight ? "default" : "outline"}
                 className="mt-6 w-full"

@@ -145,9 +145,39 @@ export default function InsightsPage() {
             ))}
           </div>
           {hasData && (
-            <Button variant="outline" size="sm" className="rounded-xl shrink-0" onClick={() => window.print()}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-xl shrink-0"
+              onClick={() => {
+                if (!data) return
+                // CSV export of the insights for the selected period.
+                const rows: (string | number)[][] = [
+                  ["Period", "Count", "Average rating"],
+                  ...data.trend.map((t) => [t.date, t.count, t.avgRating.toFixed(2)]),
+                  [],
+                  ["Summary", data.summary],
+                  ["Average rating", data.metrics.averageRating.toFixed(2)],
+                  ["Total reviews", data.metrics.totalReviews],
+                  ["Positive %", data.metrics.positivePercent],
+                  ["Neutral %", data.metrics.neutralPercent],
+                  ["Negative %", data.metrics.negativePercent],
+                  ["Growth rate %", data.metrics.growthRate],
+                ];
+                const csv = rows
+                  .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+                  .join("\r\n");
+                const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `insights-${period}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
               <Download className="size-3.5 mr-1.5" />
-              Export Report
+              Export CSV
             </Button>
           )}
         </div>

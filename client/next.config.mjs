@@ -6,9 +6,8 @@ const __dirname = dirname(__filename)
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  // Type checking stays on: `npx tsc --noEmit` is clean in client/ and server/,
+  // so build errors must fail the build instead of being ignored.
   images: {
     unoptimized: true,
   },

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, useMemo, useCallback } from "react";
+import { Suspense, useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Check, Receipt, Loader2, AlertCircle, IndianRupee, Download, ArrowUpDown, Calendar, Building2, ExternalLink, Sparkles, Info } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
@@ -189,6 +189,37 @@ function BillingPage() {
       return () => clearTimeout(timer);
     }
   }, [successMsg]);
+
+  // Arriving from /pricing with ?plan=… (or from signup, which stores the
+  // choice) opens the checkout for that exact plan instead of making the owner
+  // find it again. Runs once, and only when they are not already on it.
+  const deepLinkApplied = useRef(false);
+  useEffect(() => {
+    if (deepLinkApplied.current || loading || plans.length === 0) return;
+    let requested: string | null = searchParams.get("plan");
+    if (!requested) {
+      try {
+        requested = localStorage.getItem("beyondvyu_pending_plan");
+      } catch {
+        requested = null;
+      }
+    }
+    if (!requested) return;
+    deepLinkApplied.current = true;
+    if (subscription && planFamily(subscription.plan.slug) === planFamily(requested)) return;
+    const match = plans.find(
+      (p) => planFamily(p.slug) === planFamily(requested) && p.interval === "month" && p.price > 0,
+    );
+    if (match) {
+      setSelectedMonthlyPlan(match);
+      setConfirmOpen(true);
+    }
+    try {
+      localStorage.removeItem("beyondvyu_pending_plan");
+    } catch {
+      // Nothing to clean up if storage is unavailable.
+    }
+  }, [loading, plans, searchParams, subscription]);
 
   const yearlyPlanPairs = useMemo(() => {
     const pairs: Record<string, { monthly: Plan; yearly: Plan | null }> = {};

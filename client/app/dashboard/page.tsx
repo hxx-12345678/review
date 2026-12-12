@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Building2, QrCode } from "lucide-react";
+import { Building2, QrCode, AlertTriangle, RefreshCw } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -44,6 +44,14 @@ export default function DashboardPage() {
   const [googleReviews, setGoogleReviews] = useState<any[]>([]);
   const [trend, setTrend] = useState<{ day: string; requests: number; reviews: number }[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dataError, setDataError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+
+  function retryDashboardData() {
+    setDataError("");
+    setLoading(true);
+    setReloadKey((k) => k + 1);
+  }
 
   useEffect(() => {
     if (!user && !authLoading) {
@@ -55,6 +63,7 @@ export default function DashboardPage() {
     if (!user || authLoading || bizLoading) return;
     let cancelled = false;
     async function load() {
+      setDataError("");
       try {
         const biz = currentBusiness;
         if (cancelled) return;
@@ -82,15 +91,19 @@ if (!biz) {
           setTrend(trendRes.trend);
           setGoogleReviews(googleRes.reviews || []);
         }
-      } catch {
-        // Handle error
+      } catch (err: any) {
+        if (!cancelled) {
+          // Never render a "zero" dashboard when the data request failed —
+          // zeros look like real business data. Surface the failure instead.
+          setDataError(err?.message || "We could not load your dashboard data.")
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
     load();
     return () => { cancelled = true; };
-  }, [user, authLoading, bizLoading, currentBusiness]);
+  }, [user, authLoading, bizLoading, currentBusiness, reloadKey]);
 
   if (!user) return null;
 
@@ -151,6 +164,32 @@ if (!biz) {
           </Button>
         </div>
       </div>
+    );
+  }
+
+  if (dataError) {
+    return (
+      <>
+        <PageHeader
+          title="Overview"
+          description={`Welcome back — here's how ${currentBusiness?.name || "your business"} is doing.`}
+        />
+        <div className="flex min-h-[50vh] flex-col items-center justify-center gap-5 p-6 text-center" role="alert">
+          <div className="flex size-14 items-center justify-center rounded-full bg-amber-500/10 text-amber-600">
+            <AlertTriangle className="size-7" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">We couldn&apos;t load your dashboard</h2>
+            <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+              {dataError} Nothing has been lost — this view just didn&apos;t load.
+            </p>
+          </div>
+          <Button onClick={retryDashboardData}>
+            <RefreshCw className="size-4" />
+            Try again
+          </Button>
+        </div>
+      </>
     );
   }
 

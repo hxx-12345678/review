@@ -2,19 +2,46 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { saveCookiePreferences, hasCookieConsent, getCookiePreferences } from "@/lib/consent";
 
 type View = "banner" | "customize";
 
+/**
+ * Guest routes opened by a QR code (/r/*), WhatsApp opt-in (/w/*) and shared
+ * cards (/c/*) set no optional cookies, so a fixed consent bar there only
+ * covers the guest's primary button. The banner is suppressed on those routes
+ * and still opens on demand from the footer "Cookie preferences" control.
+ */
+function isGuestRoute(pathname: string | null) {
+  if (!pathname) return false;
+  return pathname.startsWith("/r/") || pathname.startsWith("/w/") || pathname.startsWith("/c/");
+}
+
+/**
+ * Routes that are part of the product itself (auth, onboarding, dashboard,
+ * guest review flows). Those pages set no optional cookies, so the fixed
+ * consent bar is suppressed there as well — a fixed bar that covers the
+ * page's primary action is worse than no bar at all. Marketing pages keep it.
+ */
+function suppressesBanner(pathname: string | null) {
+  if (!pathname) return false;
+  return (
+    isGuestRoute(pathname) ||
+    ["/login", "/signup", "/onboarding", "/dashboard", "/payment"].some((p) => pathname === p || pathname.startsWith(p + "/"))
+  );
+}
+
 export function CookieConsentBanner() {
+  const pathname = usePathname();
   const [visible, setVisible] = useState(false);
   const [view, setView] = useState<View>("banner");
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const consented = hasCookieConsent();
-    if (!consented) {
+    if (!consented && !suppressesBanner(pathname)) {
       timer = setTimeout(() => setVisible(true), 500);
     }
 
@@ -32,7 +59,7 @@ export function CookieConsentBanner() {
       if (timer) clearTimeout(timer);
       window.removeEventListener("beyondvyu:open-cookie-preferences", onOpenPrefs);
     };
-  }, []);
+  }, [pathname]);
 
   const [analytics, setAnalytics] = useState(false);
   const [marketing, setMarketing] = useState(false);

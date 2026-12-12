@@ -32,6 +32,17 @@ export default function SignupPage() {
     }
   }, [user, authLoading, router]);
 
+  // Preserve the plan the visitor picked on /pricing so billing can open the
+  // right checkout after onboarding instead of dropping them on a generic page.
+  useEffect(() => {
+    try {
+      const plan = new URLSearchParams(window.location.search).get("plan");
+      if (plan) localStorage.setItem("beyondvyu_pending_plan", plan);
+    } catch {
+      // Private mode / storage disabled: the visitor can still pick a plan later.
+    }
+  }, []);
+
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">

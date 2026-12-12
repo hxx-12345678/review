@@ -81,7 +81,7 @@ export default async function FeedbackPage({
 
   if (!hasActivePlan) {
     return (
-      <main className="flex min-h-dvh min-w-0 flex-col overflow-hidden bg-muted/40">
+      <main className="flex min-h-dvh min-w-0 flex-col bg-muted/40">
         <NoReviewsScreen
           business={business}
           googleReviewUrl={business.googleReviewUrl || `https://www.google.com/maps/search/${encodeURIComponent(business.name)}`}
@@ -92,7 +92,7 @@ export default async function FeedbackPage({
   }
 
   return (
-    <main className="flex min-h-dvh min-w-0 flex-col overflow-hidden bg-muted/40">
+    <main className="flex min-h-dvh min-w-0 flex-col bg-muted/40">
       <FeedbackFlow business={business} slug={slug} demo={isDemo} table={table} staff={staff} touchpoint={touchpoint} />
     </main>
   )

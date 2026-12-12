@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ArrowRight, ArrowLeft, Check, Plus, X, Search, MapPin, Star, Loader2, AlertCircle, ChevronDown } from "lucide-react"
+import { ArrowRight, ArrowLeft, Check, Copy, Plus, X, Search, MapPin, Star, Loader2, AlertCircle, ChevronDown, QrCode } from "lucide-react"
+import QRCode from "qrcode"
 import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -61,7 +62,60 @@ export function OnboardingWizard({ embedded, onComplete }: {
   const [showManualInput, setShowManualInput] = useState(false)
   const searchAttempted = useRef(false)
 
+  // The business is created only when the owner reaches the final step, so the
+  // "all set" screen can show the real, working link and QR code instead of
+  // describing something that does not exist yet.
+  const [createdBusiness, setCreatedBusiness] = useState<{ id: string; slug: string } | null>(null)
+  const [qrDataUrl, setQrDataUrl] = useState("")
+  const [createError, setCreateError] = useState("")
+  const [copied, setCopied] = useState(false)
+  const stepRef = useRef<HTMLDivElement>(null)
+  const firstRender = useRef(true)
+
+  const appUrl = (
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (typeof window !== "undefined" ? window.location.origin : "")
+  ).replace(/\/$/, "")
+  const reviewLink = createdBusiness ? `${appUrl}/r/${createdBusiness.slug}` : ""
+
   const progress = ((step + 1) / STEPS.length) * 100
+
+  // Move focus to the new step so keyboard and screen-reader users are not
+  // dropped back at the top of the document on every transition.
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false
+      return
+    }
+    stepRef.current?.focus()
+  }, [step])
+
+  useEffect(() => {
+    if (!createdBusiness) return
+    let cancelled = false
+    QRCode.toDataURL(reviewLink, { width: 512, margin: 1 })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url)
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl("")
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [createdBusiness, reviewLink])
+
+  async function copyReviewLink() {
+    if (!reviewLink) return
+    try {
+      await navigator.clipboard.writeText(reviewLink)
+      setCopied(true)
+      toast.success("Review link copied")
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error("Could not copy — select the link and copy it manually")
+    }
+  }
 
   useEffect(() => {
     if (step === 1 && !searchAttempted.current && !selectedPlace && !showManualInput) {
@@ -72,12 +126,6 @@ export function OnboardingWizard({ embedded, onComplete }: {
       }
     }
   }, [step])
-
-  function canAdvance() {
-    if (step === 0) return name.trim().length > 1
-    if (step === 1) return !!industry && !classifying && !!(googleUrl.trim().length > 4 || selectedPlace)
-    return true
-  }
 
   function applyIndustry(nextIndustry: string, opts?: { name?: string; defaultCategoryIds?: string[] }) {
     const option = INDUSTRY_OPTIONS.find((item) => item.value === nextIndustry)
@@ -99,7 +147,31 @@ export function OnboardingWizard({ embedded, onComplete }: {
   }
 
   function next() {
-    if (step < STEPS.length - 1) setStep((s) => s + 1)
+    if (step === 0) {
+      if (name.trim().length < 2) {
+        toast.error("Enter your business name to continue")
+        return
+      }
+      setStep(1)
+      return
+    }
+    if (step === 1) {
+      if (classifying) {
+        toast.error("Hold on — we're still detecting your business type")
+        return
+      }
+      if (!industry) {
+        toast.error("Choose your business type to continue")
+        return
+      }
+      if (!googleUrl.trim() && !selectedPlace) {
+        toast.error("Select your Google listing or paste your review link to continue")
+        return
+      }
+      setStep(2)
+      return
+    }
+    if (step === 2) void createBusiness()
   }
 
   function addTopic() {
@@ -159,13 +231,20 @@ export function OnboardingWizard({ embedded, onComplete }: {
   const [finishing, setFinishing] = useState(false)
   const [duplicateWarning, setDuplicateWarning] = useState<{ matchType: string; business: any; isOwnBusiness: boolean } | null>(null)
 
-  async function finish() {
+  async function createBusiness() {
     if (finishing) return
     if (!industry) {
+      setStep(1)
       toast.error("Choose a business type so we can ask the right feedback questions")
       return
     }
+    if (!name.trim()) {
+      setStep(0)
+      toast.error("Enter your business name")
+      return
+    }
     setFinishing(true)
+    setCreateError("")
     try {
       // Pre-check duplicate via PlaceID to give friendly UX before 409
       if (googlePlaceId.trim()) {
@@ -175,13 +254,15 @@ export function OnboardingWizard({ embedded, onComplete }: {
             const m = dup.matches[0]
             if (m.matchType === "exact_placeid") {
               setDuplicateWarning(m)
-              setFinishing(false)
               return
             }
           }
-        } catch {}
+        } catch {
+          // The duplicate pre-check is advisory only; creation below is the
+          // authoritative guard and still returns a 409 if the listing is taken.
+        }
       }
-      await api.businesses.create({
+      const res = await api.businesses.create({
         name: name.trim(),
         industry,
         googleReviewUrl: googleUrl.trim() || undefined,
@@ -193,14 +274,19 @@ export function OnboardingWizard({ embedded, onComplete }: {
         // Explicit defaults preserve the inferred profile's opt-ins (for
         // example Drinks & Bar for a listing Google types as a bar).
         enabledCategories,
-      });
-      toast.success("Business added");
-      if (onComplete) {
-        onComplete();
-      } else {
-        await refreshBusinesses();
-        router.push("/dashboard");
+      })
+      const created = res?.business
+      if (!created?.id || !created?.slug) {
+        throw new Error("The business was created but no link came back. Reload the dashboard to continue.")
       }
+      setCreatedBusiness({ id: created.id, slug: created.slug })
+      setDuplicateWarning(null)
+      setStep(3)
+      toast.success("Business added")
+      // Do not refresh the business list here: the /onboarding page redirects
+      // to /dashboard as soon as the list updates, which would skip the
+      // "your review page is live" step. The list is refreshed when the
+      // owner explicitly goes to the dashboard.
     } catch (err: any) {
       // Handle backend duplicate guard (409 with code)
       if (err?.code === "PLACEID_ALREADY_OWNED_BY_YOU" || err?.code === "PLACEID_ALREADY_CLAIMED" || err?.status === 409) {
@@ -209,13 +295,26 @@ export function OnboardingWizard({ embedded, onComplete }: {
         try {
           const dup = await api.businesses.checkDuplicate({ placeId: googlePlaceId.trim() })
           if (dup.matches?.[0]) setDuplicateWarning(dup.matches[0])
-        } catch {}
+        } catch {
+          // Showing the conflict is optional; the toast already explains it.
+        }
       } else {
-        toast.error(err.message || "Failed to create business");
+        const message = err?.message || "Could not create your business. Check your connection and try again."
+        setCreateError(message)
+        toast.error(message)
       }
     } finally {
       setFinishing(false)
     }
+  }
+
+  async function goToDashboard() {
+    if (onComplete) {
+      onComplete()
+      return
+    }
+    await refreshBusinesses()
+    router.push("/dashboard")
   }
 
   if (!canAddBusiness && businesses.length > 0) {
@@ -275,6 +374,9 @@ export function OnboardingWizard({ embedded, onComplete }: {
       )}
 
       <div className="mt-8">
+        <p className="sr-only" aria-live="polite">
+          Step {step + 1} of {STEPS.length}: {STEPS[step]}
+        </p>
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>
             Step {step + 1} of {STEPS.length}
@@ -284,7 +386,7 @@ export function OnboardingWizard({ embedded, onComplete }: {
         <Progress value={progress} className="mt-2" />
       </div>
 
-      <div className="mt-10 flex-1">
+      <div ref={stepRef} tabIndex={-1} className="mt-10 flex-1 outline-none">
         {step === 0 && (
           <StepShell title="Tell us about your business" subtitle="We'll use this to find your public Google review link automatically.">
             <div className="space-y-4">
@@ -296,7 +398,7 @@ export function OnboardingWizard({ embedded, onComplete }: {
                   placeholder="e.g. Brightsmile Dental Studio"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && canAdvance() && next()}
+                  onKeyDown={(e) => e.key === "Enter" && next()}
                 />
               </div>
               <div className="space-y-2">
@@ -309,7 +411,7 @@ export function OnboardingWizard({ embedded, onComplete }: {
                   placeholder="e.g. Austin, TX"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && canAdvance() && next()}
+                  onKeyDown={(e) => e.key === "Enter" && next()}
                 />
               </div>
             </div>
@@ -326,7 +428,7 @@ export function OnboardingWizard({ embedded, onComplete }: {
                 <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 p-4">
                   <div className="flex items-center gap-2 text-teal-700 dark:text-teal-300">
                     <Check className="size-5" />
-                    <span className="font-medium">Review link ready</span>
+                    <span className="font-medium">Google listing selected</span>
                   </div>
                   <div className="mt-3 flex items-start gap-3 rounded-lg border border-border bg-card p-3">
                     <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -394,7 +496,7 @@ export function OnboardingWizard({ embedded, onComplete }: {
                     placeholder="https://g.page/r/YOUR_BUSINESS_CUID/review"
                     value={googleUrl}
                     onChange={(e) => setGoogleUrl(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && canAdvance() && next()}
+                    onKeyDown={(e) => e.key === "Enter" && next()}
                   />
                 </div>
                 <Button variant="link" size="sm" onClick={() => { setShowManualInput(false); searchAttempted.current = false; }} className="text-xs">
@@ -592,32 +694,105 @@ export function OnboardingWizard({ embedded, onComplete }: {
         )}
 
         {step === 3 && (
-          <StepShell title="You're all set" subtitle="Your review-collecting QR code and link are ready to share.">
-            <div className="rounded-2xl border border-border bg-card p-6">
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Check className="size-5" />
+          <StepShell
+            title={createdBusiness ? "Your review page is live" : "Finish setting up"}
+            subtitle={
+              createdBusiness
+                ? "This is the page your guests reach from the QR code. Test it once yourself before printing or sharing."
+                : "We could not create the business yet. Your details are still here — try again."
+            }
+          >
+            {createError && !createdBusiness && (
+              <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+                  <div>
+                    <p className="text-sm font-medium text-destructive">Business not created</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{createError}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="font-medium text-foreground">{name || "Your business"}</p>
-                  {location && <p className="text-sm text-muted-foreground">{location}</p>}
-                  <p className="text-sm text-muted-foreground">
-                    {INDUSTRIES.find((i) => i.value === industry)?.label ?? "Business"}
-                  </p>
+                <Button className="mt-3" size="sm" onClick={createBusiness} disabled={finishing}>
+                  {finishing ? <><Loader2 className="size-4 animate-spin" /> Trying...</> : "Try again"}
+                </Button>
+              </div>
+            )}
+
+            {createdBusiness && (
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-border bg-card p-5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                      <Check className="size-5" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-foreground">{name || "Your business"}</p>
+                      {location && <p className="text-sm text-muted-foreground">{location}</p>}
+                      <p className="text-sm text-muted-foreground">
+                        {INDUSTRIES.find((i) => i.value === industry)?.label ?? "Business"}
+                      </p>
+                    </div>
+                  </div>
+                  <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
+                    <li className="flex items-center gap-2">
+                      <Check className="size-4 text-primary" /> {topics.length} customer prompt{topics.length === 1 ? "" : "s"} saved
+                    </li>
+                    <li className="flex items-center gap-2">
+                      {googleUrl.trim() || googlePlaceId.trim() ? (
+                        <>
+                          <Check className="size-4 text-primary" /> Google review link saved
+                        </>
+                      ) : (
+                        <>
+                          <AlertCircle className="size-4 text-amber-500" /> No Google review link yet — add one in Settings
+                        </>
+                      )}
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="rounded-2xl border border-border bg-card p-5">
+                  <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+                    <div className="flex size-[132px] shrink-0 items-center justify-center rounded-xl border border-border bg-white p-2">
+                      {qrDataUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={qrDataUrl}
+                          alt={`QR code that opens the review page for ${name || "your business"}`}
+                          width={116}
+                          height={116}
+                          className="size-[116px]"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center gap-1 text-center text-[11px] text-muted-foreground">
+                          <QrCode className="size-6" />
+                          Creating QR…
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Label htmlFor="review-link">Your review link</Label>
+                      <div className="flex gap-2">
+                        <Input id="review-link" readOnly value={reviewLink} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+                        <Button type="button" variant="outline" size="icon" onClick={copyReviewLink} aria-label="Copy review link">
+                          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                        </Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Download the QR from the dashboard once you have chosen your table cards.
+                      </p>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <Button render={<Link href={`/r/${createdBusiness.slug}?demo=false`} target="_blank" rel="noopener noreferrer" />} nativeButton={false} variant="outline" size="sm">
+                          Open guest page
+                        </Button>
+                        <Button render={<Link href="/dashboard/qr" />} nativeButton={false} variant="ghost" size="sm">
+                          Get printable QR
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
-                <li className="flex items-center gap-2">
-                  <Check className="size-4 text-primary" /> {topics.length} customer prompts configured
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="size-4 text-primary" /> Google review link added
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="size-4 text-primary" /> AI talking points enabled for customer prompts
-                </li>
-              </ul>
-            </div>
+            )}
           </StepShell>
         )}
       </div>
@@ -626,20 +801,28 @@ export function OnboardingWizard({ embedded, onComplete }: {
         <Button
           variant="ghost"
           onClick={() => setStep((s) => Math.max(0, s - 1))}
-          disabled={step === 0}
-          className={step === 0 ? "invisible" : ""}
+          disabled={step === 0 || !!createdBusiness}
+          className={step === 0 || createdBusiness ? "invisible" : ""}
         >
           <ArrowLeft className="size-4" />
           Back
         </Button>
-        {step < STEPS.length - 1 ? (
-          <Button onClick={next} disabled={!canAdvance()}>
+        {step < 2 ? (
+          <Button onClick={next}>
             Continue
             <ArrowRight className="size-4" />
           </Button>
+        ) : step === 2 ? (
+          <Button onClick={next} disabled={finishing} aria-busy={finishing}>
+            {finishing ? <><Loader2 className="size-4 animate-spin" /> Creating...</> : <>Create business <ArrowRight className="size-4" /></>}
+          </Button>
+        ) : createdBusiness ? (
+          <Button onClick={goToDashboard}>
+            {embedded ? "Done" : "Go to dashboard"} <ArrowRight className="size-4" />
+          </Button>
         ) : (
-          <Button onClick={finish} disabled={finishing}>
-            {finishing ? <><Loader2 className="size-4 animate-spin" /> Adding...</> : <>{embedded ? "Add business" : "Go to dashboard"} <ArrowRight className="size-4" /></>}
+          <Button onClick={createBusiness} disabled={finishing} aria-busy={finishing}>
+            {finishing ? <><Loader2 className="size-4 animate-spin" /> Creating...</> : "Try again"}
           </Button>
         )}
       </div>

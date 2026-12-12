@@ -223,7 +223,14 @@ router.get("/plans", authOptional, async (req: AuthRequest, res: Response) => {
 
     const allPlans = (
       await prisma.subscriptionPlan.findMany({
-        where: { active: true, currency: targetCurrency },
+        where: {
+          active: true,
+          currency: targetCurrency,
+          // Retired: the ₹100 "Lite" tier is no longer sold on the pricing page
+          // or in billing. Existing subscribers keep their plan and invoices;
+          // it is only removed from the purchasable catalogue.
+          slug: { notIn: ["lite", "lite-yearly"] },
+        },
         orderBy: { sortOrder: "asc" },
         select: PLAN_PUBLIC_SELECT,
       })

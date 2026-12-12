@@ -24,7 +24,7 @@ import { localizeOptionLabel, localizeSignatureItemsLabel, localizeSpecialMentio
 import { useVoiceInput } from "@/lib/use-voice-input"
 import { VoiceButton, VoiceWaveIndicator } from "@/components/feedback/voice-wave"
 
-type Step = "loading" | "rate" | "language" | "mcq" | "review" | "done"
+type Step = "loading" | "rate" | "language" | "mcq" | "review" | "private" | "done"
 
 export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staff, touchpoint }: { business: any; slug?: string; demo?: boolean; table?: string; staff?: string; touchpoint?: string }) {
   const [step, setStep] = useState<Step>("loading")
@@ -279,7 +279,7 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
           <Logo />
           {showProgress && (
             <div className="w-full space-y-1">
-              <div className="flex justify-between text-[10px] font-medium text-muted-foreground uppercase tracking-wider px-0.5">
+              <div className="flex justify-between text-[11px] font-medium text-muted-foreground uppercase tracking-wider px-0.5">
                 <span>Step {stepIndex + 1} of {STEP_ORDER.length}</span>
                 <span>{["Rate", "Language", "Details", "Review"][stepIndex]}</span>
               </div>
@@ -353,6 +353,26 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
             businessSlug={slug || business.slug}
             industry={business.industry}
             country={business.country}
+            onSendPrivately={() => setStep("private")}
+          />
+        )}
+        {step === "private" && (
+          <PrivateStep
+            business={business}
+            rating={rating}
+            combinedInput={combinedInput}
+            customerReview={customerReview}
+            selectedTopics={selectedTopics}
+            done={privateDone}
+            slug={slug || business.slug}
+            onSubmit={async (data) => {
+              const id = await submitFeedback(data)
+              if (id || feedbackId) {
+                setPrivateDone(true)
+                toast.success("Sent privately to the business")
+              }
+            }}
+            onBackToReview={() => setStep("review")}
           />
         )}
         {step === "done" && (
@@ -387,7 +407,7 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
             {mcqText(language, "footerRest") || ". Edit freely, regenerate, or write from scratch. Your review, your voice."}
           </p>
           {business.showPoweredBy !== false && (
-            <p className="mt-2 text-[10px] text-muted-foreground/40 select-none">
+            <p className="mt-2 text-[11px] text-muted-foreground/40 select-none">
               powered by <span className="font-extrabold text-foreground/50 tracking-tight">BEYONDVYU</span>
             </p>
           )}
@@ -676,7 +696,7 @@ function MCQStep({
       {allSubLabels.length > 0 && (
         <div className="mb-3 flex flex-wrap gap-1.5">
           {allSubLabels.map((label) => (
-            <span key={label} className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-[10px] font-semibold px-2.5 py-1 border border-primary/20">
+            <span key={label} className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-[11px] font-semibold px-2.5 py-1 border border-primary/20">
               <Check className="size-2.5" />
               {label}
             </span>
@@ -692,7 +712,7 @@ function MCQStep({
               <Sparkles className="size-3.5 text-primary" />
               {localizeSignatureItemsLabel(business.industry, language) || getSignatureItemsLabel(business.industry)}
             </span>
-            <span className="text-[10px] text-muted-foreground">{t("tapToInclude", "Tap to include")}</span>
+            <span className="text-[11px] text-muted-foreground">{t("tapToInclude", "Tap to include")}</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {signatureItems.map((item) => {
@@ -786,7 +806,7 @@ function MCQStep({
             </Badge>
           </div>
           {!specialDismissed && specialMention.trim().length > 0 && (
-            <span className={cn("text-[10px] font-bold tabular-nums", specialMention.length > 450 ? "text-destructive" : "text-muted-foreground")}>
+            <span className={cn("text-[11px] font-bold tabular-nums", specialMention.length > 450 ? "text-destructive" : "text-muted-foreground")}>
               {specialMention.length}/500
             </span>
           )}
@@ -854,13 +874,13 @@ function MCQStep({
             </div>
             <VoiceWaveIndicator isListening={isListening} language={language} />
             <div className="flex items-start justify-between gap-4">
-              <p className="text-[10px] text-muted-foreground/70 leading-relaxed">
+              <p className="text-[11px] text-muted-foreground/70 leading-relaxed">
                 {t("yourWords", "Your own words help the AI craft a more authentic review. Be as specific as you like.")}
               </p>
               <button
                 type="button"
                 onClick={() => { onSpecialMentionChange(""); setSpecialDismissed(true) }}
-                className="shrink-0 text-[10px] font-medium text-muted-foreground/60 hover:text-foreground whitespace-nowrap hover:underline transition-colors"
+                className="shrink-0 text-[11px] font-medium text-muted-foreground/60 hover:text-foreground whitespace-nowrap hover:underline transition-colors"
               >
                 {t("nothingElse", "Nothing else to add")}
               </button>
@@ -887,7 +907,7 @@ function MCQStep({
 }
 
 function ReviewStep({
-  config, talkingPoints, loadingPoints, combinedInput, rawHighlights, selectedTopics, authenticity, submitting, onPostToGoogle, onBack, businessName, promptTopics: _promptTopics, language, rating, customerReview, onReviewChange, businessSlug, industry, country,
+  config, talkingPoints, loadingPoints, combinedInput, rawHighlights, selectedTopics, authenticity, submitting, onPostToGoogle, onBack, businessName, promptTopics: _promptTopics, language, rating, customerReview, onReviewChange, businessSlug, industry, country, onSendPrivately,
 }: {
   config: ReturnType<typeof getReviewStepConfig>
   talkingPoints: string[]
@@ -909,6 +929,7 @@ function ReviewStep({
   businessSlug?: string
   industry?: string
   country?: string | null
+  onSendPrivately: () => void
 }) {
   const isUsReview = country === "US" || /\b(USA|United States)\b/i.test(businessName || "") || language === "spanish";
   // Whether the text in the box was typed/dictated by the customer in this step (never overwrite that).
@@ -1098,7 +1119,7 @@ function ReviewStep({
               <button
                 type="button"
                 onClick={copyReviewText}
-                className="inline-flex items-center gap-1 text-[10px] font-medium text-primary hover:underline"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
               >
                 {copiedReview ? <Check className="size-3" /> : <PenLine className="size-3" />}
                 {copiedReview ? t("reviewCopied", "Copied") : t("reviewCopy", "Copy")}
@@ -1146,18 +1167,18 @@ function ReviewStep({
         </div>
 
         <div className="flex items-center justify-between gap-2 px-0.5">
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-[11px] text-muted-foreground">
             {reviewGenerated && !userEditedRef.current
               ? t("reviewDraftHint", "Made only from what you told us. Change anything that isn't right.")
               : t("reviewOwnWordsHint", "Your words, your review. Short is fine.")}
           </span>
-          <span className={cn("text-[10px] font-bold tabular-nums", customerReview.length > 1900 ? "text-destructive" : "text-muted-foreground")}>
+          <span className={cn("text-[11px] font-bold tabular-nums", customerReview.length > 1900 ? "text-destructive" : "text-muted-foreground")}>
             {customerReview.length}/2000
           </span>
         </div>
 
         {!voiceSupported && (
-          <p className="px-0.5 text-[10px] text-muted-foreground">
+          <p className="px-0.5 text-[11px] text-muted-foreground">
             {t("reviewKeyboardMicTip", "Prefer to talk? Tap the microphone on your keyboard to dictate.")}
           </p>
         )}
@@ -1238,7 +1259,7 @@ function ReviewStep({
 
       {/* Based on the notes from the previous screen; hide once the review itself has substance. */}
       {authenticity && authenticity.warnings.length > 0 && customerReview.trim().split(/\s+/).filter(Boolean).length < 12 && (
-        <div className="mt-3 flex items-center gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 text-[10px] text-amber-700 dark:text-amber-300">
+        <div className="mt-3 flex items-center gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 text-[11px] text-amber-700 dark:text-amber-300">
           <Lightbulb className="size-3 shrink-0" />
           <span>{authenticity.warnings[0]}</span>
         </div>
@@ -1268,7 +1289,7 @@ function ReviewStep({
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-[10px] text-muted-foreground italic leading-relaxed">
+              <p className="mt-2 text-[11px] text-muted-foreground italic leading-relaxed">
                 {t("reviewTalkingPointsHint", "These are reminders from what you told us. Weave them into your review naturally.")}
               </p>
             </div>
@@ -1295,7 +1316,7 @@ function ReviewStep({
 
       {/* ALREADY REVIEWED NOTE */}
       <div className="mt-4 rounded-xl border border-muted-foreground/20 bg-muted/20 px-3.5 py-2.5">
-        <p className="text-[10px] text-muted-foreground leading-relaxed">
+        <p className="text-[11px] text-muted-foreground leading-relaxed">
           {t("reviewAlreadyReviewedPrefix", "Already reviewed this place before? Google allows only one review per account — but you can")}{' '}
           <a
             href="https://support.google.com/maps/answer/6230175"
@@ -1320,7 +1341,7 @@ function ReviewStep({
           {submitting ? <Loader2 className="size-4 animate-spin" /> : <ExternalLink className="size-4" />}
           {submitting ? t("reviewJustAMoment", "Just a moment...") : t("reviewPostGoogle", "Post your review on Google")}
         </Button>
-        <p className="-mt-1 text-center text-[10px] text-muted-foreground">
+        <p className="-mt-1 text-center text-[11px] text-muted-foreground">
           {t("reviewPostHonesty", "Post it only if it matches your real experience. You can edit it on Google too.")}
         </p>
 
@@ -1331,6 +1352,14 @@ function ReviewStep({
         >
           <ArrowLeft className="size-3" />
           {t("reviewEditNotes", "Edit my notes")}
+        </button>
+        <button
+          type="button"
+          onClick={onSendPrivately}
+          className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
+        >
+          <Lock className="size-3" />
+          {t("reviewSendPrivately", "Prefer not to post publicly? Send this to the business privately")}
         </button>
       </div>
     </div>
@@ -1556,7 +1585,7 @@ function DoneStep({
             ))}
           </div>
           <div className="mt-4 animate-fade-in-up" style={{ animationDelay: "450ms" }}>
-            <p className="text-[10px] text-muted-foreground leading-relaxed max-w-xs mx-auto">
+            <p className="text-[11px] text-muted-foreground leading-relaxed max-w-xs mx-auto">
               If you've reviewed this place before — you can{' '}
               <a
                 href="https://support.google.com/maps/answer/6230175"
