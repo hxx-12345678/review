@@ -425,7 +425,7 @@ export const api = {
         body: JSON.stringify(data),
       }),
     whatsappReportStatus: (businessId: string) =>
-      request<{ preference: string; ownerPhone: string | null; deliveredVia: string | null; updatedAt: string | null; whatsappConfigured: boolean; whatsappReason?: string | null }>(`/communications/whatsapp-report/${businessId}`),
+      request<{ preference: string; ownerPhone: string | null; deliveredVia: string | null; updatedAt: string | null; whatsappConfigured: boolean; whatsappConnected?: boolean; ownerTemplateApproved?: boolean; whatsappReason?: string | null }>(`/communications/whatsapp-report/${businessId}`),
   },
   activity: {
     list: (businessId: string) =>

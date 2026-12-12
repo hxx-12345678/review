@@ -199,7 +199,7 @@ clean and `next build` succeeds.
 |---|---|---|
 | Email/SMS template | saved, but clearing the field did not clear it; no preview, no placeholder help, no save of its own | dedicated Save, placeholder insert chips, live preview, missing `{{review_url}}` warning, "use default", clearing now works |
 | Private feedback routing | dead input (defaultValue only, never saved); notifications always went to the account email | wired to `Business.notificationEmail` (new migration) and used by feedback notifications; falls back to the account email; card says notes also stay in the Inbox |
-| WhatsApp Reputation Pulse | owner phone was stored as `***`, so it never came back after reload | the number is stored and reloads; copy reflects the chosen frequency and that automatic delivery is not enabled |
+| WhatsApp Reputation Pulse | owner phone was stored as `***`, so it never came back after reload; the card read like a subscription that already sends a digest | renamed "Owner report by WhatsApp" and states it is for the owner, never customers; a checked readiness list (number connected / template approved) replaces the vague "Preview mode" paragraph; "Report period" (7/30 days) drives the preview; separate Preview / Send / Email actions, each with the validation and failure reason they actually have; opt-out line; phone reloads. No automatic schedule is claimed because none exists |
 | Google Reviews integration | status errors were swallowed | an explicit error is shown |
 
 Verification: `tsc --noEmit` clean (client + server), `npm test` exit 0 (44+17 and the

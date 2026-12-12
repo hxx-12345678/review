@@ -270,6 +270,8 @@ router.get("/whatsapp-report/:businessId", authRequired, async (req: AuthRequest
       deliveredVia: (last?.details as any)?.deliveredVia ?? null,
       updatedAt: last?.createdAt ?? null,
       whatsappConfigured: setup.configured,
+      whatsappConnected: Boolean(setup.connection),
+      ownerTemplateApproved: Boolean(setup.template),
       whatsappReason: !setup.connection
         ? "Connect the business's own WhatsApp number in WhatsApp automation."
         : !setup.template
