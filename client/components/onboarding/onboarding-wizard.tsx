@@ -283,10 +283,14 @@ export function OnboardingWizard({ embedded, onComplete }: {
       setDuplicateWarning(null)
       setStep(3)
       toast.success("Business added")
-      // Do not refresh the business list here: the /onboarding page redirects
-      // to /dashboard as soon as the list updates, which would skip the
-      // "your review page is live" step. The list is refreshed when the
-      // owner explicitly goes to the dashboard.
+      // Update the shared business context now that the business exists.
+      // Without this, every dashboard link (e.g. "Get printable QR") is
+      // redirected back to /onboarding by BusinessGuard, and the owner is
+      // asked to set the business up again - which then trips the
+      // "You already have this business" duplicate warning.
+      // /onboarding no longer redirects based on businesses created during
+      // the wizard, so the success step stays visible.
+      await refreshBusinesses()
     } catch (err: any) {
       // Handle backend duplicate guard (409 with code)
       if (err?.code === "PLACEID_ALREADY_OWNED_BY_YOU" || err?.code === "PLACEID_ALREADY_CLAIMED" || err?.status === 409) {
@@ -317,7 +321,10 @@ export function OnboardingWizard({ embedded, onComplete }: {
     router.push("/dashboard")
   }
 
-  if (!canAddBusiness && businesses.length > 0) {
+  // The plan-limit screen must never replace the success step right after the
+  // owner created their business: the list is refreshed at that point and the
+  // free plan allows only one business.
+  if (!createdBusiness && !canAddBusiness && businesses.length > 0) {
     return (
       <div className={cn("mx-auto flex min-w-0 w-full max-w-xl flex-col overflow-hidden", embedded ? "py-2" : "min-h-screen px-4 py-8 sm:px-6")}>
         {!embedded && (
@@ -813,9 +820,17 @@ export function OnboardingWizard({ embedded, onComplete }: {
             <ArrowRight className="size-4" />
           </Button>
         ) : step === 2 ? (
-          <Button onClick={next} disabled={finishing} aria-busy={finishing}>
-            {finishing ? <><Loader2 className="size-4 animate-spin" /> Creating...</> : <>Create business <ArrowRight className="size-4" /></>}
-          </Button>
+          duplicateWarning?.isOwnBusiness ? (
+            // The owner already has this business: sending them through
+            // "Create" again can only fail. Offer the useful action instead.
+            <Button onClick={goToDashboard}>
+              Open this business <ArrowRight className="size-4" />
+            </Button>
+          ) : (
+            <Button onClick={next} disabled={finishing} aria-busy={finishing}>
+              {finishing ? <><Loader2 className="size-4 animate-spin" /> Creating...</> : <>Create business <ArrowRight className="size-4" /></>}
+            </Button>
+          )
         ) : createdBusiness ? (
           <Button onClick={goToDashboard}>
             {embedded ? "Done" : "Go to dashboard"} <ArrowRight className="size-4" />
@@ -839,13 +854,30 @@ export function OnboardingWizard({ embedded, onComplete }: {
                   ? `You already have "${duplicateWarning.business.name}" with the same Google Place ID. Please use the existing business or change the Google listing.`
                   : `"${duplicateWarning.business.name}" with this Google Place ID is already registered by another account. If this is your business on Google, connect your Google Business Profile in Settings to request ownership.`}
               </p>
-              <div className="mt-3 flex gap-2">
-                <Button variant="outline" size="sm" onClick={() => { setDuplicateWarning(null); setSelectedPlace(null); setGooglePlaceId(""); setGoogleUrl("")}}>
-                  Change review link
+              <div className="mt-3 flex flex-wrap gap-2">
+                {duplicateWarning.isOwnBusiness ? (
+                  <Button size="sm" onClick={goToDashboard}>
+                    Open this business
+                  </Button>
+                ) : (
+                  <Link href="/dashboard/settings"><Button size="sm">Go to Settings</Button></Link>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    // Clearing the listing is what actually unblocks the
+                    // wizard; just hiding the warning would re-trigger it on
+                    // the next Create click.
+                    setDuplicateWarning(null)
+                    setSelectedPlace(null)
+                    setGooglePlaceId("")
+                    setGoogleUrl("")
+                    setStep(1)
+                  }}
+                >
+                  Use a different Google listing
                 </Button>
-                {!duplicateWarning.isOwnBusiness && <Link href="/dashboard/settings"><Button variant="ghost" size="sm">Go to Settings</Button></Link>}
-                {duplicateWarning.isOwnBusiness && <Link href="/dashboard"><Button variant="ghost" size="sm">Go to dashboard</Button></Link>}
-                <button onClick={() => setDuplicateWarning(null)} className="ml-auto text-xs text-muted-foreground hover:text-foreground">Dismiss</button>
               </div>
             </div>
           </div>

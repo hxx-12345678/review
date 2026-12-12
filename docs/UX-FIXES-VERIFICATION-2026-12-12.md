@@ -129,6 +129,40 @@ ledger lives in `docs/GTM-MARKET-UX-VERIFIED-2026-12-12.md`.
   Playwright login flow worked earlier in the same session; the same routes render in
   the production build output.
 
+## 4.1 Follow-up fix: onboarding success step bounced back to setup
+
+**Symptom (reported):** after "Create business" the owner reached the success step
+("Your review page is live", with the QR and "Open guest page" / "Get printable QR").
+Clicking "Get printable QR" did not complete the flow: the owner was shown the
+onboarding setup again, and re-entering the same details produced
+"You already have this business - You already have "X" with the same Google Place ID."
+
+**Cause:** the wizard created the business in the database but did not refresh the
+shared business context. `BusinessGuard` (`client/components/dashboard/business-guard.tsx`)
+redirects any dashboard route to `/onboarding` while the context still reports no
+businesses, so the link to `/dashboard/qr` bounced back. Re-filling the form then hit
+the (correct) duplicate guard.
+
+**Fix:**
+- `client/components/onboarding/onboarding-wizard.tsx`: `createBusiness()` now calls
+  `refreshBusinesses()` after creation, so dashboard routes see the new business.
+- `client/app/onboarding/page.tsx`: the "already has a business" redirect now uses a
+  snapshot taken when loading finishes, so a business created inside the wizard does not
+  redirect the owner away from the success step.
+- The plan-limit screen is skipped while the success step is active (the free plan
+  allows one business, and the refreshed list would otherwise replace the success step).
+- Duplicate warning UX: when the listing belongs to the owner, the primary action is
+  now "Open this business" (goes to the dashboard) instead of a Create button that can
+  only fail; "Use a different Google listing" clears the selection and returns to the
+  Google-listing step; the ambiguous "Dismiss" was removed.
+
+**Verified (Playwright, Edge, local stack):** after creating a business, clicking
+"Get printable QR" lands on `/dashboard/qr` with the business's QR generator (no
+"No businesses found"), "Go to dashboard" reaches `/dashboard`, "Open guest page"
+opens `/r/<slug>?demo=false`, revisiting `/onboarding` redirects to `/dashboard`
+instead of re-prompting, and the dashboard lists the new business. `tsc --noEmit`
+clean and `next build` succeeds.
+
 ## 5. Source ledger
 
 Legal, market and standards citations for the research that drove these decisions are in
