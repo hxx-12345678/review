@@ -435,8 +435,8 @@ router.put("/users/:id/subscription/update", async (req: AdminRequest, res: Resp
         const rpPlan = await razorpay.plans.create({
           period: (periodMap[newPlan.interval] || newPlan.interval) as any,
           interval: 1,
-          // The plan's own currency: hard-coding INR turned $79 (7900 cents)
-          // into ₹79 for any USD, CAD or GBP plan.
+          // The plan's own currency: hard-coding INR turned $29 (2900 cents)
+          // into ₹29 for any USD, CAD or GBP plan.
           item: { name: newPlan.name, amount: newPlan.price, currency: (newPlan.currency || "INR").toUpperCase() },
           notes: { internalPlanId: newPlan.id },
         });

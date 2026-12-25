@@ -45,7 +45,8 @@ interface PlanItem {
   features: string[];
 }
 
-// Ordered by locations so every tier includes the one before it.
+// Ordered by price. Restaurant Group is the high-volume plan: fewer locations
+// than Pro but 3x the AI credits, more seats and custom onboarding.
 const PLANS: PlanItem[] = [
   {
     name: "Free",
@@ -88,29 +89,30 @@ const PLANS: PlanItem[] = [
     ],
   },
   {
-    name: "Restaurant Group",
-    tier: "restaurant-group",
-    tagline: "For groups of up to 5 locations that need location-level follow-up.",
-    cta: "Choose Group",
-    features: [
-      "Everything in Growth",
-      "Up to 5 locations",
-      "Task workflow with 24h/48h follow-up targets",
-      "Per-location review inbox",
-      "Custom onboarding",
-      "Priority support",
-    ],
-  },
-  {
     name: "Pro",
     tier: "pro",
     tagline: "For multi-location businesses comparing performance across sites.",
     cta: "Choose Pro",
     features: [
-      "Everything in Restaurant Group",
+      "Everything in Growth",
       "Multi-location dashboards",
       "Feedback-to-resolution workflow",
       "Up to 10 locations",
+      "Priority support",
+    ],
+  },
+  {
+    name: "Restaurant Group",
+    tier: "restaurant-group",
+    tagline: "For 2–5 unit restaurant groups that need location-level follow-up and high AI volume.",
+    cta: "Choose Group",
+    features: [
+      "Up to 5 restaurant locations",
+      "15,000 AI credits / month (3x Pro)",
+      "Task workflow with 24h/48h follow-up targets",
+      "Touchpoint attribution analytics",
+      "Per-location review inbox",
+      "Custom onboarding",
       "Priority support",
     ],
   },
@@ -131,7 +133,7 @@ function planOffered(p: PlanItem, currency: Currency): boolean {
 
 type ComparisonValue = string | boolean;
 
-// Columns follow PLANS: Free, Starter, Growth, Restaurant Group, Pro.
+// Columns follow PLANS: Free, Starter, Growth, Pro, Restaurant Group.
 const COMPARISON: Array<{
   group: string;
   rows: Array<{ label: string; values: ComparisonValue[] | ((currency: Currency) => ComparisonValue[]) }>;
@@ -156,7 +158,7 @@ const COMPARISON: Array<{
     group: "Understand",
     rows: [
       { label: "Feedback inbox", values: [true, true, true, true, true] },
-      { label: "Journey analytics", values: ["Basic", "Touchpoint", "Touchpoint", "Multi-location", "Multi-location"] },
+      { label: "Journey analytics", values: ["Basic", "Touchpoint", "Touchpoint", "Multi-location", "Touchpoint"] },
       { label: "Google Business Profile sync", values: [false, false, true, true, true] },
       { label: "AI review insights", values: [false, true, true, true, true] },
     ],
@@ -166,7 +168,7 @@ const COMPARISON: Array<{
     rows: [
       { label: "AI reply drafting", values: [false, true, true, true, true] },
       { label: "Task & resolution workflow", values: [false, false, true, true, true] },
-      { label: "Feedback-to-resolution workflow", values: [false, false, false, false, true] },
+      { label: "Feedback-to-resolution workflow", values: [false, false, false, true, false] },
       { label: "Multi-location dashboards", values: [false, false, false, true, true] },
     ],
   },
@@ -184,7 +186,7 @@ const COMPARISON: Array<{
     group: "Support",
     rows: [
       { label: "Priority support", values: [false, "Email", true, true, true] },
-      { label: "Custom onboarding", values: [false, false, false, true, true] },
+      { label: "Custom onboarding", values: [false, false, false, false, true] },
     ],
   },
 ];
@@ -354,7 +356,9 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
             periodText = "/ month";
           }
 
-          // Unit price makes the ladder honestly comparable across tiers.
+          // Unit price makes the ladder honestly comparable: a 10-location plan
+          // can cost less in total than a smaller specialist plan, and without
+          // this line that difference looks like a pricing mistake.
           const effectiveMonthly = isFree ? 0 : billingCycle === "annual" ? Math.round(annualPrice / 12) : monthlyPrice;
           const perLocationLabel = formatPrice(Math.round(effectiveMonthly / locations), currency);
           const signupSlug = p.tier ? planSlug(p.tier, currency, billingCycle === "annual" ? "year" : "month") : "free";

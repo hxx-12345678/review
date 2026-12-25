@@ -248,7 +248,7 @@ export default function Page() {
           <p className="mt-3 max-w-2xl text-muted-foreground">
             Traditional reputation suites often require quote-based sales, annual contracts and
             complex training. BeyondVyu is built for independent local businesses: transparent
-            monthly self-serve plans from $79 to $449/month in the US (billed in CAD in Canada and GBP in the UK), QR and link collection, multilingual
+            monthly self-serve plans from $29 to $249/month in the US (billed in CAD in Canada and GBP in the UK), QR and link collection, multilingual
             guidance, and no review gating.
           </p>
 
@@ -264,7 +264,7 @@ export default function Page() {
               <tbody>
                 <tr className="border-b border-border/40">
                   <td className="px-4 py-3 font-medium">Pricing</td>
-                  <td className="px-4 py-3 text-primary font-semibold">Free to $449/mo, no contract</td>
+                  <td className="px-4 py-3 text-primary font-semibold">Free to $249/mo, no contract</td>
                   <td className="px-4 py-3 text-muted-foreground">Quote-based / custom contracts, often annual lock-in</td>
                 </tr>
                 <tr className="border-b border-border/40">

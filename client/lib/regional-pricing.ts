@@ -5,8 +5,9 @@
  * fails if these numbers drift from it.
  *
  * India is billed in INR, Canada in CAD, the UK in GBP, everyone else in USD.
- * Each market is priced against its own competitors, level with or slightly
- * under them (docs/REGIONAL-PRICING-2026-12-25.md). Annual = 10x monthly.
+ * The US list is the anchor; Canada and the UK are the US price at today's
+ * rate rounded down to a local price ending in 9, so no region pays more than
+ * the US in real terms (docs/REGIONAL-PRICING-2026-12-25.md). Annual = 10x.
  */
 
 export type BillingCurrency = "INR" | "USD" | "CAD" | "GBP";
@@ -29,26 +30,26 @@ export const CURRENCY_REGION: Record<BillingCurrency, string> = {
 
 /** Monthly prices in whole currency units. `null` = tier not sold there. */
 export const MONTHLY_PRICE: Record<BillingCurrency, Record<PaidTier, number | null>> = {
-  INR: { starter: 249, growth: 499, "restaurant-group": null, pro: 799 },
-  USD: { starter: 79, growth: 149, "restaurant-group": 249, pro: 449 },
-  CAD: { starter: 109, growth: 199, "restaurant-group": 329, pro: 599 },
-  GBP: { starter: 59, growth: 119, "restaurant-group": 199, pro: 349 },
+  INR: { starter: 249, growth: 499, pro: 799, "restaurant-group": null },
+  USD: { starter: 29, growth: 59, pro: 99, "restaurant-group": 249 },
+  CAD: { starter: 39, growth: 79, pro: 129, "restaurant-group": 339 },
+  GBP: { starter: 19, growth: 39, pro: 69, "restaurant-group": 189 },
 };
 
 /** Annual prices in whole currency units (INR annual is its own price list). */
 export const ANNUAL_PRICE: Record<BillingCurrency, Record<PaidTier, number | null>> = {
-  INR: { starter: 2499, growth: 4999, "restaurant-group": null, pro: 7999 },
-  USD: { starter: 790, growth: 1490, "restaurant-group": 2490, pro: 4490 },
-  CAD: { starter: 1090, growth: 1990, "restaurant-group": 3290, pro: 5990 },
-  GBP: { starter: 590, growth: 1190, "restaurant-group": 1990, pro: 3490 },
+  INR: { starter: 2499, growth: 4999, pro: 7999, "restaurant-group": null },
+  USD: { starter: 290, growth: 590, pro: 990, "restaurant-group": 2490 },
+  CAD: { starter: 390, growth: 790, pro: 1290, "restaurant-group": 3390 },
+  GBP: { starter: 190, growth: 390, pro: 690, "restaurant-group": 1890 },
 };
 
-/** AI credits per month. Pro has more than Restaurant Group outside India. */
+/** AI credits per month: the same allowance in every region. */
 export const CREDITS: Record<BillingCurrency, Record<PaidTier, number | null>> = {
-  INR: { starter: 300, growth: 1500, "restaurant-group": null, pro: 5000 },
-  USD: { starter: 300, growth: 1500, "restaurant-group": 15000, pro: 25000 },
-  CAD: { starter: 300, growth: 1500, "restaurant-group": 15000, pro: 25000 },
-  GBP: { starter: 300, growth: 1500, "restaurant-group": 15000, pro: 25000 },
+  INR: { starter: 300, growth: 1500, pro: 5000, "restaurant-group": null },
+  USD: { starter: 300, growth: 1500, pro: 5000, "restaurant-group": 15000 },
+  CAD: { starter: 300, growth: 1500, pro: 5000, "restaurant-group": 15000 },
+  GBP: { starter: 300, growth: 1500, pro: 5000, "restaurant-group": 15000 },
 };
 
 export const LOCATIONS: Record<PaidTier, number> = {
@@ -77,7 +78,7 @@ export function isBillingCurrency(value: unknown): value is BillingCurrency {
   return value === "INR" || value === "USD" || value === "CAD" || value === "GBP";
 }
 
-/** "$79", "C$1,990", "£59", "₹2,499". */
+/** "$29", "C$1,290", "£19", "₹2,499". */
 export function formatPrice(amount: number, currency: BillingCurrency): string {
   const locale = currency === "INR" ? "en-IN" : "en-US";
   const digits = Number.isInteger(amount) ? 0 : 2;
@@ -87,8 +88,8 @@ export function formatPrice(amount: number, currency: BillingCurrency): string {
 const TIER_SCHEMA: Array<{ tier: PaidTier; name: string; detail: string }> = [
   { tier: "starter", name: "Starter", detail: "AI reply drafting, review insights" },
   { tier: "growth", name: "Growth", detail: "Google Business Profile sync, task and resolution workflow" },
-  { tier: "restaurant-group", name: "Restaurant Group", detail: "per-location review inbox, task workflow with follow-up targets" },
   { tier: "pro", name: "Pro", detail: "multi-location dashboards, feedback-to-resolution workflow" },
+  { tier: "restaurant-group", name: "Restaurant Group", detail: "per-location review inbox, task workflow with follow-up targets" },
 ];
 
 /** schema.org AggregateOffer for one currency (structured data on marketing pages). */
@@ -123,7 +124,7 @@ export function schemaAggregateOffer(currency: BillingCurrency = "USD") {
   };
 }
 
-/** "C$109–C$599/month": lowest to highest paid monthly price. */
+/** "C$39–C$339/month": lowest to highest paid monthly price. */
 export function priceRange(currency: BillingCurrency): string {
   const prices = Object.values(MONTHLY_PRICE[currency]).filter((n): n is number => n != null);
   return `${formatPrice(Math.min(...prices), currency)}–${formatPrice(Math.max(...prices), currency)}/month`;
@@ -138,13 +139,13 @@ export function pricingFaqAnswer(): string {
   );
 }
 
-/** Plain-English list for FAQ copy, e.g. "$79/month Starter, $149/month Growth, …". */
+/** Plain-English list for FAQ copy, e.g. "$29/month Starter, $59/month Growth, …". */
 export function priceSentence(currency: BillingCurrency): string {
   const p = MONTHLY_PRICE[currency];
   const parts: string[] = [];
   if (p.starter != null) parts.push(`${formatPrice(p.starter, currency)}/month Starter`);
   if (p.growth != null) parts.push(`${formatPrice(p.growth, currency)}/month Growth`);
-  if (p["restaurant-group"] != null) parts.push(`${formatPrice(p["restaurant-group"], currency)}/month Restaurant Group`);
   if (p.pro != null) parts.push(`${formatPrice(p.pro, currency)}/month Pro`);
+  if (p["restaurant-group"] != null) parts.push(`${formatPrice(p["restaurant-group"], currency)}/month Restaurant Group (up to 5 locations)`);
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts.join("");
 }

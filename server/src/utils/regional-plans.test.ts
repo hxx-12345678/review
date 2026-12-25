@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ANNUAL_MULTIPLIER, INTL_CURRENCIES, INTL_MONTHLY_PRICE, INTL_TIERS, INTL_TIER_SPEC, buildIntlPlans, intlSlug } from "./regional-plans";
+import { ANNUAL_MULTIPLIER, FX_FROM_USD, INTL_CURRENCIES, INTL_MONTHLY_PRICE, INTL_TIERS, INTL_TIER_SPEC, buildIntlPlans, intlSlug } from "./regional-plans";
 import { billingCurrency } from "./regions";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,15 +29,37 @@ test("catalogue: 8 rows per international currency with unique slugs", () => {
   }
 });
 
-test("catalogue: the ladder only goes up in price, locations, credits and seats", () => {
+test("catalogue: price, credits and seats rise along the display order", () => {
   for (const currency of INTL_CURRENCIES) {
     for (let i = 1; i < INTL_TIERS.length; i++) {
       const lo = INTL_TIERS[i - 1];
       const hi = INTL_TIERS[i];
       assert.ok(INTL_MONTHLY_PRICE[currency][hi] > INTL_MONTHLY_PRICE[currency][lo], `${currency} price ${lo} < ${hi}`);
-      assert.ok(INTL_TIER_SPEC[hi].businessLimit > INTL_TIER_SPEC[lo].businessLimit, `locations ${lo} < ${hi}`);
       assert.ok(INTL_TIER_SPEC[hi].creditsLimit > INTL_TIER_SPEC[lo].creditsLimit, `credits ${lo} < ${hi}`);
       assert.ok(INTL_TIER_SPEC[hi].teamSeats > INTL_TIER_SPEC[lo].teamSeats, `seats ${lo} < ${hi}`);
+    }
+  }
+});
+
+test("US anchor is the original price list", () => {
+  assert.deepEqual(INTL_MONTHLY_PRICE.USD, { starter: 2900, growth: 5900, pro: 9900, "restaurant-group": 24900 });
+  const rows = buildIntlPlans();
+  const sort = Object.fromEntries(rows.filter((r) => r.currency === "USD").map((r) => [r.slug, r.sortOrder]));
+  assert.deepEqual(sort, {
+    "starter-usd": 10, "starter-yearly-usd": 11, "growth-usd": 12, "growth-yearly-usd": 13,
+    "pro-usd": 14, "pro-yearly-usd": 15, "restaurant-group-usd": 16, "restaurant-group-yearly-usd": 17,
+  });
+});
+
+test("Canada and the UK pay the same or slightly less than the US in real terms", () => {
+  for (const currency of ["CAD", "GBP"] as const) {
+    for (const tier of INTL_TIERS) {
+      const usdEquivalent = INTL_MONTHLY_PRICE[currency][tier] / FX_FROM_USD[currency];
+      const us = INTL_MONTHLY_PRICE.USD[tier];
+      assert.ok(usdEquivalent <= us, `${currency} ${tier} not above the US price`);
+      assert.ok(usdEquivalent >= us * 0.85, `${currency} ${tier} within 15% of the US price`);
+      // Local charm price: whole units ending in 9.
+      assert.equal((INTL_MONTHLY_PRICE[currency][tier] / 100) % 10, 9, `${currency} ${tier} ends in 9`);
     }
   }
 });
@@ -45,13 +67,13 @@ test("catalogue: the ladder only goes up in price, locations, credits and seats"
 test("catalogue: yearly is 10x monthly and the saving text is exact", () => {
   const rows = buildIntlPlans();
   const starterUsdYear = rows.find((r) => r.slug === "starter-yearly-usd")!;
-  assert.equal(starterUsdYear.price, 79000);
-  assert.ok(starterUsdYear.features.includes("Save 2 months free ($158 saved)"));
+  assert.equal(starterUsdYear.price, 29000);
+  assert.ok(starterUsdYear.features.includes("Save 2 months free ($58 saved)"));
   const proCadYear = rows.find((r) => r.slug === "pro-yearly-cad")!;
-  assert.equal(proCadYear.price, 599000);
-  assert.equal(proCadYear.description, "Billed annually. Save C$1,198 vs monthly.");
-  const growthGbpYear = rows.find((r) => r.slug === "growth-yearly-gbp")!;
-  assert.equal(growthGbpYear.description, "Billed annually. Save £238 vs monthly.");
+  assert.equal(proCadYear.price, 129000);
+  assert.equal(proCadYear.description, "Billed annually. Save C$258 vs monthly.");
+  const groupGbpYear = rows.find((r) => r.slug === "restaurant-group-yearly-gbp")!;
+  assert.equal(groupGbpYear.description, "Billed annually. Save £378 vs monthly.");
 });
 
 test("client price list matches the server catalogue (no drift)", async () => {

@@ -85,20 +85,20 @@ Tests: client 26/26, server suite all pass, both `tsc --noEmit` clean. Not run i
 
 ## Pricing
 
-**Done (superseded the suggestion that was here).** Canada and the UK now have their own price lists in CAD and GBP, set level with or slightly under local competitors. The research and sources are in [REGIONAL-PRICING-2026-12-25.md](REGIONAL-PRICING-2026-12-25.md).
+**Done.** The US list ($29 / $59 / $99 / $249) is the anchor. Canada and the UK pay that price at today's exchange rate, rounded down to a local price ending in 9, billed in CAD and GBP. Analysis and sources: [REGIONAL-PRICING-2026-12-25.md](REGIONAL-PRICING-2026-12-25.md).
 
 | Plan | USD | CAD | GBP |
 |---|---|---|---|
-| Starter (1 location) | 79 | 109 | 59 |
-| Growth (3) | 149 | 199 | 119 |
-| Restaurant Group (5) | 249 | 329 | 199 |
-| Pro (10) | 449 | 599 | 349 |
+| Starter (1 location) | 29 | 39 | 19 |
+| Growth (3) | 59 | 79 | 39 |
+| Pro (10) | 99 | 129 | 69 |
+| Restaurant Group (5) | 249 | 339 | 189 |
 
 1. **Local currency:** done. The business's country sets the billing currency.
-2. **Ladder:** fixed. Pro (10 locations, 25,000 credits, 25 seats) now sits above Restaurant Group on every limit.
+2. **Ladder:** Restaurant Group (5 locations, $249) still costs more than Pro (10 locations, $99). It is now labelled the high-volume plan (3× Pro's AI credits). Your decision: give it more locations, or drop it.
 3. **Texts cost you, not the owner.**
    - The pricing page says SMS goes "through your own SMS provider", but the code sends every text through BeyondVyu's single Twilio account.
-   - At about $0.04 per UK text, 300 texts would cost about $12 against a £59 Starter plan.
+   - At about $0.04 per UK text, 300 texts would cost about $12 (about £9) against a £19 Starter plan.
    - Either include a monthly text allowance per plan and charge for more, or change the page.
 4. **Payment route.** Stripe in India is invite-only (since May 2024). Options:
    - **(a)** Ask Razorpay to enable international cards and currencies.

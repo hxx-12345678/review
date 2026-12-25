@@ -49,20 +49,20 @@ Current limits:
 
 Public list prices, December 2026:
 
-Each region has its own price list, set against the review tools sold there. The business location sets the billing currency: CAD in Canada, GBP in the UK, INR in India, USD everywhere else.
+The US price list is the anchor. Canada and the UK pay the US price converted at the current rate and rounded down to a local price ending in 9, so no region pays more than the US. The business location sets the billing currency: CAD in Canada, GBP in the UK, INR in India, USD everywhere else.
 
 ### USD (United States and other countries)
 - Free: $0/month — 1 location, 30 AI credits/month.
-- Starter: $79/month — 1 location, 300 AI credits/month.
-- Growth: $149/month — up to 3 locations, 1,500 AI credits/month.
-- Restaurant Group: $249/month — up to 5 locations, 15,000 AI credits/month.
-- Pro: $449/month — up to 10 locations, 25,000 AI credits/month.
+- Starter: $29/month — 1 location, 300 AI credits/month.
+- Growth: $59/month — up to 3 locations, 1,500 AI credits/month.
+- Pro: $99/month — up to 10 locations, 5,000 AI credits/month.
+- Restaurant Group: $249/month — up to 5 restaurant locations, 15,000 AI credits/month.
 
 ### CAD (Canada)
-- Free: C$0/month. Starter C$109/month, Growth C$199/month, Restaurant Group C$329/month, Pro C$599/month. Same limits as USD. Prices exclude GST/HST.
+- Free: C$0/month. Starter C$39/month, Growth C$79/month, Pro C$129/month, Restaurant Group C$339/month. Same limits as USD. Prices exclude GST/HST.
 
 ### GBP (United Kingdom)
-- Free: £0/month. Starter £59/month, Growth £119/month, Restaurant Group £199/month, Pro £349/month. Same limits as USD. Prices exclude VAT.
+- Free: £0/month. Starter £19/month, Growth £39/month, Pro £69/month, Restaurant Group £189/month. Same limits as USD. Prices exclude VAT.
 
 ### INR
 - Free: ₹0/month — 1 location, 30 AI credits/month.

@@ -2,27 +2,34 @@
  * International plan catalogue (USD, CAD, GBP). India (INR) is priced
  * separately in the seed and is not touched here.
  *
- * Each market is priced against that market's own competitors, level with or
- * slightly under them, not converted from USD. Research and sources:
- * docs/REGIONAL-PRICING-2026-12-25.md. The client pricing page reads the same
- * numbers from client/lib/regional-pricing.ts; regional-plans.test.ts fails if
- * the two drift apart.
+ * The US list ($29 / $59 / $99 / $249) is the anchor: it is priced for easy
+ * acquisition, level with the ~$29 budget review tools. Canada and the UK are
+ * the US price converted at the current rate and rounded DOWN to the nearest
+ * local price ending in 9, so every region pays the same or slightly less in
+ * real terms. Research and sources: docs/REGIONAL-PRICING-2026-12-25.md.
+ * The client pricing page reads the same numbers from
+ * client/lib/regional-pricing.ts; regional-plans.test.ts fails on drift.
  *
  * Prices are in the currency's smallest unit (cents / pence). Annual billing
- * is 10x monthly, i.e. two months free.
+ * is 10x monthly, i.e. two months free. Credits, seats and locations are the
+ * same in every currency.
  */
 
 export type IntlCurrency = "USD" | "CAD" | "GBP";
-export type IntlTier = "starter" | "growth" | "restaurant-group" | "pro";
+export type IntlTier = "starter" | "growth" | "pro" | "restaurant-group";
 
 export const INTL_CURRENCIES: readonly IntlCurrency[] = ["USD", "CAD", "GBP"];
-export const INTL_TIERS: readonly IntlTier[] = ["starter", "growth", "restaurant-group", "pro"];
+/** Display order (by price). */
+export const INTL_TIERS: readonly IntlTier[] = ["starter", "growth", "pro", "restaurant-group"];
+
+/** Rates used to derive CAD and GBP from the USD anchor (December 2026). */
+export const FX_FROM_USD: Record<IntlCurrency, number> = { USD: 1, CAD: 1.4, GBP: 0.77 };
 
 /** Monthly price in minor units. */
 export const INTL_MONTHLY_PRICE: Record<IntlCurrency, Record<IntlTier, number>> = {
-  USD: { starter: 7900, growth: 14900, "restaurant-group": 24900, pro: 44900 },
-  CAD: { starter: 10900, growth: 19900, "restaurant-group": 32900, pro: 59900 },
-  GBP: { starter: 5900, growth: 11900, "restaurant-group": 19900, pro: 34900 },
+  USD: { starter: 2900, growth: 5900, pro: 9900, "restaurant-group": 24900 },
+  CAD: { starter: 3900, growth: 7900, pro: 12900, "restaurant-group": 33900 },
+  GBP: { starter: 1900, growth: 3900, pro: 6900, "restaurant-group": 18900 },
 };
 
 export const ANNUAL_MULTIPLIER = 10;
@@ -56,21 +63,21 @@ export const INTL_TIER_SPEC: Record<IntlTier, TierSpec> = {
     description: "For growing businesses and small chains.",
     features: ["Up to 3 locations", "1,500 AI credits / month", "Everything in Starter", "Google Business Profile sync", "Task & resolution workflow", "Priority support"],
   },
+  pro: {
+    name: "Pro",
+    creditsLimit: 5000,
+    businessLimit: 10,
+    teamSeats: 15,
+    description: "For multi-location businesses.",
+    features: ["Up to 10 locations", "5,000 AI credits / month", "Everything in Growth", "Multi-location dashboards", "Feedback-to-resolution workflow", "Priority support"],
+  },
   "restaurant-group": {
     name: "Restaurant Group",
     creditsLimit: 15000,
     businessLimit: 5,
     teamSeats: 20,
-    description: "For groups running up to 5 locations.",
-    features: ["Up to 5 locations", "15,000 AI credits / month", "Everything in Growth", "Task workflow with 24h/48h follow-up targets", "Per-location review inbox", "Priority support"],
-  },
-  pro: {
-    name: "Pro",
-    creditsLimit: 25000,
-    businessLimit: 10,
-    teamSeats: 25,
-    description: "For multi-location businesses.",
-    features: ["Up to 10 locations", "25,000 AI credits / month", "Everything in Restaurant Group", "Multi-location dashboards", "Feedback-to-resolution workflow", "Priority support"],
+    description: "For 2–5 unit restaurant groups.",
+    features: ["Up to 5 restaurant locations", "15,000 AI credits / month", "Task workflow with 24h/48h follow-up targets", "Touchpoint attribution analytics", "Per-location review inbox", "Priority support"],
   },
 };
 
