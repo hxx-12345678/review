@@ -16,6 +16,8 @@ export function VoiceWaveIndicator({ isListening, language }: { isListening: boo
   const label =
     language === "spanish"
       ? "Escuchando... hable con confianza"
+      : language === "french"
+      ? "À l'écoute... parlez naturellement"
       : language === "hindi"
       ? "सुन रहे हैं... बोलिए"
       : language === "hinglish"
@@ -75,6 +77,8 @@ export function VoiceButton({
           <span>
             {language === "spanish"
               ? "Dictar por voz"
+              : language === "french"
+              ? "Dicter à voix haute"
               : language === "hindi"
               ? "बोलकर बताएं"
               : "Tap to Speak"}

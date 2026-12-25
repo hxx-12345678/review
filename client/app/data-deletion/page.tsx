@@ -16,7 +16,7 @@ export default function DataDeletionPage() {
     <div className="flex min-h-screen min-w-0 flex-col">
       <MarketingHeader />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-20 pt-28 sm:px-6">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Privacy</p>
+        <p className="text-xs font-bold text-primary">Privacy</p>
         <h1 className="mt-4 text-balance text-4xl font-bold tracking-tight sm:text-5xl">
           Data deletion request
         </h1>

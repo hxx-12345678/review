@@ -18,39 +18,40 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import {
+  ANNUAL_PRICE,
+  CREDITS,
+  CURRENCY_REGION,
+  LOCATIONS,
+  MONTHLY_PRICE,
+  formatPrice,
+  planSlug,
+  type BillingCurrency,
+  type PaidTier,
+} from "@/lib/regional-pricing";
 
-export type Currency = "INR" | "USD";
+export type Currency = BillingCurrency;
+
+const CURRENCY_ORDER: Currency[] = ["USD", "CAD", "GBP", "INR"];
+const CURRENCY_FLAG: Record<Currency, string> = { USD: "🇺🇸", CAD: "🇨🇦", GBP: "🇬🇧", INR: "🇮🇳" };
 
 interface PlanItem {
   name: string;
-  slugInr: string;
-  slugUsd: string;
-  priceMonthlyINR: number;
-  priceAnnualINR: number;
-  priceMonthlyUSD: number;
-  priceAnnualUSD: number;
+  /** null = the Free plan, which has the same slug everywhere. */
+  tier: PaidTier | null;
   tagline: string;
   cta: string;
   highlight?: boolean;
-  usdOnly?: boolean;
-  locations: number;
-  credits: number;
   features: string[];
 }
 
+// Ordered by locations so every tier includes the one before it.
 const PLANS: PlanItem[] = [
   {
     name: "Free",
-    slugInr: "free",
-    slugUsd: "free",
-    priceMonthlyINR: 0,
-    priceAnnualINR: 0,
-    priceMonthlyUSD: 0,
-    priceAnnualUSD: 0,
+    tier: null,
     tagline: "Try feedback and review collection on one location. No card required.",
     cta: "Start free",
-    locations: 1,
-    credits: 30,
     features: [
       "QR + link feedback collection",
       "Feedback inbox",
@@ -60,17 +61,10 @@ const PLANS: PlanItem[] = [
   },
   {
     name: "Starter",
-    slugInr: "starter",
-    slugUsd: "starter-usd",
-    priceMonthlyINR: 249,
-    priceAnnualINR: 2499,
-    priceMonthlyUSD: 29,
-    priceAnnualUSD: 290,
+    tier: "starter",
     tagline: "For a single location ready to understand and act on feedback.",
     cta: "Choose Starter",
     highlight: true,
-    locations: 1,
-    credits: 300,
     features: [
       "Everything in Free",
       "AI reply drafting",
@@ -82,16 +76,9 @@ const PLANS: PlanItem[] = [
   },
   {
     name: "Growth",
-    slugInr: "growth",
-    slugUsd: "growth-usd",
-    priceMonthlyINR: 499,
-    priceAnnualINR: 4999,
-    priceMonthlyUSD: 59,
-    priceAnnualUSD: 590,
+    tier: "growth",
     tagline: "For growing businesses and small chains that need follow-through.",
     cta: "Choose Growth",
-    locations: 3,
-    credits: 1500,
     features: [
       "Everything in Starter",
       "Google Business Profile sync",
@@ -101,60 +88,59 @@ const PLANS: PlanItem[] = [
     ],
   },
   {
-    name: "Pro",
-    slugInr: "pro",
-    slugUsd: "pro-usd",
-    priceMonthlyINR: 799,
-    priceAnnualINR: 7999,
-    priceMonthlyUSD: 99,
-    priceAnnualUSD: 990,
-    tagline: "For multi-location businesses comparing performance across sites.",
-    cta: "Choose Pro",
-    locations: 10,
-    credits: 5000,
+    name: "Restaurant Group",
+    tier: "restaurant-group",
+    tagline: "For groups of up to 5 locations that need location-level follow-up.",
+    cta: "Choose Group",
     features: [
       "Everything in Growth",
+      "Up to 5 locations",
+      "Task workflow with 24h/48h follow-up targets",
+      "Per-location review inbox",
+      "Custom onboarding",
+      "Priority support",
+    ],
+  },
+  {
+    name: "Pro",
+    tier: "pro",
+    tagline: "For multi-location businesses comparing performance across sites.",
+    cta: "Choose Pro",
+    features: [
+      "Everything in Restaurant Group",
       "Multi-location dashboards",
       "Feedback-to-resolution workflow",
       "Up to 10 locations",
       "Priority support",
     ],
   },
-  {
-    name: "Restaurant Group",
-    slugInr: "restaurant-group-usd",
-    slugUsd: "restaurant-group-usd",
-    priceMonthlyINR: 1999,
-    priceAnnualINR: 19999,
-    priceMonthlyUSD: 249,
-    priceAnnualUSD: 2490,
-    tagline: "For 2–5 unit restaurant groups that need location-level follow-up.",
-    cta: "Choose Group",
-    usdOnly: true,
-    locations: 5,
-    credits: 15000,
-    features: [
-      "Up to 5 restaurant locations",
-      "Task workflow with 24h/48h follow-up targets",
-      "Touchpoint attribution analytics",
-      "Per-location review inbox",
-      "Custom onboarding",
-      "Priority support",
-    ],
-  },
 ];
+
+function planLocations(p: PlanItem): number {
+  return p.tier ? LOCATIONS[p.tier] : 1;
+}
+
+function planCredits(p: PlanItem, currency: Currency): number {
+  return p.tier ? CREDITS[currency][p.tier] ?? 0 : 30;
+}
+
+/** A plan is offered in a currency when that currency has a price for it. */
+function planOffered(p: PlanItem, currency: Currency): boolean {
+  return p.tier === null || MONTHLY_PRICE[currency][p.tier] != null;
+}
 
 type ComparisonValue = string | boolean;
 
+// Columns follow PLANS: Free, Starter, Growth, Restaurant Group, Pro.
 const COMPARISON: Array<{
   group: string;
-  rows: Array<{ label: string; values: ComparisonValue[] }>;
+  rows: Array<{ label: string; values: ComparisonValue[] | ((currency: Currency) => ComparisonValue[]) }>;
 }> = [
   {
     group: "Plan limits",
     rows: [
-      { label: "Business locations", values: ["1", "1", "3", "10", "5"] },
-      { label: "Monthly AI credits", values: ["30", "300", "1,500", "5,000", "15,000"] },
+      { label: "Business locations", values: PLANS.map((p) => String(planLocations(p))) },
+      { label: "Monthly AI credits", values: (currency) => PLANS.map((p) => planCredits(p, currency).toLocaleString("en-US")) },
     ],
   },
   {
@@ -170,8 +156,8 @@ const COMPARISON: Array<{
     group: "Understand",
     rows: [
       { label: "Feedback inbox", values: [true, true, true, true, true] },
-      { label: "Journey analytics", values: ["Basic", "Touchpoint", "Touchpoint", "Multi-location", "Touchpoint"] },
-      { label: "Google Business Profile sync", values: [false, false, true, true, false] },
+      { label: "Journey analytics", values: ["Basic", "Touchpoint", "Touchpoint", "Multi-location", "Multi-location"] },
+      { label: "Google Business Profile sync", values: [false, false, true, true, true] },
       { label: "AI review insights", values: [false, true, true, true, true] },
     ],
   },
@@ -180,7 +166,7 @@ const COMPARISON: Array<{
     rows: [
       { label: "AI reply drafting", values: [false, true, true, true, true] },
       { label: "Task & resolution workflow", values: [false, false, true, true, true] },
-      { label: "Feedback-to-resolution workflow", values: [false, false, false, true, false] },
+      { label: "Feedback-to-resolution workflow", values: [false, false, false, false, true] },
       { label: "Multi-location dashboards", values: [false, false, false, true, true] },
     ],
   },
@@ -198,10 +184,25 @@ const COMPARISON: Array<{
     group: "Support",
     rows: [
       { label: "Priority support", values: [false, "Email", true, true, true] },
-      { label: "Custom onboarding", values: [false, false, false, false, true] },
+      { label: "Custom onboarding", values: [false, false, false, true, true] },
     ],
   },
 ];
+
+const REGION_NOTE: Record<Exclude<Currency, "INR">, { title: string; body: string }> = {
+  USD: {
+    title: "Transparent U.S. pricing",
+    body: "Billed in USD ($) with major credit and debit cards. U.S. prices exclude applicable state and local sales tax; we do not currently calculate or collect U.S. sales tax in-app.",
+  },
+  CAD: {
+    title: "Canadian pricing",
+    body: "Billed in Canadian dollars (C$) with major credit and debit cards. Prices exclude GST/HST and provincial sales tax.",
+  },
+  GBP: {
+    title: "UK pricing",
+    body: "Billed in pounds sterling (£) with major credit and debit cards. Prices exclude VAT; VAT-registered UK businesses account for VAT under the reverse charge.",
+  },
+};
 
 function Cell({ value }: { value: ComparisonValue }) {
   if (value === true) {
@@ -217,10 +218,8 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
   const [currency, setCurrency] = useState<Currency>(defaultCurrency);
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
 
-  const isUSD = currency === "USD";
-  // The server seed has a USD Restaurant Group plan but no INR equivalent.
-  // Hide it in INR instead of showing a plan checkout cannot create.
-  const visiblePlans = PLANS.filter((p) => isUSD || !p.usdOnly);
+  const isINR = currency === "INR";
+  const visiblePlans = PLANS.filter((p) => planOffered(p, currency));
   const visibleIndexes = visiblePlans.map((p) => PLANS.indexOf(p));
 
   return (
@@ -228,41 +227,36 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
       {/* ── Region & Billing Cycle ── */}
       <div className="mt-8 flex flex-col items-center justify-center gap-4">
         <div className="flex flex-col items-center gap-2">
-          <div className="inline-flex items-center rounded-full border border-border/80 bg-muted/60 p-1 shadow-sm backdrop-blur">
-            <button
-              type="button"
-              onClick={() => setCurrency("USD")}
-              aria-pressed={isUSD}
-              className={cn(
-                "flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-200",
-                isUSD
-                  ? "bg-background text-foreground shadow-sm ring-1 ring-border/50"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <span className="text-sm">🌍</span>
-              <span>US & international (USD)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCurrency("INR")}
-              aria-pressed={!isUSD}
-              className={cn(
-                "flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-200",
-                !isUSD
-                  ? "bg-background text-foreground shadow-sm ring-1 ring-border/50"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <span className="text-sm">🇮🇳</span>
-              <span>India (INR)</span>
-            </button>
+          <div
+            role="group"
+            aria-label="Billing region"
+            className="inline-flex flex-wrap items-center justify-center rounded-2xl border border-border/80 bg-muted/60 p-1 shadow-sm backdrop-blur sm:rounded-full"
+          >
+            {CURRENCY_ORDER.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCurrency(c)}
+                aria-pressed={currency === c}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-200 sm:px-4",
+                  currency === c
+                    ? "bg-background text-foreground shadow-sm ring-1 ring-border/50"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <span className="text-sm" aria-hidden="true">{CURRENCY_FLAG[c]}</span>
+                <span>
+                  {CURRENCY_REGION[c]} ({c})
+                </span>
+              </button>
+            ))}
           </div>
 
-          <p className="flex items-center gap-1.5 text-center text-[11px] text-muted-foreground">
+          <p className="flex max-w-xl items-start gap-1.5 text-center text-[11px] text-muted-foreground sm:items-center">
             <ShieldCheck className="size-3.5 shrink-0 text-primary/80" />
             <span>
-              India is billed in INR; the US, UK, Canada, Australia, UAE and other countries are billed in USD. Currency is set from your business location at setup.
+              Billed in your own currency: CAD in Canada, GBP in the UK, INR in India and USD everywhere else. Currency is set from your business location at setup.
             </span>
           </p>
         </div>
@@ -336,46 +330,34 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
       <div
         className={cn(
           "mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
-          isUSD ? "xl:grid-cols-5" : "xl:grid-cols-4",
+          visiblePlans.length >= 5 ? "xl:grid-cols-5" : "xl:grid-cols-4",
         )}
       >
         {visiblePlans.map((p) => {
-          const isFree = p.priceMonthlyINR === 0;
+          const isFree = p.tier === null;
+          const monthlyPrice = p.tier ? MONTHLY_PRICE[currency][p.tier] ?? 0 : 0;
+          const annualPrice = p.tier ? ANNUAL_PRICE[currency][p.tier] ?? 0 : 0;
+          const locations = planLocations(p);
           let displayPrice = "";
           let periodText = "";
           let savingsText = "";
 
           if (isFree) {
-            displayPrice = isUSD ? "$0" : "₹0";
+            displayPrice = formatPrice(0, currency);
             periodText = "forever";
           } else if (billingCycle === "annual") {
-            const annualPrice = isUSD ? p.priceAnnualUSD : p.priceAnnualINR;
-            const monthlyEquivalent = Math.round(annualPrice / 12);
-            displayPrice = isUSD ? `$${monthlyEquivalent}` : `₹${monthlyEquivalent.toLocaleString("en-IN")}`;
+            displayPrice = formatPrice(Math.round(annualPrice / 12), currency);
             periodText = "/ month";
-            savingsText = isUSD
-              ? `Billed annually ($${annualPrice}/yr) · Save ~2 months`
-              : `Billed annually (₹${annualPrice.toLocaleString("en-IN")}/yr) · Save ~2 months`;
+            savingsText = `Billed annually (${formatPrice(annualPrice, currency)}/yr) · Save ~2 months`;
           } else {
-            const monthlyPrice = isUSD ? p.priceMonthlyUSD : p.priceMonthlyINR;
-            displayPrice = isUSD ? `$${monthlyPrice}` : `₹${monthlyPrice.toLocaleString("en-IN")}`;
+            displayPrice = formatPrice(monthlyPrice, currency);
             periodText = "/ month";
           }
 
-          // Unit price makes the ladder honestly comparable: a 10-location plan
-          // can cost less in total than a smaller specialist plan, and without
-          // this line that difference looks like a pricing mistake.
-          const effectiveMonthly = isFree
-            ? 0
-            : billingCycle === "annual"
-              ? Math.round((isUSD ? p.priceAnnualUSD : p.priceAnnualINR) / 12)
-              : isUSD
-                ? p.priceMonthlyUSD
-                : p.priceMonthlyINR;
-          const perLocation = p.locations > 0 ? Math.round(effectiveMonthly / p.locations) : effectiveMonthly;
-          const perLocationLabel = isUSD
-            ? `$${perLocation.toLocaleString("en-US")}`
-            : `₹${perLocation.toLocaleString("en-IN")}`;
+          // Unit price makes the ladder honestly comparable across tiers.
+          const effectiveMonthly = isFree ? 0 : billingCycle === "annual" ? Math.round(annualPrice / 12) : monthlyPrice;
+          const perLocationLabel = formatPrice(Math.round(effectiveMonthly / locations), currency);
+          const signupSlug = p.tier ? planSlug(p.tier, currency, billingCycle === "annual" ? "year" : "month") : "free";
 
           return (
             <div
@@ -411,11 +393,11 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <Badge variant="secondary" className="gap-1 text-[11px] font-medium">
                   <Building2 className="size-3" />
-                  {p.locations} {p.locations === 1 ? "location" : "locations"}
+                  {locations} {locations === 1 ? "location" : "locations"}
                 </Badge>
                 <Badge variant="secondary" className="gap-1 text-[11px] font-medium">
                   <Sparkles className="size-3" />
-                  {p.credits.toLocaleString()} AI credits
+                  {planCredits(p, currency).toLocaleString("en-US")} AI credits
                 </Badge>
               </div>
               <p className="mt-1.5 text-[11px] text-muted-foreground">
@@ -435,7 +417,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
                 render={
                   isFree
                     ? <Link href="/signup" />
-                    : <Link href={`/signup?plan=${isUSD ? p.slugUsd : p.slugInr}`} />
+                    : <Link href={`/signup?plan=${signupSlug}`} />
                 }
                 nativeButton={false}
                 variant={p.highlight ? "default" : "outline"}
@@ -533,7 +515,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
           <table className="w-full min-w-[720px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border/60 bg-muted/40">
-                <th className="w-56 p-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <th className="w-56 p-3 text-xs font-semibold text-muted-foreground">
                   Capability
                 </th>
                 {visiblePlans.map((p) => (
@@ -549,7 +531,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
                   <tr className="bg-muted/20">
                     <td
                       colSpan={visiblePlans.length + 1}
-                      className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+                      className="px-3 py-2 text-xs font-bold text-muted-foreground"
                     >
                       {section.group}
                     </td>
@@ -559,7 +541,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
                       <td className="p-3 text-xs text-foreground/85">{row.label}</td>
                       {visibleIndexes.map((index) => (
                         <td key={index} className="p-3 text-center">
-                          <Cell value={row.values[index]} />
+                          <Cell value={(typeof row.values === "function" ? row.values(currency) : row.values)[index]} />
                         </td>
                       ))}
                     </tr>
@@ -569,9 +551,9 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
             </tbody>
           </table>
         </div>
-        {!isUSD && (
+        {isINR && (
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Restaurant Group is currently available in USD only. Contact sales if you need a multi-unit INR arrangement.
+            Restaurant Group is not sold in INR. Contact sales if you need a multi-unit arrangement in India.
           </p>
         )}
       </div>
@@ -588,7 +570,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
             {[
               ["AI reply draft", "1 credit"],
               ["AI review insights", "2 credits"],
-              ["AI visibility estimate", "2 credits after the first free check"],
+              ["AI visibility check (ChatGPT, Perplexity, Gemini)", "2 credits after the first free check"],
             ].map(([action, cost]) => (
               <li key={action} className="flex items-center justify-between gap-4 rounded-lg border border-border/60 px-3 py-2">
                 <span>{action}</span>
@@ -616,12 +598,13 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
             </li>
             <li className="rounded-lg border border-border/60 p-3">
               <strong className="text-foreground">SMS/carrier fees.</strong> Sent through your own SMS
-              provider and registration. U.S. A2P 10DLC registration and STOP suppression are not fully
-              implemented in-app yet.
+              provider and registration. U.S. A2P 10DLC Brand + Campaign registration is completed with
+              your carrier/Twilio; STOP/START replies are suppressed in-app.
             </li>
             <li className="rounded-lg border border-border/60 p-3">
               <strong className="text-foreground">Taxes.</strong> U.S. prices exclude applicable state and
-              local sales tax. India prices include 18% GST.
+              local sales tax. India prices include 18% GST. UK and Canada prices exclude VAT and GST/HST;
+              VAT-registered UK businesses account for VAT under the reverse charge.
             </li>
             <li className="rounded-lg border border-border/60 p-3">
               <strong className="text-foreground">Custom integrations.</strong> Order, appointment or EHR
@@ -670,8 +653,12 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
               a: "You can start on the Free plan without a card. Paid plans are available when you need more locations or AI capacity; there is no separate time-limited trial.",
             },
             {
-              q: "Why is Restaurant Group USD-only?",
-              a: "The current billing catalog has a USD Restaurant Group plan but no INR equivalent. We hide it in INR rather than offer a checkout that cannot be completed.",
+              q: "Which currency will I be billed in?",
+              a: "Your business location sets it: Canadian businesses pay in CAD, UK businesses in GBP, Indian businesses in INR, and everyone else in USD. Each region has its own price list, set against the review tools sold there, not a currency conversion of the US price.",
+            },
+            {
+              q: "Why is Restaurant Group not sold in India?",
+              a: "The India catalogue has no Restaurant Group plan. We hide it in INR rather than offer a checkout that cannot be completed. Pro covers up to 10 locations.",
             },
           ].map((item) => (
             <details key={item.q} className="group p-4">
@@ -687,19 +674,18 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
 
       {/* ── Explanatory Disclosures ── */}
       <div className="mx-auto mt-12 max-w-3xl space-y-3 border-t pt-8 text-xs text-muted-foreground">
-        {isUSD ? (
+        {!isINR ? (
           <>
             <p>
-              * <strong>Transparent U.S. pricing:</strong> Billed in USD ($) with major credit and debit
-              cards. Annual billing provides roughly two free months on every tier. U.S. prices exclude
-              applicable state and local sales tax; we do not currently calculate or collect U.S. sales tax
-              in-app. Contact sales for a tax-exempt or enterprise arrangement.
+              * <strong>{REGION_NOTE[currency].title}:</strong> {REGION_NOTE[currency].body} Annual billing
+              gives two months free on every tier. Contact sales for a tax-exempt or enterprise arrangement.
             </p>
             <p>
               * <strong>Automated review requests:</strong> QR code and link collection are ready
               immediately. Automated SMS and WhatsApp requests require your own sender or WhatsApp Business
               number, approved templates, customer opt-in and carrier/Meta registration. U.S. A2P 10DLC
-              registration and STOP suppression are not fully implemented in-app yet.
+              Brand + Campaign registration is completed with your carrier/Twilio; STOP/START replies are
+              suppressed in-app.
             </p>
             <p>
               * <strong>Review-integrity guardrails:</strong> Designed with zero review gating. Every

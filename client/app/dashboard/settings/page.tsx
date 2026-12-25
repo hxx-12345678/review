@@ -157,6 +157,26 @@ export default function SettingsPage() {
             {currentBusiness && <SettingsForm business={currentBusiness} />}
             {currentBusiness && <WhatsAppReportCard businessId={currentBusiness.id} />}
             <PrivacyConsentCard />
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <ShieldCheck className="size-4" />
+                  Account access
+                </CardTitle>
+                <CardDescription>Who can sign in to this account today.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm text-muted-foreground">
+                <p>
+                  <span className="font-medium text-foreground">One owner login</span> covers every location on this
+                  account{user?.email ? <> ({user.email})</> : null}. There are no separate manager or staff logins and
+                  no per-user permissions yet, so anyone who needs the dashboard has to use this account.
+                </p>
+                <p>
+                  If a location manager only needs the review link or the QR code, share those instead of the login —
+                  the customer flow and the printed QR never expose your dashboard.
+                </p>
+              </CardContent>
+            </Card>
           </TabsContent>
 
           <TabsContent value="businesses" className="mt-6">

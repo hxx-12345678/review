@@ -2,9 +2,11 @@
  * Countries BEYONDVYU serves, and what each one means for billing, phone
  * numbers, dates and messaging rules.
  *
- * Billing: Razorpay is the only processor today. India is billed in INR;
- * every other country is billed in USD (Razorpay international cards). When
- * another processor is added, only `billingCurrency` needs to change.
+ * Billing: India is billed in INR, Canada in CAD, the UK in GBP, and every
+ * other country in USD. Each currency has its own plan rows, priced against
+ * that market's competitors (docs/REGIONAL-PRICING-2026-12-25.md), not
+ * converted from USD. Razorpay can only charge INR until international
+ * payments are enabled; checkout returns CURRENCY_NOT_ENABLED until then.
  *
  * Before this table existed, any business that was not clearly American was
  * stored as India/INR — a UK café would have been shown rupee prices and had
@@ -13,7 +15,8 @@
 
 export const COUNTRY_CODES = ["IN", "US", "CA", "GB", "AU", "AE", "NZ", "IE", "SG", "SA", "QA"] as const;
 export type CountryCode = (typeof COUNTRY_CODES)[number];
-export type BillingCurrency = "INR" | "USD";
+export const BILLING_CURRENCIES = ["INR", "USD", "CAD", "GBP"] as const;
+export type BillingCurrency = (typeof BILLING_CURRENCIES)[number];
 
 interface RegionInfo {
   name: string;
@@ -54,7 +57,11 @@ export function toCountryCode(value: unknown): CountryCode | null {
 }
 
 export function billingCurrency(country: CountryCode | string | null | undefined): BillingCurrency {
-  return toCountryCode(country) === "IN" ? "INR" : "USD";
+  const code = toCountryCode(country);
+  if (code === "IN") return "INR";
+  if (code === "CA") return "CAD";
+  if (code === "GB") return "GBP";
+  return "USD";
 }
 
 export function localeFor(country: CountryCode | string | null | undefined): string {

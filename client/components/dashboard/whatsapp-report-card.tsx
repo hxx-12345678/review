@@ -8,6 +8,8 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
+import { useBusiness } from "@/lib/business-context"
+import { phonePlaceholder } from "@/lib/locale-examples"
 import { toast } from "sonner"
 
 interface Props {
@@ -21,6 +23,7 @@ interface Props {
  * yet, so the card only offers actions that really do something today.
  */
 export function WhatsAppReportCard({ businessId }: Props) {
+  const { currentBusiness } = useBusiness()
   const [period, setPeriod] = useState<"weekly" | "monthly">("weekly")
   const [ownerPhone, setOwnerPhone] = useState("")
   const [ownerConsent, setOwnerConsent] = useState(false)
@@ -208,7 +211,7 @@ export function WhatsAppReportCard({ businessId }: Props) {
                 id="wa-owner-phone"
                 value={ownerPhone}
                 onChange={(e) => setOwnerPhone(e.target.value)}
-                placeholder="e.g. 98200 12345"
+                placeholder={phonePlaceholder(currentBusiness?.country)}
                 inputMode="tel"
                 autoComplete="tel"
               />

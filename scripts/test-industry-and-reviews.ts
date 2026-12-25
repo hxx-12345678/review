@@ -73,6 +73,15 @@ assert(autoExample.toLowerCase().includes("pickup") || autoExample.toLowerCase()
 // Restaurant example preserves Jain options
 const restExample = getCustomTopicExampleForIndustry("RESTAURANT");
 assert(restExample.toLowerCase().includes("jain"), "Restaurant custom topics properly suggest Jain options");
+assert(getCustomTopicExampleForIndustry("RESTAURANT", "IN").toLowerCase().includes("jain"), "Indian restaurant still suggests Jain options");
+
+// Outside India, no India-only examples (Jain food, EMI, AMC, doubt sessions)
+for (const country of ["US", "GB", "CA"]) {
+  for (const ind of INDUSTRY_OPTIONS) {
+    const ex = getCustomTopicExampleForIndustry(ind.value, country).toLowerCase();
+    assert(!/jain|\bemi\b|\bamc\b|doubt session|eggless|home loan tie/.test(ex), `${country} ${ind.label} examples have no India-only terms`);
+  }
+}
 
 console.log("\n=== 3. Google Reviews Status Resolution Logic ===");
 

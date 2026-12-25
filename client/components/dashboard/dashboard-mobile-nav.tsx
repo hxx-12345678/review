@@ -31,7 +31,7 @@ export function DashboardMobileNav() {
   const { setMobileOpen } = useSidebar()
   return (
     <>
-      <header className="fixed top-0 z-30 flex h-14 w-full items-center gap-2 border-b border-border bg-background px-4 md:hidden">
+      <header className="fixed top-0 z-30 flex h-14 w-full items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur-xl backdrop-saturate-150 md:hidden">
         <Button variant="ghost" size="icon" onClick={() => setMobileOpen(true)} aria-label="Open menu">
           <Menu className="size-5" />
         </Button>
@@ -50,12 +50,19 @@ export function DashboardMobileNav() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium",
-                active ? "text-primary" : "text-muted-foreground",
+                "group flex min-h-14 flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors",
+                active ? "text-foreground" : "text-muted-foreground",
               )}
               aria-current={active ? "page" : undefined}
             >
-              <item.icon className="size-5" aria-hidden="true" />
+              <span
+                className={cn(
+                  "flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200",
+                  active ? "bg-primary/12 text-primary" : "group-active:bg-muted",
+                )}
+              >
+                <item.icon className="size-[1.125rem]" aria-hidden="true" />
+              </span>
               {item.label}
             </Link>
           )

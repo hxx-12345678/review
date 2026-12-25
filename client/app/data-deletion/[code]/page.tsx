@@ -64,7 +64,7 @@ export default async function DataDeletionStatusPage({
     <div className="flex min-h-screen min-w-0 flex-col">
       <MarketingHeader />
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-20 pt-28 sm:px-6">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Privacy</p>
+        <p className="text-xs font-bold text-primary">Privacy</p>
         <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">Data deletion status</h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
           Confirmation code <span className="font-mono text-foreground">{code}</span>

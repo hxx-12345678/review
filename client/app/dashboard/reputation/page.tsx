@@ -228,7 +228,7 @@ export default function ReputationPage() {
           {/* Next actions */}
           <Card className="p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-semibold text-foreground">What needs attention</h2>
+              <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">What needs attention</h2>
               <span className="text-[11px] text-muted-foreground">
                 Generated from the data in this window
               </span>
@@ -261,7 +261,7 @@ export default function ReputationPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <Card className="p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-semibold text-foreground">Rating distribution</h2>
+                <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Rating distribution</h2>
                 <span className="text-[11px] text-muted-foreground">
                   {ratings.total} review{ratings.total === 1 ? "" : "s"} in this window
                 </span>
@@ -309,7 +309,7 @@ export default function ReputationPage() {
 
             <Card className="p-5">
               <div className="flex flex-wrap items-center justify-between gap-1">
-                <h2 className="font-semibold text-foreground">Response backlog</h2>
+                <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Response backlog</h2>
                 <span className="text-[11px] text-muted-foreground">Google: all synced · feedback: this window</span>
               </div>
               <div className="mt-3 space-y-3">
@@ -380,7 +380,7 @@ export default function ReputationPage() {
           <Card className="p-5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <h2 className="font-semibold text-foreground">Review requests</h2>
+                <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Review requests</h2>
                 <p className="text-xs text-muted-foreground">
                   Requests sent in this window and the feedback they can be matched to.
                 </p>
@@ -428,7 +428,7 @@ export default function ReputationPage() {
           <Card className="p-5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="font-semibold text-foreground">What customers talk about</h2>
+                <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">What customers talk about</h2>
                 <p className="text-xs text-muted-foreground">
                   Extracted from {data.themes.analysedReviews} written review
                   {data.themes.analysedReviews === 1 ? "" : "s"} in this window. Keyword themes, not an AI score.
@@ -489,7 +489,7 @@ export default function ReputationPage() {
             <Card className="p-5">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="size-4 text-sky-500" />
-                <h2 className="font-semibold text-foreground">Google Business Profile</h2>
+                <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Google Business Profile</h2>
               </div>
               {data.google.connected ? (
                 <div className="mt-2 space-y-1 text-xs text-muted-foreground">
@@ -528,32 +528,31 @@ export default function ReputationPage() {
             <Card className="p-5">
               <div className="flex items-center gap-2">
                 <Sparkles className="size-4 text-violet-500" />
-                <h2 className="font-semibold text-foreground">AI visibility estimate</h2>
-                <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:bg-violet-950 dark:text-violet-300">
-                  Modeled
-                </span>
+                <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Does AI recommend you?</h2>
               </div>
-              {data.aiVisibility ? (
+              {data.aiVisibility?.live ? (
                 <div className="mt-2 space-y-1 text-xs text-muted-foreground">
                   <p className="text-2xl font-black text-foreground">
-                    {data.aiVisibility.score}
-                    <span className="text-sm font-medium text-muted-foreground">/100</span>
+                    {data.aiVisibility.namedAnswers}
+                    <span className="text-sm font-medium text-muted-foreground"> of {data.aiVisibility.totalAnswers} AI answers named you</span>
                   </p>
                   <p>
-                    Last run {new Date(data.aiVisibility.createdAt).toLocaleDateString()}. This is a modeled estimate,
-                    not a live query of ChatGPT, Perplexity or Google AI.
+                    ChatGPT, Perplexity and Gemini, checked {new Date(data.aiVisibility.createdAt).toLocaleDateString()}. Re-check monthly to see the trend.
                   </p>
                   <div className="pt-2">
                     <Button size="sm" variant="outline" render={<Link href="/dashboard/reputation/ai-visibility" />} nativeButton={false}>
-                      Open estimate
+                      See who AI recommends
                     </Button>
                   </div>
                 </div>
               ) : (
                 <div className="mt-2 space-y-2 text-xs text-muted-foreground">
-                  <p>No estimate yet. It is optional and secondary to the review data above.</p>
+                  <p>
+                    We ask ChatGPT, Perplexity and Gemini what your customers ask — &ldquo;best {"…"} in your town&rdquo; — and show
+                    whether they name you, who they name instead, and what to fix.
+                  </p>
                   <Button size="sm" variant="outline" render={<Link href="/dashboard/reputation/ai-visibility" />} nativeButton={false}>
-                    Run an estimate
+                    {data.aiVisibility ? "Run a live check" : "Run your free check"}
                   </Button>
                 </div>
               )}

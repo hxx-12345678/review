@@ -99,7 +99,7 @@ export default function RefundPage() {
           <p className="text-muted-foreground">
             Email: support@beyondvyu.com<br />
             Privacy & compliance: privacy@beyondvyu.com<br />
-            Global billing is processed securely in USD; India billing is in INR with GST tax invoices. Refunds, where approved,
+            Billing is in CAD for Canada, GBP for the UK and USD for other countries outside India; India billing is in INR with GST tax invoices. Refunds, where approved,
             are credited back to the original payment method within 5–10 business days.
           </p>
         </section>

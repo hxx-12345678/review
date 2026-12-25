@@ -1,15 +1,4 @@
-"use client"
-
-import { useEffect, useRef } from "react"
-import {
-  CheckCircle2,
-  Languages,
-  MessageSquareText,
-  QrCode,
-  ShieldCheck,
-  Star,
-  UserRound,
-} from "lucide-react"
+import { Check, Mic, MessageSquareText, Star, Wrench } from "lucide-react"
 
 function GoogleG({ className }: { className?: string }) {
   return (
@@ -34,231 +23,118 @@ function GoogleG({ className }: { className?: string }) {
   )
 }
 
-function Stars({
-  className = "size-3.5",
-  filled = true,
-}: {
-  className?: string
-  filled?: boolean
-}) {
-  return (
-    <div className="flex items-center gap-0.5" role="img" aria-label="Star rating control preview">
-      {[0, 1, 2, 3, 4].map((i) => (
-        <Star
-          key={i}
-          className={`${className} ${filled ? "fill-amber-400 text-amber-400" : "fill-transparent text-amber-400"}`}
-          strokeWidth={filled ? 0 : 1.8}
-        />
-      ))}
-    </div>
-  )
-}
-
+/**
+ * Hero visual: the guest's screen, as it really works. Every rating leads to
+ * the same two equal choices, the guest writes their own words, and the owner
+ * side shows up as two small floating notes. Example business, labelled.
+ */
 export function ReviewShowcase() {
-  const sceneRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const scene = sceneRef.current
-    if (!scene) return
-
-    const card = scene.querySelector<HTMLElement>("[data-review-card]")
-    if (!card) return
-
-    const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)")
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
-    if (!finePointer.matches || reducedMotion.matches) return
-
-    let frame = 0
-    let lastX = 50
-    let lastY = 50
-
-    const handleMove = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return
-
-      const rect = scene.getBoundingClientRect()
-      if (!rect.width || !rect.height) return
-
-      const px = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
-      const py = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))
-      lastX = px * 100
-      lastY = py * 100
-
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        // Stay inside a small envelope: a premium card should feel alive,
-        // not like it is being thrown around the page.
-        card.style.setProperty("--rv-rx", `${((0.5 - py) * 10).toFixed(2)}deg`)
-        card.style.setProperty("--rv-ry", `${((px - 0.5) * 14).toFixed(2)}deg`)
-        card.style.setProperty("--rv-mx", `${lastX.toFixed(1)}%`)
-        card.style.setProperty("--rv-my", `${lastY.toFixed(1)}%`)
-        card.style.setProperty("--rv-glare", "1")
-        card.classList.add("is-live")
-      })
-    }
-
-    const handleLeave = () => {
-      cancelAnimationFrame(frame)
-      card.classList.remove("is-live")
-      card.style.setProperty("--rv-rx", "0deg")
-      card.style.setProperty("--rv-ry", "0deg")
-      card.style.setProperty("--rv-mx", "50%")
-      card.style.setProperty("--rv-my", "30%")
-      card.style.setProperty("--rv-glare", "0")
-    }
-
-    scene.addEventListener("pointermove", handleMove)
-    scene.addEventListener("pointerleave", handleLeave)
-
-    return () => {
-      cancelAnimationFrame(frame)
-      scene.removeEventListener("pointermove", handleMove)
-      scene.removeEventListener("pointerleave", handleLeave)
-    }
-  }, [])
-
   return (
-    <div ref={sceneRef} className="rv-scene">
-      <div className="rv-glow" aria-hidden="true" />
-      <div className="rv-orbit rv-orbit--one" aria-hidden="true" />
-      <div className="rv-orbit rv-orbit--two" aria-hidden="true" />
+    <figure className="relative mx-auto w-full max-w-[23.5rem] xl:mx-0">
+      {/* The text that brought the guest here */}
+      <div data-float-in className="absolute left-full top-20 z-20 -ml-6 hidden w-[14.5rem] xl:block">
+        <div data-float className="rounded-2xl rounded-bl-md bg-white/95 p-3.5 text-[0.8125rem] leading-snug text-slate-700 shadow-xl ring-1 ring-black/5 backdrop-blur">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+            <MessageSquareText className="size-3.5 text-primary" />
+            Text after the visit
+          </p>
+          <p className="mt-1.5">
+            Thanks for coming to Main St. Kitchen tonight. How did we do?{" "}
+            <span className="font-medium text-primary underline underline-offset-2">Open</span>
+          </p>
+          <p className="mt-1 text-[0.6875rem] text-slate-400">Reply STOP to opt out</p>
+        </div>
+      </div>
 
-      <div className="rv-enter">
-        <div className="rv-float">
-          <div className="rv-sway">
-            <div className="rv-stack rv-stack--one" aria-hidden="true" />
-            <div className="rv-stack rv-stack--two" aria-hidden="true" />
-            <article
-            className="rv-card"
-            data-review-card
-            aria-label="Product preview of the guest review experience"
-          >
-            <div className="rv-surface" aria-hidden="true">
-              <div className="rv-glare" />
-              <div className="rv-sheen" />
+      {/* Phone */}
+      <div className="relative z-10 rounded-[2.4rem] bg-[oklch(0.26_0.02_215)] p-2 shadow-[0_40px_80px_-30px_rgb(0_0_0/0.7),0_0_0_1px_rgb(255_255_255/0.08)]">
+        <div className="overflow-hidden rounded-[2rem] bg-[oklch(0.985_0.003_95)] text-slate-900">
+          <div className="flex items-center justify-between px-6 pb-1 pt-3 text-[0.6875rem] font-semibold text-slate-900">
+            <span>9:41</span>
+            <span className="h-5 w-20 rounded-full bg-[oklch(0.26_0.02_215)]" aria-hidden="true" />
+            <span className="flex gap-0.5" aria-hidden="true">
+              <span className="h-2 w-1 rounded-sm bg-slate-900" />
+              <span className="h-2.5 w-1 rounded-sm bg-slate-900" />
+              <span className="h-3 w-1 rounded-sm bg-slate-900" />
+            </span>
+          </div>
+
+          <div className="px-5 pb-6 pt-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-[oklch(0.93_0.04_60)] text-xs font-bold text-[oklch(0.42_0.09_50)]">
+                MS
+              </span>
+              <div>
+                <p className="text-sm font-semibold leading-tight">Main St. Kitchen</p>
+                <p className="text-xs text-slate-500">Takes about a minute</p>
+              </div>
             </div>
 
-            <div className="rv-body">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex size-10 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-900/5">
-                    <GoogleG className="size-5" />
-                  </span>
-                  <div>
-                    <p className="text-[13px] font-bold tracking-tight text-slate-900">Google Review</p>
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                      Product preview
-                    </p>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full border border-teal-200/80 bg-teal-50 px-2.5 py-1 text-[10px] font-bold text-teal-700">
-                  <ShieldCheck className="size-3" />
-                  Customer-owned
+            <p className="mt-5 text-xl font-semibold tracking-[-0.02em]">How was your visit?</p>
+            <div className="mt-3 flex gap-1.5" role="img" aria-label="Five empty stars to tap">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <span
+                  key={i}
+                  className="flex size-10 items-center justify-center rounded-xl bg-white ring-1 ring-slate-200"
+                >
+                  <Star className="size-5 text-amber-400" strokeWidth={1.8} />
+                </span>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-slate-500">Any rating. Same next step for everyone.</p>
+
+            <div className="mt-5 rounded-2xl bg-white p-3.5 ring-1 ring-slate-200">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-900">In your own words</p>
+                <span className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Mic className="size-3.5" />
                 </span>
               </div>
+              <p className="mt-2 min-h-10 text-[0.8125rem] leading-relaxed text-slate-400">
+                Type, or tap the mic and just talk.
+                <span className="ml-0.5 inline-block h-4 w-px translate-y-0.5 animate-pulse bg-slate-400" />
+              </p>
+            </div>
 
-              <div className="mt-5">
-                <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                  The guest rates the visit
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <Stars className="size-4" filled={false} />
-                  <span className="text-[10px] font-medium text-slate-400">
-                    Any rating · same path
-                  </span>
-                </div>
-              </div>
-
-              <div className="my-4 h-px bg-gradient-to-r from-slate-200 via-slate-200 to-transparent" />
-
-              <div className="flex items-start gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm ring-2 ring-white">
-                  <UserRound className="size-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold leading-tight text-slate-900">Your guest&apos;s own words</p>
-                  <p className="mt-0.5 text-[10px] text-slate-400">
-                    No templates. No scripts. They edit and post it themselves.
-                  </p>
-
-                  <div className="mt-2.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/80 px-3 py-3">
-                    <p className="text-[12px] leading-relaxed text-slate-500">
-                      &ldquo;The review appears here — written by the customer, in the language they chose.&rdquo;
-                    </p>
-                  </div>
-
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {["English", "हिंदी", "ગુજરાતી", "Hinglish"].map((language) => (
-                      <span
-                        key={language}
-                        className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[9px] font-semibold text-slate-500"
-                      >
-                        {language}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2.5">
-                <p className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-emerald-700">
-                  <MessageSquareText className="size-3" />
-                  Owner reply
-                  <span className="font-medium normal-case tracking-normal text-emerald-700/50">optional</span>
-                </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-emerald-900/70">
-                  Respond publicly, or fix the issue privately first — your choice.
-                </p>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-900/5">
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500">
-                  <ShieldCheck className="size-3.5 text-teal-600" />
-                  Same path for every guest
+            <div className="mt-4 grid gap-2">
+              <span className="flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 text-sm font-semibold text-white">
+                <span className="flex size-5 items-center justify-center rounded-full bg-white">
+                  <GoogleG className="size-3.5" />
                 </span>
-                <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400 ring-1 ring-slate-900/5">
-                  No gating
-                </span>
-              </div>
-            </div>
-
-            <div className="rv-chip rv-chip--qr" aria-hidden="true">
-              <span className="rv-chip-icon">
-                <QrCode className="size-3.5" />
+                Post on Google
               </span>
-              <span>
-                <span className="rv-chip-title">QR at billing</span>
-                <span className="rv-chip-sub">scan → review in ~60s</span>
+              <span className="flex h-11 items-center justify-center rounded-xl bg-white text-sm font-semibold text-slate-900 ring-1 ring-slate-200">
+                Send privately to the owner
               </span>
             </div>
-
-            <div className="rv-chip rv-chip--language" aria-hidden="true">
-              <span className="rv-chip-icon">
-                <Languages className="size-3.5" />
-              </span>
-              <span>
-                <span className="rv-chip-title">हिंदी → English</span>
-                <span className="rv-chip-sub">guest&apos;s own words</span>
-              </span>
-            </div>
-
-            <div className="rv-chip rv-chip--fix" aria-hidden="true">
-              <span className="rv-chip-icon rv-chip-icon--emerald">
-                <CheckCircle2 className="size-3.5" />
-              </span>
-              <span>
-                <span className="rv-chip-title">Fix tracked after closure</span>
-                <span className="rv-chip-sub">did the fix hold?</span>
-              </span>
-            </div>
-          </article>
+            <p className="mt-3 text-center text-[0.6875rem] leading-snug text-slate-500">
+              You post from your own Google account. Nothing is posted for you.
+            </p>
           </div>
         </div>
       </div>
 
-      <p className="rv-caption">
-        <span className="rv-live-dot" aria-hidden="true" />
-        Product preview — your real reviews appear here
+      {/* What the owner sees later */}
+      <div data-float-in className="absolute bottom-24 left-full z-20 -ml-6 hidden w-[14.5rem] xl:block">
+        <div data-float className="rounded-2xl bg-white/95 p-3.5 shadow-xl ring-1 ring-black/5 backdrop-blur">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+            <Wrench className="size-3.5 text-primary" />
+            Repeat issue: slow refills
+          </p>
+          <p className="mt-1 text-[0.75rem] text-slate-500">Mentioned in 6 visits · Task due Fri</p>
+          <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[oklch(0.95_0.05_160)] px-2 py-0.5 text-[0.6875rem] font-semibold text-[oklch(0.38_0.09_160)]">
+            <Check className="size-3" strokeWidth={3} />
+            Resolved, not back since
+          </p>
+        </div>
+      </div>
+
+      <figcaption className="sr-only">
+        Example screens for a sample business: the guest&apos;s review page and the owner&apos;s follow-up task.
+      </figcaption>
+      <p aria-hidden="true" className="mt-5 text-center text-xs text-white/40">
+        Example screens · sample business
       </p>
-    </div>
+    </figure>
   )
 }

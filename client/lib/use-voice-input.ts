@@ -128,6 +128,8 @@ export function useVoiceInput({
           toast.success(
             language === "spanish"
               ? "¡Escuchando! Hable naturalmente..."
+              : language === "french"
+              ? "À l'écoute! Parlez naturellement..."
               : language === "hindi"
               ? "सुन रहे हैं... कृपया बोलें!"
               : "Listening... speak your experience naturally!"

@@ -275,7 +275,7 @@ export function WhatsAppContactsManager({
 
       {allTags.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className="text-xs font-semibold text-muted-foreground">
             Filter by tag
           </span>
           <button
@@ -310,7 +310,7 @@ export function WhatsAppContactsManager({
       <div className="rounded-xl border bg-card overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-muted/50 border-b text-muted-foreground uppercase tracking-wider text-[10px]">
+            <thead className="bg-muted/50 border-b text-muted-foreground text-xs">
               <tr>
                 <th className="py-3 px-4">Customer</th>
                 <th className="py-3 px-4">WhatsApp Number</th>

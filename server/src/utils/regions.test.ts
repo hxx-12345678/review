@@ -19,10 +19,14 @@ test("country from Google-style formatted addresses", () => {
   assert.equal(inferCountryFromLocation("somewhere"), null);
 });
 
-test("billing: INR only for India, USD everywhere else (Razorpay)", () => {
+test("billing: INR for India, CAD for Canada, GBP for the UK, USD elsewhere", () => {
   assert.equal(billingCurrency("IN"), "INR");
-  for (const c of ["US", "GB", "CA", "AU", "AE", "uk"]) assert.equal(billingCurrency(c), "USD");
-  assert.deepEqual(inferCountryAndCurrency("Shoreditch, London E1 6AN, UK"), { country: "GB", currency: "USD" });
+  assert.equal(billingCurrency("CA"), "CAD");
+  assert.equal(billingCurrency("GB"), "GBP");
+  assert.equal(billingCurrency("uk"), "GBP");
+  for (const c of ["US", "AU", "AE", null, undefined]) assert.equal(billingCurrency(c), "USD");
+  assert.deepEqual(inferCountryAndCurrency("Shoreditch, London E1 6AN, UK"), { country: "GB", currency: "GBP" });
+  assert.deepEqual(inferCountryAndCurrency("290 Bremner Blvd, Toronto, ON M5V 3L9, Canada"), { country: "CA", currency: "CAD" });
   assert.deepEqual(inferCountryAndCurrency("Vadodara, Gujarat, India"), { country: "IN", currency: "INR" });
   assert.deepEqual(inferCountryAndCurrency(null, "AU"), { country: "AU", currency: "USD" });
   assert.deepEqual(inferCountryAndCurrency("unknown place"), { country: "IN", currency: "INR" });

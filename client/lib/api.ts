@@ -1,6 +1,6 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
 
-class ApiError extends Error {
+export class ApiError extends Error {
   status: number;
   code?: string;
   constructor(message: string, status: number, code?: string) {
@@ -175,9 +175,29 @@ export interface ReputationOverview {
     lastReviewAt: string | null
     lastSyncedAt: string | null
   }
-  aiVisibility: { id: string; score: number; shareSlug: string; createdAt: string } | null
+  aiVisibility: {
+    id: string
+    score: number
+    shareSlug: string
+    createdAt: string
+    live?: boolean
+    namedAnswers?: number | null
+    totalAnswers?: number | null
+  } | null
   followUps: ReputationFollowUp[]
   methodology: { sources: string[]; excluded: string[] }
+}
+
+export interface AiVisibilitySetup {
+  city: string;
+  website: string;
+  questions: string[];
+  suggested: string[];
+  engines: { id: string; label: string }[];
+  samplesPerQuestion: number;
+  maxQuestions: number;
+  nextCost: number;
+  available: boolean;
 }
 
 export const api = {
@@ -398,9 +418,10 @@ export const api = {
       }>(`/ai/insights/${businessId}${period ? `?period=${period}` : ""}`),
   },
   aiVisibility: {
-    runCheck: (data: { businessId: string; city?: string; website?: string }) =>
+    /** Starts a live check (202). The answers arrive over ~1 minute: poll `list`. */
+    runCheck: (data: { businessId: string; city?: string; website?: string; questions?: string[] }) =>
       request<{ check: any }>("/ai/visibility-check", { method: "POST", body: JSON.stringify(data) }),
-    list: (businessId: string) => request<{ checks: any[] }>(`/ai/visibility-check/${businessId}`),
+    list: (businessId: string) => request<{ checks: any[]; setup?: AiVisibilitySetup }>(`/ai/visibility-check/${businessId}`),
     share: (shareSlug: string) => fetch(`${API_URL}/ai/visibility-check/share/${shareSlug}`).then((r) => r.json() as Promise<{ check: any }>),
     fix: (id: string, fixIndex: number) => request<{ check: any }>(`/ai/visibility-check/${id}/fix`, { method: "POST", body: JSON.stringify({ fixIndex }) }),
   },
@@ -415,10 +436,21 @@ export const api = {
         body: JSON.stringify(data),
       }),
     sendSms: (data: { businessId: string; toPhone: string; customMessage?: string; consentConfirmed: true }) =>
-      request<{ success: boolean; message: string }>("/communications/send-sms", {
+      request<{ success: boolean; message: string; warning?: string }>("/communications/send-sms", {
         method: "POST",
         body: JSON.stringify(data),
       }),
+    smsReadiness: (businessId: string) =>
+      request<{
+        country: string;
+        provider: "dlt" | "twilio";
+        providerConfigured: boolean;
+        requiresA2p: boolean;
+        a2pStatus: string;
+        a2pApproved: boolean;
+        stopSuppression: boolean;
+        optedOutCount: number;
+      }>(`/communications/sms-readiness?businessId=${encodeURIComponent(businessId)}`),
     whatsappReport: (data: { businessId: string; frequency: "weekly" | "monthly" | "none"; test?: boolean; ownerPhone?: string; ownerConsent?: boolean }) =>
       request<{ success: boolean; message: string; report?: string; metrics?: any; whatsappConfigured?: boolean; deliveredVia?: "whatsapp" | "preview" }>("/communications/whatsapp-report", {
         method: "POST",
@@ -451,8 +483,8 @@ export const api = {
       request<{ placeId: string; name: string; address: string; rating: number | null; totalRatings: number | null; lastReviewAt: string | null; reviewSampleCount: number; fetchedAt: string }>(`/google-places/details?placeId=${encodeURIComponent(placeId)}`),
     competitors: (placeId: string, query: string) =>
       request<{ competitors: { placeId: string; name: string; address: string; rating: number | null; totalRatings: number | null }[] }>(`/google-places/competitors?placeId=${encodeURIComponent(placeId)}&query=${encodeURIComponent(query)}`),
-    reviewGap: (businessId: string) =>
-      request<any>(`/google-places/review-gap?businessId=${encodeURIComponent(businessId)}`),
+    reviewGap: (businessId: string, opts?: { refresh?: boolean }) =>
+      request<any>(`/google-places/review-gap?businessId=${encodeURIComponent(businessId)}${opts?.refresh ? "&refresh=1" : ""}`),
   },
   v2: {
     // WhatsApp Flows
@@ -1040,12 +1072,12 @@ export const api = {
     },
     // Multi-Platform Review Automation
     multiPlatform: {
-      send: (data: { businessId: string; channels: string[]; phoneNumber?: string; email?: string; customerName?: string; customMessage?: string }) =>
+      send: (data: { businessId: string; channels: string[]; phoneNumber?: string; email?: string; customerName?: string; customMessage?: string; consentConfirmed: true }) =>
         request<{ success: boolean; results: any; channelsSent: number }>("/v2/multi-platform/send", {
           method: "POST",
           body: JSON.stringify(data),
         }),
-      sendSequential: (data: { businessId: string; phoneNumber?: string; email?: string; customerName?: string; delayMinutes?: number }) =>
+      sendSequential: (data: { businessId: string; phoneNumber?: string; email?: string; customerName?: string; delayMinutes?: number; consentConfirmed: true }) =>
         request<{ success: boolean; schedule: any[]; message: string }>("/v2/multi-platform/send-sequential", {
           method: "POST",
           body: JSON.stringify(data),

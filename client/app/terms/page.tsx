@@ -72,10 +72,10 @@ export default function TermsPage() {
         <section className="mb-8 space-y-4">
           <h2 className="text-xl font-semibold">4. Subscription Plans, Billing, and Payment</h2>
           <p>
-            The Service is offered on a subscription basis. India is billed in INR and other countries
-            in USD. Current plans are listed on our{" "}
+            The Service is offered on a subscription basis. India is billed in INR, Canada in CAD, the
+            United Kingdom in GBP, and other countries in USD; the currency follows your business location. Current plans are listed on our{" "}
             <a href="/pricing" className="text-primary underline underline-offset-2">pricing page</a>:
-            Free, Starter, Growth, Pro, and (for restaurant groups in USD) Restaurant Group, each with
+            Free, Starter, Growth, Restaurant Group (outside India) and Pro, each with
             monthly and yearly options. Payment is processed by Razorpay (UPI, cards). Prices and
             applicable taxes are shown at checkout, and a tax invoice is issued for every payment.
           </p>

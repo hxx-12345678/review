@@ -1,48 +1,35 @@
 const VERTICALS = [
-  { name: "Restaurants & Cafes", detail: "QR at billing", initial: "R" },
-  { name: "Dental & Clinics", detail: "Front-desk follow-up", initial: "D" },
-  { name: "Salons & Spas", detail: "Chair-side QR", initial: "S" },
-  { name: "Gyms & Fitness", detail: "Check-in prompt", initial: "G" },
-  { name: "Hotels & Homestays", detail: "Checkout QR", initial: "H" },
-  { name: "Auto Workshops", detail: "Service-desk QR", initial: "A" },
-  { name: "Retail Stores", detail: "Counter QR", initial: "R" },
-  { name: "Home Services", detail: "Job-completion link", initial: "H" },
+  { name: "Restaurants and cafes", detail: "QR on the table or check presenter" },
+  { name: "Dental and clinics", detail: "Text after the appointment" },
+  { name: "Salons and spas", detail: "QR at the chair or front desk" },
+  { name: "Gyms and studios", detail: "Prompt at check-in" },
+  { name: "Hotels and B&Bs", detail: "QR at checkout" },
+  { name: "Auto repair", detail: "Text when the car is ready" },
+  { name: "Retail", detail: "QR at the counter" },
+  { name: "Home services", detail: "Link when the job is done" },
 ]
 
-function BusinessCard({ name, detail, initial }: { name: string; detail: string; initial: string }) {
-  return (
-    <div className="flex shrink-0 items-center gap-3 rounded-xl border border-border/50 bg-card/80 px-5 py-3 shadow-sm transition-all duration-200 hover:border-border hover:shadow-md">
-      <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
-        {initial}
-      </div>
-      <div>
-        <p className="whitespace-nowrap text-sm font-semibold text-foreground">{name}</p>
-        <p className="text-xs text-muted-foreground">{detail}</p>
-      </div>
-    </div>
-  )
-}
-
+/** Quiet strip under the hero: who it's for, said plainly. */
 export function SocialProof() {
   return (
-    <section className="relative overflow-hidden border-y border-border/40 bg-gradient-to-b from-background via-muted/30 to-background py-6">
-      {/* Heading */}
-      <div className="reveal px-4 text-center">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground">
-          Built for high walk-in local businesses
+    <section aria-label="Who BeyondVyu is for" className="border-b border-border bg-background">
+      <div className="mx-auto grid w-full max-w-7xl gap-6 px-5 py-10 sm:px-6 lg:grid-cols-[16rem_1fr] lg:items-center lg:gap-12">
+        <p className="text-[0.9375rem] leading-snug text-muted-foreground">
+          <span className="font-semibold text-foreground">Built for restaurants first.</span> The same loop works for
+          any place people walk into.
         </p>
-        <p className="mx-auto mt-1 max-w-2xl text-[11px] text-muted-foreground/70">
-          Restaurants first — the same feedback → fix → proof loop works for clinics, salons, gyms, hotels and more.
-        </p>
-      </div>
-
-      {/* Marquee */}
-      <div className="mt-4 overflow-hidden [mask-image:linear-gradient(to_right,transparent_0%,black_2%,black_98%,transparent_100%)]">
-        <div className="marquee-track flex gap-3">
-          {[...VERTICALS, ...VERTICALS, ...VERTICALS].map((item, i) => (
-            <BusinessCard key={`${item.name}-${i}`} {...item} />
+        <ul className="-mx-5 flex snap-x gap-2.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden">
+          {VERTICALS.map((v) => (
+            <li
+              key={v.name}
+              title={v.detail}
+              className="shrink-0 snap-start rounded-full bg-card px-4 py-2 text-sm ring-1 ring-border transition-colors duration-200 hover:ring-foreground/25"
+            >
+              <span className="font-medium text-foreground">{v.name}</span>
+              <span className="hidden text-muted-foreground xl:inline"> · {v.detail}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   )

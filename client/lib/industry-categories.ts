@@ -1659,8 +1659,27 @@ export function flattenCategoryLabels(industry: string, selectedSubOptionIds: st
  * appropriate for the given industry. Used in settings-form & onboarding
  * placeholder text so it always feels relevant rather than restaurant-centric.
  */
-export function getCustomTopicExampleForIndustry(industry: string): string {
+// Examples for businesses outside India: the default list below mentions
+// India-specific things (Jain food, EMI, AMC contracts, doubt sessions).
+const NON_INDIA_TOPIC_EXAMPLES: Record<string, string> = {
+  RESTAURANT: '"Vegan options", "Parking", "Patio seating"',
+  QUICK_SERVICE: '"Combo deals", "Drive-thru", "Mobile ordering"',
+  BAKERY: '"Gluten-free options", "Custom cake orders", "Gift wrapping"',
+  SALON: '"Bridal packages", "Men\'s cuts", "Walk-ins welcome"',
+  AUTO: '"Loaner cars", "Weekend availability", "Free diagnostics"',
+  AUTO_DEALER: '"Financing options", "Trade-in offers", "Free test drive"',
+  ELECTRONICS: '"Financing available", "In-store demo", "Extended warranty"',
+  ELECTRICAL: '"24/7 emergency", "Service plans", "Free estimate"',
+  EDUCATION: '"Office hours", "Online classes", "Scholarship available"',
+  REAL_ESTATE: '"Virtual tour", "Closing support", "Mortgage referrals"',
+}
+
+/** country: the business's country code; omitted keeps the original (India) examples. */
+export function getCustomTopicExampleForIndustry(industry: string, country?: string | null): string {
   const norm = normalizeIndustry(industry)
+  if (country && country.toUpperCase() !== "IN" && NON_INDIA_TOPIC_EXAMPLES[norm]) {
+    return NON_INDIA_TOPIC_EXAMPLES[norm]
+  }
   switch (norm) {
     case "RESTAURANT":
       return '"Jain options", "Parking", "Rooftop seating"'

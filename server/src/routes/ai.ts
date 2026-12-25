@@ -11,6 +11,8 @@ import {
   generateReplyLimiter,
   insightsLimiter,
   aiDailyLimiter,
+  guestBurstLimiter,
+  guestDailyLimiter,
 } from "../middleware/rate-limit";
 import {
   deriveTalkingPoints,
@@ -341,7 +343,7 @@ function reviewCacheKey(highlights: string, business: string, rating: number, la
   return `${lang}:${rating}:${business}:${industry}:${highlights}:${topics.slice().sort().join(",")}`.slice(0, 512);
 }
 
-router.post("/talking-points", aiBurstLimiter, talkingPointsLimiter, aiDailyLimiter, async (req: Request, res: Response) => {
+router.post("/talking-points", guestBurstLimiter, talkingPointsLimiter, guestDailyLimiter, async (req: Request, res: Response) => {
   try {
     const { highlights, selectedTopics, businessName, promptTopics, rating, language, businessSlug, industry, regenerate } = talkingPointsSchema.parse(req.body);
 
@@ -386,6 +388,8 @@ router.post("/talking-points", aiBurstLimiter, talkingPointsLimiter, aiDailyLimi
       languageInstruction = "Write the reminder bullet points in everyday Kannada using the Kannada script. Use natural spoken Kannada, like 'ಸೇವೆ ತುಂಬಾ ಚೆನ್ನಾಗಿತ್ತು ಅಂತ ನೀವು ಹೇಳಿದಿರಿ'.";
     } else if (language === "spanish") {
       languageInstruction = "Write the reminder bullet points in natural, conversational Spanish (español neutro/latinoamericano). Phrase bullets as gentle reminders like 'Mencionaste que la comida estuvo deliciosa', 'Destacaste la atención del personal', 'Te gustó el ambiente'. Avoid robotic or peninsular translations.";
+    } else if (language === "french") {
+      languageInstruction = "Write the reminder bullet points in natural, everyday Canadian French (français canadien / québécois standard, as written by a customer in Montréal or Québec City). Phrase bullets as gentle reminders like 'Vous avez mentionné que la nourriture était délicieuse', 'Vous avez souligné l'accueil du personnel', 'Vous avez aimé l'ambiance'. Use Canadian vocabulary (courriel, stationnement, souper for an evening meal). Avoid Anglicisms and avoid European-only phrasing.";
     }
 
     const SYSTEM_PROMPT = `You are a helpful assistant for a review tool that works for ALL business types — restaurants, clinics, salons, gyms, auto shops, home services, retail, D2C brands, agencies, professional services, and more.
@@ -498,7 +502,7 @@ const generateReviewSchema = z.object({
   regenerate: z.boolean().optional().default(false),
 });
 
-router.post("/generate-review", aiBurstLimiter, generateReviewLimiter, aiDailyLimiter, async (req: Request, res: Response) => {
+router.post("/generate-review", guestBurstLimiter, generateReviewLimiter, guestDailyLimiter, async (req: Request, res: Response) => {
   if (!getEnv().AI_REVIEW_DRAFTS_ENABLED) {
     return res.status(410).json({
       error: "Review drafts are turned off. Customers write their review in their own words using their talking points.",
@@ -564,6 +568,8 @@ router.post("/generate-review", aiBurstLimiter, generateReviewLimiter, aiDailyLi
       languageInstruction = "Write the review draft in natural, conversational Kannada using Kannada script. Use everyday spoken Kannada. Sound like someone casually sharing their experience on Google.";
     } else if (language === "spanish") {
       languageInstruction = "Write the review draft in natural, conversational Latin American / US Spanish (español neutro). Use everyday spoken phrasing like 'La comida estuvo riquísima', 'Nos atendieron de maravilla', 'El lugar tiene un ambiente muy agradable'. Avoid robotic or peninsular translations (use 'ustedes' or Latin American phrasing, not 'vosotros'). Sound like a genuine customer typing a quick review on their phone.";
+    } else if (language === "french") {
+      languageInstruction = "Write the review draft in natural, conversational Canadian French (français canadien / québécois standard), like a real customer in Québec typing a quick Google review on their phone. Use everyday phrasing like 'La bouffe était excellente', 'Le service était super sympathique', 'L'ambiance est vraiment agréable'. Use Canadian vocabulary (stationnement, souper, déjeuner for breakfast) and correct French accents and punctuation. No heavy slang (no joual), no Anglicisms, no European-only phrasing.";
     }
 
     const indKey = industry ? normalizeReviewIndustry(industry) : undefined;

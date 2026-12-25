@@ -25,14 +25,13 @@ export function formatDate(iso: string): string {
 export function formatCurrency(subunits: number, currency: string = "INR"): string {
   if (subunits === 0) return "Free";
   const value = subunits / 100;
-  const isUSD = (currency || "").toUpperCase() === "USD";
-  if (isUSD) {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    }).format(value);
+  const code = (currency || "").toUpperCase();
+  // USD, CAD and GBP use one explicit symbol each ("$", "C$", "£") so a
+  // Canadian price can never be mistaken for a US one.
+  const symbol = code === "USD" ? "$" : code === "CAD" ? "C$" : code === "GBP" ? "£" : null;
+  if (symbol) {
+    const digits = Number.isInteger(value) ? 0 : 2;
+    return `${symbol}${value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
   }
   return new Intl.NumberFormat("en-IN", {
     style: "currency",

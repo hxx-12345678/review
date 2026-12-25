@@ -1,3 +1,7 @@
+import { Plus } from "lucide-react"
+import { SectionMotion } from "@/components/marketing/motion"
+import { pricingFaqAnswer } from "@/lib/regional-pricing"
+
 const FAQS = [
   {
     q: "What does BEYONDVYU actually do?",
@@ -17,7 +21,7 @@ const FAQS = [
   },
   {
     q: "How much does BEYONDVYU cost?",
-    a: "There is a Free plan for one location with 30 AI credits/month. Paid US plans are $29/mo Starter, $59/mo Growth, $99/mo Pro and $249/mo Restaurant Group (up to 5 locations), with two months free on annual billing. India pricing is shown in INR at checkout. Plans are priced per location, not per seat. See /pricing for the current plan limits.",
+    a: pricingFaqAnswer(),
   },
   {
     q: "Which languages does the customer flow support?",
@@ -43,34 +47,37 @@ const FAQS = [
 
 export function FaqSection() {
   return (
-    <section id="faq" className="relative bg-gradient-to-b from-background via-muted/10 to-background">
-      <div className="mx-auto w-full max-w-4xl px-4 py-24 sm:px-6">
-        <div className="reveal mx-auto max-w-2xl text-center">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">FAQ</p>
-          <h2 className="speakable mt-4 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-            Answers, in plain words
+    <section id="faq" className="relative scroll-mt-20 border-t border-border bg-background">
+      <SectionMotion className="mx-auto grid w-full max-w-7xl gap-10 px-5 py-24 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20 lg:py-32">
+        <div data-rise className="lg:sticky lg:top-28 lg:self-start">
+          <h2 className="speakable font-display text-[2.4rem] font-bold leading-[1.04] tracking-[-0.03em] text-foreground sm:text-5xl">
+            Questions owners ask us.
           </h2>
-          <p className="mt-3 text-muted-foreground">
-            The same answers our structured data gives to search and AI assistants — visible here for everyone.
+          <p className="mt-5 max-w-sm text-lg leading-relaxed text-muted-foreground">
+            Plain answers. Anything missing?{" "}
+            <a href="/contact" className="font-medium text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground">
+              Ask us directly
+            </a>
+            .
           </p>
         </div>
-        <div className="mt-10 space-y-3">
+
+        <div className="divide-y divide-border border-y border-border">
           {FAQS.map((f) => (
-            <details
-              key={f.q}
-              className="reveal group rounded-2xl border border-border/60 bg-card px-5 py-4 shadow-sm transition-all hover:shadow-md"
-            >
-              <summary className="cursor-pointer list-none text-[15px] font-bold text-foreground [&::-webkit-details-marker]:hidden">
-                <span className="flex items-center justify-between gap-4">
-                  {f.q}
-                  <span className="text-primary transition-transform group-open:rotate-45">+</span>
+            <details key={f.q} data-rise className="group">
+              <summary className="flex cursor-pointer list-none items-start justify-between gap-6 py-5 text-left text-[1.0625rem] font-semibold tracking-[-0.01em] text-foreground transition-colors hover:text-primary [&::-webkit-details-marker]:hidden">
+                {f.q}
+                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ring-1 ring-border transition-[transform,background-color] duration-300 ease-out-expo group-open:rotate-45 group-open:bg-foreground group-open:text-background group-open:ring-foreground">
+                  <Plus className="size-3.5" />
                 </span>
               </summary>
-              <p className="speakable mt-2 text-sm leading-relaxed text-muted-foreground">{f.a}</p>
+              <p className="speakable -mt-1 max-w-2xl pb-6 pr-10 text-[0.9375rem] leading-relaxed text-muted-foreground">
+                {f.a}
+              </p>
             </details>
           ))}
         </div>
-      </div>
+      </SectionMotion>
     </section>
   )
 }

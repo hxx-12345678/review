@@ -71,13 +71,12 @@ export default function HealthCheckPage() {
       <MarketingHeader />
       <main className="flex-1 min-w-0 pt-16">
         <section className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6 sm:py-24">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Free tool · No account</p>
-          <h1 className="speakable mt-4 text-balance text-3xl font-bold tracking-tight sm:text-5xl">
-            Free Google Review Health Check
+          <h1 className="speakable font-display text-balance text-[2.4rem] font-bold leading-[1.04] tracking-[-0.03em] sm:text-6xl">
+            Free Google review health check
           </h1>
           <p className="speakable mt-4 max-w-2xl text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
             Are AI search engines and customers finding your business — or your
-            competitors? Enter your business below. Live Google data, no estimates.
+            competitors? Enter your business below. Live Google data, no estimates, no account needed.
           </p>
 
           {!check && (
@@ -85,7 +84,7 @@ export default function HealthCheckPage() {
               <div className="flex gap-2">
                 <Input
                   autoFocus
-                  placeholder="e.g. Brightsmile Dental, Mumbai"
+                  placeholder="e.g. Main St. Kitchen, Austin TX"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && doSearch()}
@@ -137,7 +136,7 @@ export default function HealthCheckPage() {
           {check && (
             <div className="mt-8 space-y-4">
               <Card className="p-5 sm:p-6 bg-gradient-to-br from-slate-900 to-slate-800 text-white border-0 shadow-lg">
-                <div className="text-[11px] uppercase tracking-widest text-slate-300">Your result · live Google data</div>
+                <div className="text-xs text-slate-300">Your result · live Google data</div>
                 <div className="mt-1 text-xl font-bold">{check.place.name}</div>
                 <div className="text-xs text-slate-400">{check.place.address}</div>
                 <div className="mt-4 grid grid-cols-3 gap-2 text-center">
@@ -158,7 +157,7 @@ export default function HealthCheckPage() {
                   Recent activity: {check.place.lastReviewAt ? `last review ${daysLabel(check.place.daysSinceLastReview)}` : "no public recency signal"} ·
                   Gap vs competitors: <span className={`font-bold px-2 py-0.5 rounded-full text-white ${gapColor}`}>{check.gap}{check.gapDeficit ? ` · behind ${check.gapDeficit.toLocaleString()}` : ""}</span>
                 </p>
-                <div className="mt-3 text-[11px] uppercase tracking-widest text-slate-400">Nearby {check.competitorBasis || "businesses"}</div>
+                <div className="mt-3 text-xs text-slate-400">Nearby {check.competitorBasis || "businesses"}</div>
                 {check.competitors?.length > 0 && (
                   <div className="mt-2 space-y-1.5">
                     {check.competitors.map((c: any) => (

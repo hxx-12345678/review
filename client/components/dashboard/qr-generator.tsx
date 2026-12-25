@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import QRCode from "qrcode"
-import { Download, Copy, Link2, QrCode as QrIcon, Smartphone, Loader2, Send, Mail, Nfc, ArrowRight, CheckCircle2, AlertTriangle } from "lucide-react"
+import { Download, Copy, Link2, QrCode as QrIcon, Smartphone, Loader2, Send, Mail, Nfc, ArrowRight, CheckCircle2, AlertTriangle, MessageCircle } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
+import { ownPhoneReviewText, smsComposeHref } from "@/lib/own-phone-text"
 
 type WaTemplate = {
   id: string
@@ -66,6 +67,18 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
   const [emailAddr, setEmailAddr] = useState("")
   const [sendingSms, setSendingSms] = useState(false)
   const [sendingEmail, setSendingEmail] = useState(false)
+  // Server-reported texting readiness: which provider handles this country,
+  // whether US/CA carrier registration is done, and how many numbers opted out.
+  const [smsReady, setSmsReady] = useState<{
+    country: string
+    provider: "dlt" | "twilio"
+    providerConfigured: boolean
+    requiresA2p: boolean
+    a2pApproved: boolean
+    a2pStatus: string
+    optedOutCount: number
+  } | null>(null)
+  const [smsBlocked, setSmsBlocked] = useState<string>("")
 
   // WhatsApp Business (WABA) sending. This is the tracked path: the message is
   // sent from the business's own number through Meta, consent is enforced
@@ -222,6 +235,21 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
   }
 
   // Multi-channel trigger functions (SMS, WA, Email, NFC)
+  useEffect(() => {
+    if (!businessId) return
+    let cancelled = false
+    api.communications
+      .smsReadiness(businessId)
+      .then((r) => {
+        if (!cancelled) setSmsReady(r)
+      })
+      // A readiness probe must never block the QR the owner came here for.
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [businessId])
+
   async function triggerSmsLink() {
     if (!smsPhone.trim()) {
       toast.error("Please enter a valid phone number")
@@ -236,17 +264,34 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
       return
     }
     setSendingSms(true)
+    setSmsBlocked("")
     try {
-      await api.communications.sendSms({
+      const res = await api.communications.sendSms({
         businessId,
         // Keep a leading "+" so international numbers (UK, Canada, Australia, UAE…) parse correctly.
         toPhone: smsPhone.trim().startsWith("+") ? `+${smsPhone.replace(/\D/g, "")}` : smsPhone.replace(/\D/g, ""),
         consentConfirmed: true,
       })
-      toast.success(`Review request SMS sent to ${smsPhone}`)
+      if (res.warning) {
+        // Sent, but the carrier may filter it. Say so instead of claiming success.
+        toast.warning("Request sent — but carrier registration is incomplete", {
+          description: res.warning,
+          duration: 12000,
+        })
+      } else {
+        toast.success(`Review request SMS sent to ${smsPhone}`)
+      }
       setSmsPhone("")
     } catch (err: any) {
-      toast.error(err.message || "Failed to send SMS")
+      if (err?.code === "RECIPIENT_OPTED_OUT") {
+        // A STOP reply is permanent until they text START. Show it in the card,
+        // not a toast that disappears, and point at a channel that still works.
+        setSmsBlocked(err.message || "This number replied STOP and has opted out of texts.")
+      } else if (err?.code === "REVIEW_REQUEST_COOLDOWN") {
+        setSmsBlocked(err.message || "You already texted this customer recently.")
+      } else {
+        toast.error(err?.message || "Failed to send SMS")
+      }
     } finally {
       setSendingSms(false)
     }
@@ -482,15 +527,65 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
           <span className="text-muted-foreground">
             <span className="font-medium text-foreground">This customer agreed to hear from us.</span>{" "}
             Texts and emails are only for customers who gave you their number or email and agreed to be contacted.
-            US/Canada texts include &ldquo;Reply STOP to opt out&rdquo;, and each customer gets at most one request every 30 days.
+            Texts to the US, Canada, UK and other countries outside India include &ldquo;Reply STOP to opt out&rdquo;, and each customer gets at most one request every 30 days.
             WhatsApp messages are sent only with consent, use an approved template, and are blocked for anyone who opted out.
           </span>
         </label>
         <Card className="p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Smartphone className="size-5 text-indigo-500" />
-            <h2 className="font-semibold text-foreground">Send SMS review request</h2>
+            <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Send SMS review request</h2>
           </div>
+
+          {smsReady && smsReady.provider === "twilio" && !smsReady.providerConfigured && (
+            <div className="rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+              <div className="flex gap-2">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <div>
+                  <span className="font-medium">Texting to {smsReady.country} isn&apos;t switched on yet.</span> No
+                  SMS sender is set up for your region, so sends will fail. Use the QR code or email instead, or ask
+                  us to enable texting for your account.
+                </div>
+              </div>
+            </div>
+          )}
+
+          {smsReady && smsReady.requiresA2p && !smsReady.a2pApproved && smsReady.providerConfigured && (
+            <div className="rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+              <div className="flex gap-2">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <div>
+                  <span className="font-medium">US/Canada carrier registration is {smsReady.a2pApproved ? "approved" : smsReady.a2pStatus}.</span>{" "}
+                  Carriers require an A2P 10DLC Brand + Campaign before 10-digit numbers can reliably reach US
+                  phones. Messages still go out, but they may be filtered or billed extra carrier fees. QR, email and
+                  WhatsApp are unaffected.
+                </div>
+              </div>
+            </div>
+          )}
+
+          {smsReady && smsReady.provider === "twilio" && smsReady.a2pApproved && (
+            <p className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="size-3.5" />
+              A2P 10DLC registered — messages to US/Canada numbers are sent on a verified sender.
+            </p>
+          )}
+
+          {smsBlocked && (
+            <div className="rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+              <div className="flex gap-2">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <div className="space-y-1">
+                  <p>{smsBlocked}</p>
+                  <p className="text-amber-800 dark:text-amber-300">
+                    They must reply START before we can text them again. Meanwhile, show them the QR code or send the
+                    request by email.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="sms-phone">Customer Phone (with country code)</Label>
             <div className="flex gap-2">
@@ -504,6 +599,33 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
                 {sendingSms ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
               </Button>
             </div>
+            <p className="text-xs text-muted-foreground">
+              STOP replies are honoured automatically — anyone who replies STOP is never texted again until they reply
+              START.
+              {smsReady && smsReady.optedOutCount > 0
+                ? ` ${smsReady.optedOutCount} number${smsReady.optedOutCount === 1 ? "" : "s"} currently opted out.`
+                : ""}
+            </p>
+          </div>
+
+          {/* Works today with no keys: the owner texts from their own phone, so
+              iPhone guests get an iMessage from a number they recognise. */}
+          <div className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground space-y-2">
+            <p>
+              <span className="font-medium text-foreground">On your phone?</span> Text the guest yourself. It opens your
+              Messages app with the request written, arrives as an iMessage on iPhones, and needs no setup or carrier
+              registration.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              render={<a href={smsComposeHref(smsPhone, ownPhoneReviewText({ businessName, reviewUrl: channelUrl("sms") }))} />}
+              nativeButton={false}
+            >
+              <MessageCircle className="size-3.5" />
+              Text from my phone
+            </Button>
           </div>
         </Card>
 
@@ -512,7 +634,7 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
             <div className="flex items-center gap-2">
               <WhatsAppIcon className="size-5 text-[#25D366]" />
               <div>
-                <h2 className="font-semibold text-foreground">WhatsApp review request</h2>
+                <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">WhatsApp review request</h2>
                 <p className="text-xs text-muted-foreground">Sent from your own WhatsApp Business number</p>
               </div>
             </div>
@@ -711,7 +833,7 @@ export function QrGenerator({ slug, businessName, businessId }: { slug: string; 
         <Card className="p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Mail className="size-5 text-amber-500" />
-            <h2 className="font-semibold text-foreground">Send Email review request</h2>
+            <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Send Email review request</h2>
           </div>
           <div className="space-y-2">
             <Label htmlFor="email-addr">Customer Email address</Label>

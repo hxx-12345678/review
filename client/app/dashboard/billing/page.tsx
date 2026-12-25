@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useBusiness } from "@/lib/business-context";
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/format";
+import { currencyForCountry } from "@/lib/regional-pricing";
 import { SubscribeConfirmDialog } from "@/components/billing/subscribe-confirm-dialog";
 import {
   Dialog,
@@ -76,8 +77,11 @@ function sanitizePlanFeatures(features: string[]): string[] {
 }
 
 /** Monthly and yearly rows of the same plan family share an identity. */
+// The tier, without interval or currency: "starter-yearly-cad" -> "starter".
+// /plans only returns the business's own currency, so a slug chosen on the
+// pricing page in another currency still opens the matching local plan.
 function planFamily(slug: string): string {
-  return String(slug || "").replace(/-yearly(?=-|$)/, "");
+  return String(slug || "").replace(/-(usd|cad|gbp)$/, "").replace(/-yearly$/, "");
 }
 
 function locationLabel(limit: number): string {
@@ -271,13 +275,19 @@ function BillingPage() {
   }, [balance]);
 
   const activeCurrency = useMemo(() => {
-    return businesses[0]?.currency || (businesses[0]?.country && businesses[0].country !== "IN" ? "USD" : "INR");
+    // Older rows may predate a stored currency; derive it from the country.
+    return businesses[0]?.currency || (businesses[0]?.country ? currencyForCountry(businesses[0].country) : "INR");
   }, [businesses]);
 
   // Credit top-ups and auto-recharge currently create INR Razorpay payment
   // links only. Showing them to a USD account would display a converted price
   // the checkout cannot honour, so route international accounts to support.
   const canTopUp = activeCurrency === "INR";
+
+  function taxLabel(currency: string) {
+    const c = currency.toUpperCase();
+    return c === "INR" ? "incl. GST" : c === "CAD" ? "excl. GST/HST" : c === "GBP" ? "excl. VAT" : "excl. sales tax";
+  }
 
   function formatPrice(subunits: number, currency = activeCurrency) {
     return formatCurrency(subunits, currency);
@@ -584,7 +594,7 @@ function BillingPage() {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Current plan</p>
+                <p className="text-xs font-medium text-muted-foreground">Current plan</p>
                 <Badge variant="secondary" className="text-[11px]">
                   {subscription?.cancelledAt ? "Cancelling" : subscription?.status || "free"}
                 </Badge>
@@ -603,7 +613,7 @@ function BillingPage() {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">AI credits left</p>
+                <p className="text-xs font-medium text-muted-foreground">AI credits left</p>
                 <Sparkles className="size-4 text-primary" />
               </div>
               <p className={cn("mt-2 text-lg font-semibold tabular-nums", totalRemaining <= 0 && "text-red-600")}>
@@ -624,7 +634,7 @@ function BillingPage() {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="text-xs font-medium text-muted-foreground">
                   {subscription?.cancelledAt ? "Access until" : "Next renewal"}
                 </p>
                 <Calendar className="size-4 text-muted-foreground" />
@@ -714,7 +724,7 @@ function BillingPage() {
                     <span className="font-medium text-foreground">2 credits</span>
                   </li>
                   <li className="flex items-center justify-between gap-3">
-                    <span>AI visibility estimate (after the first free check)</span>
+                    <span>AI visibility check (after the first free check)</span>
                     <span className="font-medium text-foreground">2 credits</span>
                   </li>
                 </ul>
@@ -814,7 +824,7 @@ function BillingPage() {
                 Need more AI capacity?
               </CardTitle>
               <CardDescription>
-                Self-serve credit top-ups are currently available in INR only. U.S. accounts can add capacity through an annual plan or by contacting support.
+                Self-serve credit top-ups are currently available in INR only. Accounts billed in USD, CAD or GBP can add capacity by moving up a plan or by contacting support.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -1057,7 +1067,12 @@ function BillingPage() {
                 {allInvoices.map((inv: any) => (
                   <div key={inv.id} className="flex items-center justify-between rounded-lg border p-3 text-sm">
                     <div>
-                      <p className="font-medium">{formatCurrency(inv.amount, inv.currency || activeCurrency)}</p>
+                      <p className="font-medium">
+                        {formatCurrency(inv.amount, inv.currency || activeCurrency)}
+                        <span className="ml-1 text-xs font-normal text-muted-foreground">
+                          {taxLabel(inv.currency || activeCurrency)}
+                        </span>
+                      </p>
                       <p className="text-muted-foreground">
                         {inv.kind === "topup" ? "Credits top-up" : "Subscription"} · {new Date(inv.createdAt).toLocaleDateString()}
                       </p>
@@ -1084,12 +1099,12 @@ function BillingPage() {
         )}
 
         {/* ── COMPLIANCE SECTION: US Click-to-Cancel or India RBI E-Mandate ── */}
-        {activeCurrency === "USD" ? (
+        {activeCurrency !== "INR" ? (
           <Card className="border-blue-200 bg-blue-50/50">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-sm font-medium text-blue-800">
                 <Receipt className="size-4" />
-                Subscription &amp; Auto-Renewal Terms (United States)
+                Subscription &amp; Auto-Renewal Terms ({activeCurrency === "CAD" ? "Canada" : activeCurrency === "GBP" ? "United Kingdom" : "United States"})
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs text-blue-700">
@@ -1097,7 +1112,14 @@ function BillingPage() {
               <p><strong>Cancel Anytime (Click-to-Cancel):</strong> You may cancel directly from this billing dashboard in a single click — no phone call or email required. Cancellation takes effect at the end of your current paid period; you retain full access until then and are not charged again.</p>
               <p><strong>Refund Policy:</strong> If you cancel within 7 days of a charge and have not materially used the service, you may request a full refund by contacting support@beyondvyu.com. After 7 days, charges are non-refundable but access continues through the paid period. See our <a href="/refund" className="underline hover:text-blue-900">Refund Policy</a>.</p>
               <p><strong>Pricing Changes:</strong> We will notify you at least 30 days before any price increase by email. Continued use after the effective date constitutes acceptance.</p>
-              <p><strong>Contact &amp; Disputes:</strong> For billing questions, contact us at support@beyondvyu.com or visit our <a href="/contact" className="underline hover:text-blue-900">Contact page</a>. For unresolved disputes you may contact your card issuer or the FTC at ftc.gov/complaint.</p>
+              {activeCurrency === "CAD" ? (
+                <p><strong>Sales Tax:</strong> Prices are in Canadian dollars and exclude GST/HST and provincial sales tax. We do not currently calculate or collect Canadian sales tax in-app, so no tax line is added to your invoice. If you are GST/HST-registered, you may need to self-assess on imported services; contact support@beyondvyu.com with questions.</p>
+              ) : activeCurrency === "GBP" ? (
+                <p><strong>VAT:</strong> Prices are in pounds sterling and exclude VAT. We do not currently charge UK VAT, so no VAT line is added to your invoice. VAT-registered UK businesses account for VAT on this service under the reverse charge.</p>
+              ) : (
+                <p><strong>Sales Tax:</strong> Prices exclude applicable state and local sales tax. We do not currently calculate or collect U.S. sales tax in-app, so no tax line is added to your invoice. Where your state treats this subscription as taxable, you remain responsible for self-assessing and remitting that tax; contact support@beyondvyu.com for a tax-exempt or enterprise arrangement.</p>
+              )}
+              <p><strong>Contact &amp; Disputes:</strong> For billing questions, contact us at support@beyondvyu.com or visit our <a href="/contact" className="underline hover:text-blue-900">Contact page</a>. For unresolved disputes you may contact your card issuer{activeCurrency === "USD" ? " or the FTC at ftc.gov/complaint" : ""}.</p>
             </CardContent>
           </Card>
         ) : (

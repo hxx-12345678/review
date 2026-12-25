@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Geist, Geist_Mono, Plus_Jakarta_Sans } from 'next/font/google'
+import { Geist, Geist_Mono, Bricolage_Grotesque } from 'next/font/google'
 import { Toaster } from '@/components/ui/sonner'
 import { Providers } from '@/lib/providers'
 import { PWARegister } from '@/components/pwa-register'
@@ -13,8 +13,9 @@ const geistMono = Geist_Mono({
   variable: '--font-geist-mono',
   subsets: ['latin'],
 })
-const headingFont = Plus_Jakarta_Sans({
-  variable: '--font-heading',
+// Display face for marketing headlines only; the app UI stays on Geist.
+const displayFont = Bricolage_Grotesque({
+  variable: '--font-bricolage',
   subsets: ['latin'],
   display: 'swap',
 })
@@ -137,7 +138,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${headingFont.variable} bg-background`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${displayFont.variable} bg-background`}>
       <body className="font-sans antialiased">
         <script
           dangerouslySetInnerHTML={{

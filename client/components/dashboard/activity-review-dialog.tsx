@@ -46,7 +46,7 @@ export function ActivityReviewDialog({
 
   const statusLabel = !item.isGoogleReview
     ? item.status === "REDIRECTED_TO_GOOGLE"
-      ? { label: "Posted to Google", className: "bg-primary/10 text-primary" }
+      ? { label: "Opened Google", className: "bg-primary/10 text-primary" }
       : item.status === "PRIVATE_FEEDBACK"
         ? { label: "Private feedback", className: "bg-accent text-accent-foreground" }
         : { label: "Did not finish", className: "bg-muted text-muted-foreground" }
@@ -113,7 +113,7 @@ export function ActivityReviewDialog({
             <div className="space-y-3">
               {(item.liked || item.privateNote || item.purchaseInfo || item.improvement) && (
                 <div className="rounded-lg border border-dashed border-border/80 bg-card p-3 space-y-1.5 text-xs sm:text-sm">
-                  <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Customer Input Details</div>
+                  <div className="text-xs font-bold text-muted-foreground">What the guest told you</div>
                   {item.purchaseInfo && (
                     <p><span className="font-semibold text-muted-foreground">Visited for:</span> {item.purchaseInfo}</p>
                   )}
@@ -131,14 +131,14 @@ export function ActivityReviewDialog({
 
               {item.reviewText && (
                 <div className="rounded-lg border border-border/50 bg-muted/20 p-3 text-xs sm:text-sm text-foreground">
-                  <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-1">Copied Draft Suggestion</div>
+                  <div className="text-xs font-bold text-muted-foreground mb-1">Draft the guest copied</div>
                   <p className="whitespace-pre-wrap leading-relaxed">{item.reviewText}</p>
                 </div>
               )}
 
               {item.reviewReply && (
                 <div className="rounded-lg border border-blue-200/50 bg-blue-50/50 dark:border-blue-900/50 dark:bg-blue-950/20 p-3 text-xs sm:text-sm text-foreground">
-                  <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-1">Your Reply</div>
+                  <div className="text-xs font-bold text-muted-foreground mb-1">Your reply</div>
                   <p className="whitespace-pre-wrap leading-relaxed">{item.reviewReply}</p>
                 </div>
               )}

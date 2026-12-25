@@ -42,7 +42,7 @@ export function PrivacyConsentCard() {
     <Card className="p-6">
       <div className="flex items-center gap-2">
         <ShieldCheck className="size-5 text-primary" />
-        <h2 className="font-medium text-foreground">Privacy & communication preferences</h2>
+        <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Privacy & communication preferences</h2>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
         Manage your communication preferences and data privacy. You can update your preferences or withdraw consent at any time —{" "}

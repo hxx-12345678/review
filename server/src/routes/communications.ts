@@ -3,22 +3,15 @@ import { z } from "zod";
 import { prisma } from "../config/database";
 import { getEnv } from "../config/env";
 import { authRequired, AuthRequest } from "../middleware/auth";
-import { sendReviewRequestEmail } from "../services/email";
-import { sendSms } from "../services/sms";
+import { sendReviewRequestByEmail, sendReviewRequestText } from "../services/review-request-send";
 import { normalizePhoneNumber } from "../utils/phone";
-import {
-  REVIEW_REQUEST_COOLDOWN_DAYS,
-  TWILIO_OPTED_OUT_ERROR,
-  buildReviewRequestSms,
-  normalizeEmailAddress,
-  reviewRequestCooldownStart,
-} from "../utils/review-request-compliance";
 import {
   getBusinessConnection,
   sendTemplateToContact,
   upsertContactWithConsent,
 } from "../features/whatsapp/whatsapp.service";
 import { toCountryCode } from "../utils/regions";
+import { countSmsOptOuts } from "../services/sms-optout";
 
 const whatsappReportSchema = z.object({
   businessId: z.string().min(1),
@@ -91,29 +84,6 @@ const sendSmsSchema = z.object({
   }),
 });
 
-/** Was a review request already sent to this recipient inside the cooldown? */
-async function recentlyRequested(
-  businessId: string,
-  action: "review_request_email_sent" | "review_request_sms_sent",
-  key: "toEmailNormalized" | "toE164",
-  value: string,
-): Promise<boolean> {
-  const hit = await prisma.activityLog.findFirst({
-    where: {
-      businessId,
-      action,
-      createdAt: { gte: reviewRequestCooldownStart() },
-      details: { path: [key], equals: value },
-    },
-    select: { id: true },
-  });
-  return Boolean(hit);
-}
-
-function cooldownMessage(channel: "email" | "text"): string {
-  return `This customer already got a review request ${channel} in the last ${REVIEW_REQUEST_COOLDOWN_DAYS} days. Asking again too soon gets messages reported as spam.`;
-}
-
 function firstZodMessage(err: z.ZodError): string {
   return err.errors[0]?.message || "Invalid input";
 }
@@ -129,38 +99,8 @@ router.post("/send-email", authRequired, async (req: AuthRequest, res: Response)
       return res.status(404).json({ error: "Business not found" });
     }
 
-    const toEmailNormalized = normalizeEmailAddress(data.toEmail);
-    if (await recentlyRequested(business.id, "review_request_email_sent", "toEmailNormalized", toEmailNormalized)) {
-      return res.status(429).json({ error: cooldownMessage("email"), code: "REVIEW_REQUEST_COOLDOWN" });
-    }
-
-    const owner = await prisma.user.findUnique({ where: { id: req.userId }, select: { email: true } });
-
-    const env = getEnv();
-    const reviewUrl = `${env.FRONTEND_URL.split(",")[0].trim()}/r/${business.slug}?touchpoint=email`;
-    const templateToUse = data.customMessage || business.emailTemplate || undefined;
-
-    const result = await sendReviewRequestEmail({
-      toEmail: data.toEmail,
-      businessName: business.name,
-      reviewUrl,
-      customTemplate: templateToUse,
-      businessLocation: business.location,
-      replyTo: owner?.email ?? null,
-    });
-
-    if (!result.success) {
-      return res.status(502).json({ error: result.error || "Failed to send email" });
-    }
-
-    await prisma.activityLog.create({
-      data: {
-        userId: req.userId!,
-        businessId: business.id,
-        action: "review_request_email_sent",
-        details: { toEmail: data.toEmail, toEmailNormalized, consentConfirmed: true },
-      },
-    });
+    const out = await sendReviewRequestByEmail({ business, userId: req.userId!, toEmail: data.toEmail, customMessage: data.customMessage });
+    if (!out.ok) return res.status(out.status).json({ error: out.error, code: out.code });
 
     res.json({ success: true, message: `Review request sent to ${data.toEmail}` });
   } catch (err) {
@@ -183,72 +123,54 @@ router.post("/send-sms", authRequired, async (req: AuthRequest, res: Response) =
       return res.status(404).json({ error: "Business not found" });
     }
 
-    const defaultCountry = toCountryCode(business.country) ?? "IN";
-    const phone = normalizePhoneNumber(data.toPhone, defaultCountry);
-    if (!phone.isValid) {
-      return res.status(400).json({ error: "Enter a valid mobile number with country code." });
-    }
-    if (await recentlyRequested(business.id, "review_request_sms_sent", "toE164", phone.e164)) {
-      return res.status(429).json({ error: cooldownMessage("text"), code: "REVIEW_REQUEST_COOLDOWN" });
-    }
+    const out = await sendReviewRequestText({ business, userId: req.userId!, toPhone: data.toPhone, customMessage: data.customMessage });
+    if (!out.ok) return res.status(out.status).json({ error: out.error, code: out.code });
 
-    const env = getEnv();
-    const reviewUrl = `${env.FRONTEND_URL.split(",")[0].trim()}/r/${business.slug}?touchpoint=sms`;
-
-    let message: string;
-    if (data.customMessage) {
-      message = data.customMessage
-        .replace(/\{\{business_name\}\}/g, business.name)
-        .replace(/\{\{review_url\}\}/g, reviewUrl);
-    } else if (business.smsTemplate) {
-      message = business.smsTemplate
-        .replace(/\{\{business_name\}\}/g, business.name)
-        .replace(/\{\{review_url\}\}/g, reviewUrl);
-    } else {
-      message = `Share your feedback about ${business.name}: ${reviewUrl}`;
-    }
-
-    // Name the sender and add opt-out language everywhere except India
-    // (CTIA/10DLC in the US, CASL in Canada, PECR in the UK, Spam Act in Australia).
-    // India DLT messages must match a registered template, so they are sent unchanged.
-    if (phone.country !== "IN") {
-      message = buildReviewRequestSms({ body: message, businessName: business.name, nanpDestination: true });
-    } else if (message.length > 300) {
-      message = message.substring(0, 297) + "...";
-    }
-
-    const result = await sendSms(
-      phone.e164,
-      message,
-      env.SMS_REVIEW_TEMPLATE_ID || undefined,
-      defaultCountry
-    );
-
-    if (!result.success) {
-      if (result.errorCode === TWILIO_OPTED_OUT_ERROR) {
-        return res.status(409).json({
-          error: "This customer replied STOP and has opted out of texts from this number. Use QR or email instead.",
-          code: "RECIPIENT_OPTED_OUT",
-        });
-      }
-      return res.status(502).json({ error: result.error || "Failed to send SMS" });
-    }
-
-    await prisma.activityLog.create({
-      data: {
-        userId: req.userId!,
-        businessId: business.id,
-        action: "review_request_sms_sent",
-        details: { toPhone: data.toPhone, toE164: phone.e164, messageId: result.messageId, consentConfirmed: true },
-      },
-    });
-
-    res.json({ success: true, message: `Review request SMS sent to ${data.toPhone}` });
+    res.json({ success: true, message: `Review request SMS sent to ${data.toPhone}`, warning: out.warning });
   } catch (err) {
     if (err instanceof z.ZodError) {
       return res.status(400).json({ error: firstZodMessage(err), details: err.errors });
     }
     console.error("Send SMS error:", err);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/**
+ * SMS readiness for the owner's country.
+ *
+ * Returns only booleans and counts — never the sender, keys or account SIDs — so
+ * the dashboard can warn about registration and opt-outs before a send is spent.
+ */
+router.get("/sms-readiness", authRequired, async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = String(req.query.businessId ?? "");
+    const business = await prisma.business.findFirst({
+      where: { id: businessId, userId: req.userId },
+      select: { country: true },
+    });
+    if (!business) return res.status(404).json({ error: "Business not found" });
+
+    const env = getEnv();
+    const country = toCountryCode(business.country) ?? "IN";
+    const nanp = country === "US" || country === "CA";
+    const a2pStatus = String(env.TWILIO_A2P_10DLC_STATUS || "unregistered");
+    const optOuts = await countSmsOptOuts();
+
+    res.json({
+      country,
+      // India goes through the DLT gateway; everywhere else needs Twilio.
+      provider: country === "IN" ? "dlt" : "twilio",
+      providerConfigured: country === "IN" ? true : Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN),
+      // US/CA carriers filter unregistered 10DLC traffic and add carrier fees.
+      requiresA2p: nanp,
+      a2pStatus,
+      a2pApproved: a2pStatus === "approved",
+      stopSuppression: true,
+      optedOutCount: optOuts,
+    });
+  } catch (err) {
+    console.error("SMS readiness error:", err);
     res.status(500).json({ error: "Internal server error" });
   }
 });

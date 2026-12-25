@@ -123,7 +123,7 @@ export default function AdminBusinessDetailPage() {
                   <span className="text-zinc-100">Rating: {"★".repeat(fb.rating)}{"☆".repeat(5 - fb.rating)}</span>
                   <span className="text-xs text-zinc-600">{new Date(fb.createdAt).toLocaleString()}</span>
                 </div>
-                <p className="mt-1 text-zinc-400">{fb.liked ? `Liked: ${fb.liked}` : "No details"}</p>
+                <p className="mt-1 text-zinc-400">{fb.liked ? `${fb.rating >= 4 ? "Liked" : fb.rating === 3 ? "Just okay" : "Went wrong"}: ${fb.liked}` : "No details"}</p>
                 <p className="text-zinc-600 text-xs">{fb.status} {fb.customerName ? `| ${fb.customerName}` : ""}</p>
               </div>
             ))}

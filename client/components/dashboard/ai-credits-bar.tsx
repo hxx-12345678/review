@@ -32,9 +32,9 @@ export function AiCreditsBar() {
   return (
     <Link href="/dashboard/billing#topup" className="block">
       <Card className={cn(
-        "p-4 hover:shadow-md transition-shadow",
-        exhausted && "border-red-500/40 bg-red-500/5",
-        warning && "border-amber-500/40 bg-amber-500/5"
+        "p-4 transition-[box-shadow] duration-200 hover:shadow-sm hover:ring-foreground/15",
+        exhausted && "bg-red-500/5 ring-red-500/30",
+        warning && "bg-amber-500/5 ring-amber-500/30"
       )}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -42,7 +42,8 @@ export function AiCreditsBar() {
               "size-4",
               exhausted ? "text-red-500" : warning ? "text-amber-500" : "text-primary"
             )} />
-            <span className="text-sm font-medium text-foreground">Credits</span>
+            <span className="text-sm font-semibold text-foreground">AI writing credits</span>
+            <span className="hidden text-xs text-muted-foreground sm:inline">this month</span>
           </div>
           <span className={cn(
             "text-xs tabular-nums",
@@ -52,7 +53,7 @@ export function AiCreditsBar() {
             {hasTopUp && <span className="ml-1 text-green-600">+{topUpBalance}</span>}
           </span>
         </div>
-        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
+        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div
             className={cn(
               "h-full rounded-full transition-all",

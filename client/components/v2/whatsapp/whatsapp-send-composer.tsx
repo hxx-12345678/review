@@ -1354,7 +1354,7 @@ export function WhatsAppSendComposer({
       {/* Right: The Live WhatsApp Mobile Mockup */}
       <div className="lg:sticky lg:top-20 self-start space-y-2">
         <div className="flex items-center justify-between px-1">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+          <p className="text-xs font-bold text-muted-foreground flex items-center gap-1.5">
             📱 Illustrative Preview
           </p>
           <span className="text-[10px] text-muted-foreground font-medium">Not a delivery receipt</span>

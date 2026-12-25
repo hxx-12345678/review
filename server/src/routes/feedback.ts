@@ -521,11 +521,16 @@ router.get("/public/:slug", async (req: AuthRequest, res: Response) => {
         enabledCategories: true,
         customReviewTopics: true,
         phoneNumber: true,
+        // Shown in the guest-page footer as the sender's contact (CASL identification in Canada).
+        website: true,
         logoUrl: true,
         primaryColor: true,
         backgroundColor: true,
         splashTagline: true,
         showPoweredBy: true,
+        // Public listing facts; the guest page uses them to offer the right languages.
+        country: true,
+        location: true,
         whatsAppConnection: { select: { status: true, displayPhoneNumber: true } },
       },
     });

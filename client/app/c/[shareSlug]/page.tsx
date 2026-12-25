@@ -14,58 +14,69 @@ export default async function SharePage({ params }: { params: Promise<{ shareSlu
   const res = await fetch(`${api}/ai/visibility-check/share/${shareSlug}`, { cache: "no-store" });
   if (!res.ok) return notFound();
   const { check } = await res.json();
-
-  const engineResults = (check.engineResults as any[]) || [];
-  const queries = (check.queries as string[]) || [];
-  const benchmarks = (check.competitors as any[]) || [];
-  const mentioned = engineResults.filter((r: any) => r.mentioned).length;
-  const total = engineResults.length;
+  const s = check.subScores || {};
+  const live = s.method === "live";
+  const name = check.business?.name || "This business";
+  const competitors: any[] = (check.competitors as any[]) || [];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background to-muted p-6 flex items-center justify-center">
-      <div className="max-w-2xl w-full border rounded-2xl p-8 bg-white shadow-xl">
-        <div className="flex items-center justify-between gap-3">
-          <div className="text-xs tracking-widest text-muted-foreground">
-            MODELED AI VISIBILITY ESTIMATE
-          </div>
-          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200">
-            Modeled, not live
-          </span>
-        </div>
-        <div className="text-2xl font-black mt-1">{check.score} / 100</div>
-        <div className="text-sm text-muted-foreground">
-          Modeled visibility: mentioned in {mentioned}/{total} simulated queries.
-          {benchmarks[0]?.name
-            ? ` Largest benchmark gap: ${benchmarks[0].name} (${benchmarks[0].score}/100).`
-            : " No benchmark gap yet."}
-        </div>
-        <div className="mt-4 text-sm">
-          Gap {check.gap} points — Customer reputation {check.customerReputation}/100 vs modeled AI{" "}
-          {check.score}/100
-        </div>
-        <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-          This is a modeled estimate, not a live query of ChatGPT, Perplexity or Google AI. One
-          configured LLM simulates each engine using the business profile, feedback and synced Google
-          reviews. Results vary by model and prompt. Benchmark gaps are internal targets, not
-          competitor data.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-3 text-xs">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-background to-muted p-4 sm:p-6">
+      <div className="w-full max-w-xl rounded-2xl border bg-card p-6 shadow-xl sm:p-8">
+        <div className="text-xs font-semibold text-muted-foreground">AI visibility check</div>
+        <h1 className="mt-1 text-xl font-bold">
+          {name}
+          {s.city ? <span className="font-normal text-muted-foreground"> · {s.city}</span> : null}
+        </h1>
+
+        {live ? (
+          <>
+            <div className="mt-5 flex items-baseline gap-2">
+              <span className="text-5xl font-black tracking-tight">{s.namedAnswers}</span>
+              <span className="text-2xl font-bold text-muted-foreground">of {s.totalAnswers}</span>
+            </div>
+            <p className="text-sm">AI answers named {name} when asked for recommendations.</p>
+            <div className="mt-5 grid grid-cols-3 gap-2">
+              {(s.perEngine || []).map((e: any) => (
+                <div key={e.engine} className="rounded-lg border p-2.5">
+                  <div className="truncate text-[11px] text-muted-foreground">{e.label}</div>
+                  <div className="text-lg font-bold tabular-nums">{e.total ? `${e.named}/${e.total}` : "—"}</div>
+                </div>
+              ))}
+            </div>
+            {competitors.length > 0 && (
+              <div className="mt-5">
+                <div className="text-xs font-semibold text-muted-foreground">Also recommended</div>
+                <ul className="mt-1.5 space-y-1 text-sm">
+                  {competitors.slice(0, 5).map((c) => (
+                    <li key={c.name} className="flex justify-between gap-3">
+                      <span className="truncate">{c.name}</span>
+                      <span className="tabular-nums text-muted-foreground">{c.answers}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="mt-5 text-[11px] leading-relaxed text-muted-foreground">
+              Checked {new Date(check.createdAt).toLocaleDateString()} by asking {(s.perEngine || []).map((e: any) => e.label).join(", ")} through
+              their APIs with web search on, {s.samplesPerQuestion}× per question. AI answers vary between asks and apps, so treat this as a
+              direction, not an exact number.
+            </p>
+          </>
+        ) : (
+          <p className="mt-4 text-sm text-muted-foreground">
+            This is an older modeled estimate, not a live check of AI answers. Ask the owner to run a new check.
+          </p>
+        )}
+
+        <div className="mt-6 flex flex-wrap gap-3 text-xs">
           <Link href="/signup" className="font-medium text-primary underline underline-offset-2">
-            Run your own estimate
+            Check your own business
           </Link>
           <Link href="/trust" className="font-medium text-primary underline underline-offset-2">
             AI &amp; data trust
           </Link>
-          <Link
-            href="/google-review-qr-vs-beyondvyu"
-            className="font-medium text-primary underline underline-offset-2"
-          >
-            Free QR vs BeyondVyu
-          </Link>
         </div>
-        <div className="mt-6 text-[11px] text-muted-foreground">
-          Generated by BeyondVyu — customer feedback, review intelligence and business improvement.
-        </div>
+        <div className="mt-6 text-[11px] text-muted-foreground">Generated by BeyondVyu.</div>
       </div>
     </div>
   );

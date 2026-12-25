@@ -70,7 +70,7 @@ const DATA_ROWS = [
   {
     category: "AI request data",
     examples: "Feedback text, prompt, generated draft/reply/theme",
-    purpose: "Generate talking points, replies, insights and the modeled visibility estimate",
+    purpose: "Generate talking points, replies and insights; ask AI search engines the AI visibility check questions",
     recipients: "The configured AI provider(s): Google Gemini, OpenRouter-routed DeepSeek, Groq, Sarvam AI or Anthropic",
     retention: "Provider retention depends on the provider plan; generated outputs are stored in your drafts/insights until deleted",
   },
@@ -93,12 +93,12 @@ const DATA_ROWS = [
 const AI_PROVIDERS = [
   {
     name: "Google Gemini",
-    use: "Talking points, drafts, replies, insights, modeled visibility estimate",
+    use: "Talking points, drafts, replies, insights",
     note: "Free and paid API terms differ. Paid-tier data-use terms are not the same as free-tier terms. We are reviewing production routing.",
   },
   {
-    name: "OpenRouter (DeepSeek and free models)",
-    use: "Failover for AI text generation",
+    name: "OpenRouter (DeepSeek, free models; OpenAI, Perplexity and Gemini for the visibility check)",
+    use: "Failover for AI text generation; AI visibility check questions (question text only, no business or customer data)",
     note: "Retention and training terms vary by model and provider. Free models may log or use prompts under their own terms.",
   },
   {
@@ -123,7 +123,7 @@ export default function TrustPage() {
     <div className="flex min-h-screen min-w-0 flex-col">
       <MarketingHeader />
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-20 pt-28 sm:px-6">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">AI &amp; data trust</p>
+        <p className="text-xs font-bold text-primary">AI &amp; data trust</p>
         <h1 className="speakable mt-4 text-balance text-4xl font-bold tracking-tight sm:text-5xl">
           How we use AI, what we store, and how deletion works.
         </h1>
@@ -137,11 +137,13 @@ export default function TrustPage() {
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600" />
             <div>
-              <h2 className="font-semibold">Current status: under independent privacy review</h2>
+              <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em]">Current status: under independent privacy review</h2>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 We are reviewing our DPDP Act and international data-protection disclosures with a
-                privacy professional. This page describes our current practices. It is not a legal
-                compliance certification, and it does not replace advice for your own business.
+                privacy professional. The DPDP Rules, 2025 were notified on 13 November 2025 and commence
+                in phases, so our notice, consent and retention review is running against that timeline.
+                This page describes our current practices. It is not a legal compliance certification,
+                and it does not replace advice for your own business.
               </p>
             </div>
           </div>
@@ -204,7 +206,7 @@ export default function TrustPage() {
           </div>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
             AI-generated content is a suggestion. The owner or customer must review it before
-            publishing. The modeled AI visibility estimate is not a measurement of live AI answers.
+            publishing. The AI visibility check reads real API answers, which can differ from the consumer apps and vary between runs.
           </p>
         </section>
 
@@ -362,7 +364,7 @@ export default function TrustPage() {
               "We do not claim that this page or our website establishes legal compliance with the DPDP Act, GDPR or any other law.",
               "We do not claim that every AI provider is zero-retention or never trains on data.",
               "We do not claim that a Google review tap proves a review was posted.",
-              "We do not claim that the AI visibility estimate is a live query of ChatGPT, Perplexity or Google AI.",
+              "We do not claim that AI visibility results match what every person sees in the ChatGPT, Perplexity or Gemini apps, or that any action guarantees a recommendation.",
               "We do not claim India-only hosting; the current production database is in the United States.",
               "We do not claim team roles or per-user permissions in the current version.",
             ].map((item) => (

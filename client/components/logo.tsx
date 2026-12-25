@@ -8,18 +8,16 @@ export function Logo({ className, dark }: { className?: string; dark?: boolean }
         alt="BEYONDVYU logo"
         width={32}
         height={32}
-        className="size-8 rounded-[9px] shadow-sm"
+        className="size-8 rounded-[9px] shadow-xs"
       />
-      <span className={cn(
-        "flex items-baseline gap-0 font-heading text-lg font-bold tracking-tight",
-        dark ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]" : "text-foreground"
-      )}>
+      <span
+        className={cn(
+          "flex items-baseline font-heading text-[1.0625rem] font-bold tracking-[-0.02em]",
+          dark ? "text-white" : "text-foreground",
+        )}
+      >
         <span>BEYOND</span>
-        <span className={cn(
-          dark
-            ? "bg-gradient-to-r from-amber-200 via-amber-300 to-yellow-200 bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(251,191,36,0.3)]"
-            : "bg-gradient-to-r from-primary to-violet-500 bg-clip-text text-transparent"
-        )}>VYU</span>
+        <span className={dark ? "text-mint" : "text-primary"}>VYU</span>
       </span>
     </div>
   )

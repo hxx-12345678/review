@@ -2,15 +2,23 @@
 
 import Link from "next/link"
 import { useState, useEffect, useRef } from "react"
-import { Menu, X, LayoutDashboard, LogOut, User } from "lucide-react"
+import { Menu, X, LayoutDashboard, LogOut } from "lucide-react"
 import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/lib/auth-context"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 
+const NAV = [
+  { href: "/#how", label: "How it works" },
+  { href: "/pricing", label: "Pricing" },
+  { href: "/#faq", label: "FAQ" },
+  { href: "/#compliance", label: "Compliance" },
+  { href: "/contact", label: "Contact" },
+]
+
 export function MarketingHeader() {
-  const { user, loading, logout } = useAuth()
+  const { user, logout } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
@@ -37,40 +45,38 @@ export function MarketingHeader() {
         ticking = true
       }
     }
+    onScroll()
     window.addEventListener("scroll", onScroll, { passive: true })
     return () => window.removeEventListener("scroll", onScroll)
   }, [])
 
+  // Light chrome once scrolled or while the mobile menu is open.
+  const light = scrolled || mobileOpen
+
   return (
-      <header
-        className={cn(
-          "fixed top-0 z-50 w-full transition-all duration-500",
-          scrolled
-            ? "bg-white shadow-sm border-b border-zinc-200 py-3"
-            : "bg-black py-4"
-        )}
-      >
-      <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" aria-label="BEYONDVYU home" className="relative z-10">
-          <Logo dark={!scrolled} />
+    <header
+      className={cn(
+        "fixed top-0 z-50 w-full transition-[background-color,box-shadow,padding] duration-300 ease-out-expo",
+        light
+          ? "border-b border-border bg-background/85 py-2.5 shadow-xs backdrop-blur-xl backdrop-saturate-150"
+          : "border-b border-transparent bg-ink py-3.5",
+      )}
+    >
+      <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-5 sm:px-6">
+        <Link href="/" aria-label="BEYONDVYU home" className="relative z-10 rounded-lg">
+          <Logo dark={!light} />
         </Link>
 
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
-          {[
-            { href: "/#how", label: "How it works" },
-            { href: "/pricing", label: "Pricing" },
-            { href: "/#faq", label: "FAQ" },
-            { href: "/#compliance", label: "Compliance" },
-              { href: "/contact", label: "Contact" },
-          ].map((link) => (
+        <nav className="hidden items-center gap-0.5 md:flex" aria-label="Primary">
+          {NAV.map((link) => (
             <Link
               key={link.href}
               href={link.href}
               className={cn(
-                "rounded-lg px-3.5 py-2 text-sm font-medium transition-all duration-200",
-                scrolled
-                  ? "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
-                  : "text-zinc-300 hover:bg-white/10 hover:text-white"
+                "rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200",
+                light
+                  ? "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  : "text-white/70 hover:bg-white/[0.08] hover:text-white",
               )}
             >
               {link.label}
@@ -78,43 +84,48 @@ export function MarketingHeader() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 relative z-10">
+        <div className="relative z-10 flex items-center gap-2">
           {user ? (
             <div className="relative" ref={userMenuRef}>
               <button
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
+                aria-expanded={userMenuOpen}
+                aria-haspopup="menu"
                 className={cn(
-                  "flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-all",
-                  scrolled
-                    ? "text-zinc-700 hover:bg-zinc-100"
-                    : "text-zinc-300 hover:bg-white/10 hover:text-white"
+                  "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors",
+                  light ? "text-foreground hover:bg-muted" : "text-white/80 hover:bg-white/[0.08] hover:text-white",
                 )}
               >
-                <Avatar className="h-7 w-7">
-                  <AvatarFallback className="text-xs bg-primary/10 text-primary">
+                <Avatar className="size-7">
+                  <AvatarFallback className="bg-primary/10 text-xs text-primary">
                     {(user.name || user.email).charAt(0).toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
-                <span className="hidden sm:inline">{user.name || user.email}</span>
+                <span className="hidden max-w-40 truncate sm:inline">{user.name || user.email}</span>
               </button>
               {userMenuOpen && (
-                <div className={cn(
-                  "absolute right-0 top-full mt-2 w-48 rounded-xl border p-1.5 shadow-lg backdrop-blur-xl",
-                  scrolled ? "border-zinc-200 bg-white" : "border-zinc-700 bg-black/90"
-                )}>
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full mt-2 w-48 origin-top-right animate-in fade-in-0 zoom-in-95 rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-border duration-150"
+                >
                   <Link
                     href="/dashboard"
-                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-primary/10"
+                    role="menuitem"
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-muted"
                     onClick={() => setUserMenuOpen(false)}
                   >
-                    <LayoutDashboard className="h-4 w-4" />
+                    <LayoutDashboard className="size-4 text-muted-foreground" />
                     Dashboard
                   </Link>
                   <button
-                    onClick={() => { setUserMenuOpen(false); logout(); }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-red-500 transition-colors hover:bg-red-50"
+                    role="menuitem"
+                    onClick={() => {
+                      setUserMenuOpen(false)
+                      logout()
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
                   >
-                    <LogOut className="h-4 w-4" />
+                    <LogOut className="size-4" />
                     Log out
                   </button>
                 </div>
@@ -128,106 +139,87 @@ export function MarketingHeader() {
                 variant="ghost"
                 size="sm"
                 className={cn(
-                  "relative overflow-hidden rounded-lg px-5 py-2 text-sm font-medium hidden md:inline-flex",
-                  "before:absolute before:inset-0 before:rounded-lg before:transition-transform before:duration-500 before:-translate-x-full hover:before:translate-x-0",
-                  scrolled
-                    ? "border border-zinc-300 text-zinc-700 before:bg-gradient-to-r before:from-zinc-200 before:to-zinc-100"
-                    : "border border-zinc-700 text-zinc-300 before:bg-gradient-to-r before:from-white/15 before:to-white/5"
+                  "hidden md:inline-flex",
+                  light ? "" : "text-white/80 hover:bg-white/[0.08] hover:text-white",
                 )}
               >
-                <span className="relative z-10">Log in</span>
+                Log in
               </Button>
               <Button
                 render={<Link href="/signup" />}
                 nativeButton={false}
                 size="sm"
-                className="relative overflow-hidden rounded-lg bg-primary px-5 py-2 text-sm font-bold text-primary-foreground shadow-md hover:shadow-lg squishy before:absolute before:inset-0 before:rounded-lg before:bg-gradient-to-r before:from-white/25 before:to-transparent before:transition-transform before:duration-500 before:-translate-x-full hover:before:translate-x-0 hidden md:inline-flex"
+                className={cn(
+                  "hidden md:inline-flex",
+                  light ? "" : "bg-mint text-on-mint hover:bg-mint-strong",
+                )}
               >
-                <span className="relative z-10">Get started</span>
+                Start free
               </Button>
             </>
           )}
           <button
-              className={cn(
-                "flex size-9 items-center justify-center rounded-lg transition-colors md:hidden",
-                scrolled
-                  ? "text-foreground/80 hover:bg-white/5 hover:text-foreground"
-                  : "text-white/95 hover:bg-white/10 hover:text-white"
-              )}
+            className={cn(
+              "flex size-10 items-center justify-center rounded-lg transition-colors md:hidden",
+              light ? "text-foreground hover:bg-muted" : "text-white hover:bg-white/[0.08]",
+            )}
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile menu */}
       {mobileOpen && (
-        <div className="mx-4 mt-2 rounded-2xl border border-white/10 bg-black/70 p-3 shadow-xl backdrop-blur-xl gradient-border md:hidden">
-          <nav className="flex flex-col gap-1" aria-label="Mobile">
-            {[
-              { href: "/#how", label: "How it works" },
-              { href: "/pricing", label: "Pricing" },
-              { href: "/#faq", label: "FAQ" },
-              { href: "/#compliance", label: "Compliance" },
-            { href: "/contact", label: "Contact" },
-              ...(user ? [] : [{ href: "/login", label: "Log in" as const }]),
-            ].map((link) => (
+        <div className="mx-auto mt-2.5 w-full max-w-7xl animate-in fade-in-0 slide-in-from-top-2 px-5 pb-4 duration-200 md:hidden">
+          <nav className="flex flex-col" aria-label="Mobile">
+            {[...NAV, ...(user ? [{ href: "/dashboard", label: "Dashboard" }] : [])].map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="rounded-xl px-4 py-2.5 text-sm font-medium text-white/80 transition-all duration-200 hover:bg-white/10 hover:text-white"
+                className="border-b border-border py-3.5 text-base font-medium text-foreground transition-colors hover:text-primary"
                 onClick={() => setMobileOpen(false)}
               >
                 {link.label}
               </Link>
             ))}
-            {user && (
-              <>
-                <Link
-                  href="/dashboard"
-                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-white/80 transition-all duration-200 hover:bg-white/10 hover:text-white"
-                  onClick={() => setMobileOpen(false)}
-                >
-                  Dashboard
-                </Link>
-                <button
-                  onClick={() => { setMobileOpen(false); logout(); }}
-                  className="rounded-xl px-4 py-2.5 text-left text-sm font-medium text-red-400 transition-all duration-200 hover:bg-white/10 hover:text-red-300"
-                >
-                  Log out
-                </button>
-              </>
-            )}
           </nav>
-          <div className="mt-3 border-t border-white/10 pt-3">
+          <div className="mt-4 grid gap-2">
             {user ? (
-              <Link
-                href="/dashboard"
-                className="flex items-center justify-center gap-2 rounded-xl bg-primary/20 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:bg-primary/30"
-                onClick={() => setMobileOpen(false)}
+              <Button
+                variant="outline"
+                size="lg"
+                className="w-full text-destructive"
+                onClick={() => {
+                  setMobileOpen(false)
+                  logout()
+                }}
               >
-                <LayoutDashboard className="size-4" />
-                Dashboard
-              </Link>
+                <LogOut className="size-4" />
+                Log out
+              </Button>
             ) : (
-              <div className="flex flex-col gap-2">
-                <Link
-                  href="/signup"
-                  className="flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:bg-primary/90"
-                  onClick={() => setMobileOpen(false)}
+              <>
+                <Button
+                  render={<Link href="/signup" onClick={() => setMobileOpen(false)} />}
+                  nativeButton={false}
+                  size="lg"
+                  className="w-full"
                 >
-                  Get started
-                </Link>
-                <Link
-                  href="/login"
-                  className="flex items-center justify-center gap-2 rounded-xl border border-white/20 px-4 py-2.5 text-sm font-medium text-white/80 transition-all duration-200 hover:bg-white/10 hover:text-white"
-                  onClick={() => setMobileOpen(false)}
+                  Start free
+                </Button>
+                <Button
+                  render={<Link href="/login" onClick={() => setMobileOpen(false)} />}
+                  nativeButton={false}
+                  size="lg"
+                  variant="outline"
+                  className="w-full"
                 >
                   Log in
-                </Link>
-              </div>
+                </Button>
+              </>
             )}
           </div>
         </div>

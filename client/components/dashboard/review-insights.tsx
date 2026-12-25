@@ -147,7 +147,7 @@ export function ReviewInsights({ businessId }: Props) {
             <Sparkles className="size-4.5" />
           </div>
           <div>
-            <h2 className="font-medium text-foreground">AI Review Insights</h2>
+            <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">AI Review Insights</h2>
             <p className="text-sm text-muted-foreground">
               What your customers are saying
             </p>
@@ -305,7 +305,7 @@ function SentimentDonut({ positive, neutral, negative, totalReviews }: { positiv
         </ResponsiveContainer>
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
           <span className="text-lg font-bold leading-none text-foreground">{dominant?.value ?? 0}%</span>
-          <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="mt-0.5 text-xs font-medium text-muted-foreground">
             {dominant?.name ?? "N/A"}
           </span>
         </div>

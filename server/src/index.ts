@@ -30,9 +30,11 @@ import aiVisibilityRoutes from "./routes/ai-visibility";
 import reputationRoutes from "./routes/reputation";
 import v2Features from "./features/index";
 import metaComplianceRoutes from "./features/meta/meta-compliance";
+import twilioRoutes from "./routes/twilio";
 import { handleWhatsAppWebhook, verifyWhatsAppWebhook } from "./features/whatsapp/whatsapp.webhook";
 import { handleExternalEvent } from "./features/whatsapp/whatsapp.events";
 import { processDueWhatsAppAutomations } from "./features/whatsapp/whatsapp.service";
+import { buildIntlPlans } from "./utils/regional-plans";
 
 const env = loadEnv();
 
@@ -473,6 +475,10 @@ app.post("/api/payments/top-up-webhook", express.raw({ type: "*/*" }), handleTop
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+// Twilio signs the webhook params exactly as sent. Mounting this before
+// sanitizeInput keeps that body byte-identical, otherwise stripping HTML or
+// escaping quotes would invalidate every signature on a real message.
+app.use("/api/webhooks", twilioRoutes);
 app.use(sanitizeInput);
 app.use(apiLimiter);
 
@@ -566,15 +572,8 @@ async function seedDefaultPlans() {
     { name: "Growth (Yearly)", slug: "growth-yearly", price: 499900, currency: "INR", interval: "year", sortOrder: 7, creditsLimit: 1500, businessLimit: 3, teamSeats: 5, features: ["Up to 3 locations", "1,500 AI credits/mo", "Everything in Starter", "Google Business Profile sync", "Task & resolution workflow", "Priority support", "Save 2 months free"], description: "Billed annually. Save ₹989 vs monthly." },
     { name: "Pro (Yearly)", slug: "pro-yearly", price: 799900, currency: "INR", interval: "year", sortOrder: 8, creditsLimit: 5000, businessLimit: 10, teamSeats: 15, features: ["Up to 10 locations", "5,000 AI credits/mo", "Everything in Pro monthly", "Google Business Profile sync", "Multi-location dashboards", "Priority support", "Save 2 months free"], description: "Billed annually. Save ₹1,589 vs monthly." },
 
-    // ── United States Plans (USD) ──────────────────────────────────────────
-    { name: "Starter", slug: "starter-usd", price: 2900, currency: "USD", interval: "month", sortOrder: 10, creditsLimit: 300, businessLimit: 1, teamSeats: 2, features: ["1 business location", "300 AI credits / month", "AI reply drafting", "AI review insights", "Touchpoint attribution & QR", "Priority support"], description: "For single-location businesses ready to grow." },
-    { name: "Starter (Yearly)", slug: "starter-yearly-usd", price: 29000, currency: "USD", interval: "year", sortOrder: 11, creditsLimit: 300, businessLimit: 1, teamSeats: 2, features: ["1 business location", "300 AI credits / month", "Everything in Starter monthly", "Save 2 months free ($58 saved)", "Billed annually"], description: "Billed annually. Save $58 vs monthly." },
-    { name: "Growth", slug: "growth-usd", price: 5900, currency: "USD", interval: "month", sortOrder: 12, creditsLimit: 1500, businessLimit: 3, teamSeats: 5, features: ["Up to 3 locations", "1,500 AI credits / month", "Everything in Starter", "Google Business Profile sync", "Task & resolution workflow", "Priority support"], description: "For growing businesses and small chains." },
-    { name: "Growth (Yearly)", slug: "growth-yearly-usd", price: 59000, currency: "USD", interval: "year", sortOrder: 13, creditsLimit: 1500, businessLimit: 3, teamSeats: 5, features: ["Up to 3 locations", "1,500 AI credits / month", "Everything in Starter", "Google Business Profile sync", "Task & resolution workflow", "Priority support", "Save 2 months free ($118 saved)"], description: "Billed annually. Save $118 vs monthly." },
-    { name: "Pro", slug: "pro-usd", price: 9900, currency: "USD", interval: "month", sortOrder: 14, creditsLimit: 5000, businessLimit: 10, teamSeats: 15, features: ["Up to 10 locations", "5,000 AI credits / month", "Everything in Growth", "Multi-location dashboards", "Feedback-to-resolution workflow", "Priority support"], description: "For multi-location businesses." },
-    { name: "Pro (Yearly)", slug: "pro-yearly-usd", price: 99000, currency: "USD", interval: "year", sortOrder: 15, creditsLimit: 5000, businessLimit: 10, teamSeats: 15, features: ["Up to 10 locations", "5,000 AI credits / month", "Everything in Pro monthly", "Multi-location dashboards", "Feedback-to-resolution workflow", "Save 2 months free ($198 saved)", "Priority support"], description: "Billed annually. Save $198 vs monthly." },
-    { name: "Restaurant Group", slug: "restaurant-group-usd", price: 24900, currency: "USD", interval: "month", sortOrder: 16, creditsLimit: 15000, businessLimit: 5, teamSeats: 20, features: ["Up to 5 restaurant locations", "15,000 AI credits / month", "Task workflow with 24h/48h follow-up targets", "Touchpoint attribution analytics", "Per-location review inbox", "Priority support"], description: "For 2–5 unit restaurant groups." },
-    { name: "Restaurant Group (Yearly)", slug: "restaurant-group-yearly-usd", price: 249000, currency: "USD", interval: "year", sortOrder: 17, creditsLimit: 15000, businessLimit: 5, teamSeats: 20, features: ["Up to 5 restaurant locations", "15,000 AI credits / month", "Everything in Restaurant Group monthly", "Save 2 months free ($498 saved)", "Priority support"], description: "Billed annually. Save $498 vs monthly." },
+    // ── International plans (USD, CAD, GBP): utils/regional-plans.ts ──────
+    ...buildIntlPlans(),
   ];
   // Insert-only seeding: create any missing plans, but NEVER overwrite an
   // existing row. Admins edit price/limits/features from the dashboard; the

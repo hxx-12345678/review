@@ -24,11 +24,13 @@ BEYONDVYU is a customer-experience platform for local businesses. It has two pro
 - Not in the current version: appointment/order/payment triggers, autonomous AI replies or chatbots, carousel sending, in-app image/PDF template creation, and dynamic per-customer PDFs. Those require integrations or future work.
 
 ## Pricing (public list, December 2026)
-- **USD:** Free $0, Starter $29/mo, Growth $59/mo, Pro $99/mo, Restaurant Group $249/mo.
-- **INR:** Free ₹0, Starter ₹249/mo, Growth ₹499/mo, Pro ₹799/mo. Restaurant Group is currently USD-only.
+- **USD (US and other countries):** Free $0, Starter $79/mo, Growth $149/mo, Restaurant Group $249/mo, Pro $449/mo.
+- **CAD (Canada):** Free C$0, Starter C$109/mo, Growth C$199/mo, Restaurant Group C$329/mo, Pro C$599/mo.
+- **GBP (UK):** Free £0, Starter £59/mo, Growth £119/mo, Restaurant Group £199/mo, Pro £349/mo.
+- **INR (India):** Free ₹0, Starter ₹249/mo, Growth ₹499/mo, Pro ₹799/mo. Restaurant Group is not sold in INR.
 - Annual prepay is available at roughly two months free.
 - Every plan includes the WhatsApp automation workspace. Meta message fees are separate and billed directly to the business's WABA.
-- USD credit top-ups are not available in-app; USD accounts are routed to support.
+- Credit top-ups are INR-only in-app; USD, CAD and GBP accounts are routed to support.
 
 ## Compliance and claim boundaries
 - Designed around review-integrity rules: no gating, no incentivised reviews, no writing reviews on behalf of customers.

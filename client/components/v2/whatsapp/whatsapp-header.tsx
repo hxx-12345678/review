@@ -309,7 +309,7 @@ export function WhatsAppHeader({
           webhook-backed message status, so this never claims a delivery that
           Meta has not confirmed. */}
       <div className="mt-3 rounded-xl border border-border/70 bg-background/70 p-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="text-xs font-semibold text-muted-foreground">
           Launch checklist
         </p>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">

@@ -623,7 +623,7 @@ export function WhatsAppTemplateLibrary({ onUse, businessName }: TemplateLibrary
       </div>
 
       <div className="flex flex-wrap gap-1.5 items-center">
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="text-xs font-semibold text-muted-foreground">
           Use case
         </span>
         {USE_CASES.map((useCase) => (
@@ -661,7 +661,7 @@ export function WhatsAppTemplateLibrary({ onUse, businessName }: TemplateLibrary
             const emoji = templates[0]?.groupEmoji || "📁"
             return (
               <div key={group} className="space-y-2.5">
-                <p className="text-xs font-bold uppercase tracking-wide text-foreground flex items-center gap-1.5">
+                <p className="text-xs font-bold text-foreground flex items-center gap-1.5">
                   <span>{emoji}</span>
                   <span>{group}</span>
                   <span className="text-[10px] text-muted-foreground font-normal">({templates.length})</span>

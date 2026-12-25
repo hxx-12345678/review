@@ -117,9 +117,9 @@ router.get("/overview/:businessId", authRequired, async (req: AuthRequest, res: 
         take: 3000,
       }),
       prisma.aiVisibilityCheck.findFirst({
-        where: { businessId },
+        where: { businessId, status: "completed" },
         orderBy: { createdAt: "desc" },
-        select: { id: true, score: true, shareSlug: true, createdAt: true },
+        select: { id: true, score: true, shareSlug: true, createdAt: true, subScores: true },
       }),
     ]);
 
@@ -305,6 +305,9 @@ router.get("/overview/:businessId", authRequired, async (req: AuthRequest, res: 
             score: latestCheck.score,
             shareSlug: latestCheck.shareSlug,
             createdAt: latestCheck.createdAt.toISOString(),
+            live: (latestCheck.subScores as any)?.method === "live",
+            namedAnswers: (latestCheck.subScores as any)?.namedAnswers ?? null,
+            totalAnswers: (latestCheck.subScores as any)?.totalAnswers ?? null,
           }
         : null,
       followUps,

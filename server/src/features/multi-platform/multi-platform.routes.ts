@@ -3,8 +3,7 @@ import { z } from "zod";
 import { prisma } from "../../config/database";
 import { getEnv } from "../../config/env";
 import { authRequired, AuthRequest } from "../../middleware/auth";
-import { sendSms } from "../../services/sms";
-import { sendReviewRequestEmail } from "../../services/email";
+import { sendReviewRequestByEmail, sendReviewRequestText } from "../../services/review-request-send";
 import { sendWhatsAppReviewFlow } from "../whatsapp-flows/whatsapp-flows.service";
 
 const router = Router();
@@ -15,7 +14,10 @@ const sendMultiSchema = z.object({
   phoneNumber: z.string().optional(),
   email: z.string().email().optional(),
   customerName: z.string().max(100).optional(),
-  customMessage: z.string().max(500).optional(),
+  customMessage: z.string().max(300).optional(),
+  consentConfirmed: z.literal(true, {
+    errorMap: () => ({ message: "Confirm the customer agreed to be contacted before sending." }),
+  }),
 });
 
 const sendSequentialSchema = z.object({
@@ -23,7 +25,11 @@ const sendSequentialSchema = z.object({
   phoneNumber: z.string().min(5).max(20).optional(),
   email: z.string().email().optional(),
   customerName: z.string().max(100).optional(),
-  delayMinutes: z.number().min(1).max(4320).default(1440), // default 24h
+  // Accepted for older clients and ignored: we no longer send follow-ups.
+  delayMinutes: z.number().min(1).max(4320).optional(),
+  consentConfirmed: z.literal(true, {
+    errorMap: () => ({ message: "Confirm the customer agreed to be contacted before sending." }),
+  }),
 });
 
 router.post("/send", authRequired, async (req: AuthRequest, res: Response) => {
@@ -42,36 +48,24 @@ router.post("/send", authRequired, async (req: AuthRequest, res: Response) => {
     // Send via selected channels in parallel
     const promises: Promise<void>[] = [];
 
+    // Text and email go through the same rules as every other send:
+    // business country, one ask per customer per window, STOP wording, opt-outs.
     if (data.channels.includes("sms") && data.phoneNumber) {
       promises.push(
         (async () => {
-          const message = data.customMessage
-            ? data.customMessage.replace(/\{\{business_name\}\}/g, business.name).replace(/\{\{review_url\}\}/g, reviewUrl)
-            : business.smsTemplate?.replace(/\{\{business_name\}\}/g, business.name).replace(/\{\{review_url\}\}/g, reviewUrl)
-              || `Share your feedback about ${business.name}: ${reviewUrl}`;
-
-          const result = await sendSms(data.phoneNumber!, message);
-          results.sms = result;
-
-          if (result.success) {
+          const out = await sendReviewRequestText({ business, userId: req.userId!, toPhone: data.phoneNumber!, customMessage: data.customMessage });
+          results.sms = out.ok ? { success: true, messageId: out.messageId, warning: out.warning } : { success: false, error: out.error, code: out.code };
+          if (out.ok) {
             await prisma.crossPlatformMessage.create({
               data: {
                 businessId: business.id,
                 platform: "sms",
-                externalId: result.messageId,
+                externalId: out.messageId,
                 direction: "outbound",
                 authorName: business.name,
-                content: message,
+                content: out.body || "",
                 contentType: "text",
                 status: "read",
-              },
-            });
-            await prisma.activityLog.create({
-              data: {
-                userId: req.userId!,
-                businessId: business.id,
-                action: "multi_platform_sms_sent",
-                details: { phoneNumber: data.phoneNumber },
               },
             });
           }
@@ -82,15 +76,9 @@ router.post("/send", authRequired, async (req: AuthRequest, res: Response) => {
     if (data.channels.includes("email") && data.email) {
       promises.push(
         (async () => {
-          const result = await sendReviewRequestEmail({
-            toEmail: data.email!,
-            businessName: business.name,
-            reviewUrl,
-            customTemplate: data.customMessage || undefined,
-          });
-          results.email = result;
-
-          if (result.success) {
+          const out = await sendReviewRequestByEmail({ business, userId: req.userId!, toEmail: data.email!, customMessage: data.customMessage });
+          results.email = out.ok ? { success: true } : { success: false, error: out.error, code: out.code };
+          if (out.ok) {
             await prisma.crossPlatformMessage.create({
               data: {
                 businessId: business.id,
@@ -100,14 +88,6 @@ router.post("/send", authRequired, async (req: AuthRequest, res: Response) => {
                 content: data.customMessage || `Review request sent to ${data.email}`,
                 contentType: "text",
                 status: "read",
-              },
-            });
-            await prisma.activityLog.create({
-              data: {
-                userId: req.userId!,
-                businessId: business.id,
-                action: "multi_platform_email_sent",
-                details: { email: data.email },
               },
             });
           }
@@ -164,60 +144,23 @@ router.post("/send-sequential", authRequired, async (req: AuthRequest, res: Resp
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
-    const env = getEnv();
-    const reviewUrl = `${env.FRONTEND_URL.split(",")[0].trim()}/r/${business.slug}`;
-    const now = new Date();
-
-    // Create a schedule: SMS first, WhatsApp at delay, email at 2x delay
-    const schedule = [];
-
-    if (data.phoneNumber) {
-      schedule.push({
-        channel: "sms" as const,
-        to: data.phoneNumber,
-        scheduledAt: new Date(now.getTime() + 5 * 60 * 1000), // SMS in 5 min
-      });
-      schedule.push({
-        channel: "whatsapp" as const,
-        to: data.phoneNumber,
-        scheduledAt: new Date(now.getTime() + data.delayMinutes * 60 * 1000),
-      });
+    // This used to promise a text, then WhatsApp a day later, then email,
+    // but nothing ever sent the follow-ups, and asking one customer three
+    // times is what gets numbers reported as spam. It now sends one request
+    // on the best available channel and says so.
+    if (!data.phoneNumber && !data.email) {
+      return res.status(400).json({ error: "Add a phone number or an email." });
     }
-
-    if (data.email) {
-      schedule.push({
-        channel: "email" as const,
-        to: data.email,
-        scheduledAt: new Date(now.getTime() + data.delayMinutes * 2 * 60 * 1000),
-      });
-    }
-
-    // Store schedule entries
-    for (const item of schedule) {
-      await prisma.crossPlatformMessage.create({
-        data: {
-          businessId: business.id,
-          platform: item.channel,
-          direction: "outbound",
-          authorName: business.name,
-          content: `Scheduled ${item.channel} review request to ${item.to}`,
-          status: "unread",
-          conversationId: `scheduled-${business.id}-${now.getTime()}`,
-        },
-      });
-    }
-
-    // Execute immediately for SMS (first touch)
-    if (schedule[0]?.channel === "sms" && data.phoneNumber) {
-      const smsMessage = business.smsTemplate?.replace(/\{\{business_name\}\}/g, business.name).replace(/\{\{review_url\}\}/g, reviewUrl)
-        || `Share your feedback about ${business.name}: ${reviewUrl}`;
-      await sendSms(data.phoneNumber, smsMessage);
-    }
-
+    const out = data.phoneNumber
+      ? await sendReviewRequestText({ business, userId: req.userId!, toPhone: data.phoneNumber })
+      : await sendReviewRequestByEmail({ business, userId: req.userId!, toEmail: data.email! });
+    if (!out.ok) return res.status(out.status).json({ error: out.error, code: out.code });
+    const channel = data.phoneNumber ? "sms" : "email";
     res.json({
       success: true,
-      schedule: schedule.map((s) => ({ channel: s.channel, to: s.to, scheduledAt: s.scheduledAt })),
-      message: `Sequential review request flow started. SMS sent now, WhatsApp in ${data.delayMinutes} min, email in ${data.delayMinutes * 2} min.`,
+      schedule: [{ channel, to: out.to, scheduledAt: new Date() }],
+      message: `Review request sent by ${channel === "sms" ? "text" : "email"}. We ask each customer once, with no automatic follow-ups.`,
+      warning: out.ok ? out.warning : undefined,
     });
   } catch (err) {
     if (err instanceof z.ZodError) {

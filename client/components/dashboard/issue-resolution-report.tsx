@@ -76,7 +76,7 @@ function dueLabel(iso: string): string {
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">{value}</p>
     </div>
   )
@@ -255,7 +255,7 @@ export function IssueResolutionReport({ businessId }: { businessId: string }) {
 
           <div className="grid gap-5 lg:grid-cols-2">
             <div>
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                 <Flame className="size-3.5 text-destructive" />
                 Recurring problems
               </h3>
@@ -296,7 +296,7 @@ export function IssueResolutionReport({ businessId }: { businessId: string }) {
             </div>
 
             <div>
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                 <AlertTriangle className="size-3.5 text-amber-600" />
                 Needs attention
               </h3>
@@ -344,7 +344,7 @@ export function IssueResolutionReport({ businessId }: { businessId: string }) {
 
           {report!.recentResolutions.length > 0 && (
             <div>
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                 <CheckCircle2 className="size-3.5 text-green-600" />
                 Recently resolved
               </h3>

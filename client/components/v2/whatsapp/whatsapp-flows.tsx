@@ -651,7 +651,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
                 <AlertTriangle className="size-4 shrink-0 mt-0.5" />
               )}
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide opacity-70">
+                <p className="text-xs font-semibold opacity-70">
                   Next step
                 </p>
                 <p className="text-sm font-semibold">{nextStep.title}</p>
@@ -813,7 +813,7 @@ export function WhatsAppFlows({ businessId, businessName }: Props) {
 
                 <div className="rounded-xl border bg-card overflow-hidden shadow-xs">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-muted/50 border-b text-muted-foreground uppercase tracking-wider text-[10px]">
+                    <thead className="bg-muted/50 border-b text-muted-foreground text-xs">
                       <tr>
                         <th className="py-3 px-4">Recipient</th>
                         <th className="py-3 px-4">Type</th>

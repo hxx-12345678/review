@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { phonePlaceholder, samplePersonName } from "@/lib/locale-examples"
 
 export default function WhatsAppOptInPage() {
   const params = useParams<{ slug: string }>()
@@ -159,7 +160,7 @@ export default function WhatsAppOptInPage() {
                   onChange={(e) => setName(e.target.value)}
                   maxLength={100}
                   autoComplete="name"
-                  placeholder="e.g. Priya"
+                  placeholder={`e.g. ${samplePersonName(business?.country)}`}
                   className="h-10 text-sm"
                 />
               </div>
@@ -174,7 +175,7 @@ export default function WhatsAppOptInPage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   maxLength={30}
-                  placeholder="+91 98765 43210"
+                  placeholder={phonePlaceholder(business?.country, true)}
                   className="h-10 text-sm"
                   required
                 />

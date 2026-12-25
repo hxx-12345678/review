@@ -105,7 +105,7 @@ model Business {
   googlePlaceId      String? // Google Place ID for Places API reviews (e.g., "ChIJN1t_tDeuEmsRUsoyG83frY4")
   location           String?
   country            String   @default("IN") // "IN" | "US"
-  currency           String   @default("INR") // "INR" | "USD"
+  currency           String   @default("INR") // "INR" | "USD" | "CAD" | "GBP"
   phoneNumber        String?
   website            String?
   /**
@@ -311,8 +311,8 @@ model SubscriptionPlan {
   name           String
   slug           String   @unique
   description    String?
-  price          Int // in smallest currency unit (paise for INR, cents for USD)
-  currency       String   @default("INR") // "INR" | "USD"
+  price          Int // in smallest currency unit (paise for INR, cents for USD/CAD, pence for GBP)
+  currency       String   @default("INR") // "INR" | "USD" | "CAD" | "GBP"
   interval       String   @default("month")
   creditsLimit   Int      @default(0)
   businessLimit  Int      @default(1)
@@ -1075,4 +1075,28 @@ model CrossPlatformMessage {
   updatedAt        DateTime  @updatedAt
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+/// Recipient-level SMS suppression list.
+///
+/// Why the platform keeps its own copy instead of trusting the provider: Twilio's
+/// opt-out state lives on the Twilio sender (21610), so it disappears if the
+/// number or provider changes and it cannot be shown to the owner. Carriers and
+/// the TCPA expect an opt-out to persist and to be honoured across every future
+/// send, so we store it ourselves and enforce it before every send.
+///
+/// Rows are kept (not deleted) when someone texts START so the history survives.
+model SmsOptOut {
+  id         String    @id @default(cuid())
+  e164       String    @unique
+  status     String    @default("OPTED_OUT") // OPTED_OUT | OPTED_IN
+  source     String    @default("inbound_stop") // inbound_stop | inbound_start | manual | admin
+  businessId String?
+  keyword    String?
+  reason     String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([status])
+  @@index([businessId])
 }

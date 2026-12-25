@@ -1,5 +1,26 @@
 # AGENTS.md — BEYONDVYU Compliance & Ops Notes
 
+## SMS Compliance (US A2P 10DLC + STOP suppression)
+
+### Opt-out enforcement
+- `server/src/services/sms-optout.ts` owns a per-number suppression list (`SmsOptOut` table, migration `20261216000000_sms_opt_out`).
+- `sendSms()` checks it before any provider call and returns Twilio's `21610` shape (`RECIPIENT_OPTED_OUT` at the route), so no caller can bypass it.
+- Inbound keywords are captured at `POST /api/webhooks/twilio/inbound` (Twilio "A message comes in"):
+  - STOP / STOPALL / UNSUBSCRIBE / CANCEL / END / QUIT / OPTOUT / REVOKE → suppressed + confirmation reply
+  - START / UNSTOP / YES / OPTIN / SUBSCRIBE / RESUME → re-enabled (row kept, status `OPTED_IN`)
+  - HELP / INFO → help reply, state unchanged
+  - anything else (including "stop by tomorrow") → no state change
+- That router is mounted **before** `sanitizeInput`, because Twilio signs the POST params exactly as sent and sanitising would break every signature.
+
+### Env vars (production)
+| Variable | Purpose |
+|---|---|
+| `TWILIO_A2P_10DLC_STATUS` | `approved` \| `pending` \| `unregistered`. Anything but `approved` makes US/CA sends return a carrier-filtering warning. |
+| `TWILIO_WEBHOOK_TOKEN` | Optional shared secret; when set, the webhook also accepts `?key=` / `x-webhook-token`. |
+| `TWILIO_WEBHOOK_BASE_URL` | Canonical public base URL. When set with `TWILIO_AUTH_TOKEN`, `X-Twilio-Signature` is verified (HMAC-SHA1 over URL + sorted params). |
+
+Brand + Campaign registration itself happens in the Twilio console, not in-app. `GET /api/communications/sms-readiness?businessId=` reports the state so the dashboard can warn before a send is spent.
+
 ## RBI Compliance
 
 ### E-Mandate Framework 2026 (RBI/2026-27/396)

@@ -245,7 +245,7 @@ export function WhatsAppTemplateManager({
               >
                 <CardHeader className="pb-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-bold text-muted-foreground">
                       {tpl.category}
                     </span>
 
@@ -538,7 +538,7 @@ export function WhatsAppTemplateManager({
 
               {/* Right: Live Phone Preview */}
               <div className="hidden md:flex flex-col gap-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                <p className="text-xs font-bold text-muted-foreground">
                   📱 Live Preview
                 </p>
                 <div className="sticky top-0">

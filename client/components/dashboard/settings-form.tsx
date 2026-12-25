@@ -20,6 +20,7 @@ import {
   getCustomTopicExampleForIndustry,
   INDUSTRY_OPTIONS,
 } from "@/lib/industry-categories"
+import { phonePlaceholder } from "@/lib/locale-examples"
 
 /**
  * Extracts a direct image URL from various URL formats.
@@ -418,7 +419,7 @@ export function SettingsForm({ business }: { business: any }) {
   return (
     <div className="space-y-6 overflow-hidden p-4 sm:p-8">
       <Card className="p-6">
-        <h2 className="font-medium text-foreground">Business details</h2>
+        <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Business details</h2>
         <p className="text-sm text-muted-foreground">Shown to customers in your review flow.</p>
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
           <div className="space-y-2">
@@ -580,7 +581,7 @@ export function SettingsForm({ business }: { business: any }) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="phone">Phone number</Label>
-            <Input id="phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="e.g. 98200 12345" inputMode="tel" />
+            <Input id="phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder={phonePlaceholder(business?.country)} inputMode="tel" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="website">Website</Label>
@@ -598,7 +599,7 @@ export function SettingsForm({ business }: { business: any }) {
       <Card className="p-6">
         <div className="flex items-center gap-2">
           <ListChecks className="size-5 text-teal-500" />
-          <h2 className="font-medium text-foreground">Review questions</h2>
+          <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Review questions</h2>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           These topics show up as question prompts in your review flow, so customers can pick what they want to talk about.
@@ -672,7 +673,7 @@ export function SettingsForm({ business }: { business: any }) {
               <span className="text-xs text-muted-foreground">{customReviewTopics.length}/20</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              Add business-specific things guests can tap — e.g. {getCustomTopicExampleForIndustry(industry)}.
+              Add business-specific things guests can tap — e.g. {getCustomTopicExampleForIndustry(industry, business?.country)}.
             </p>
             <div className="flex flex-wrap gap-2">
               {customReviewTopics.map((topic) => (
@@ -694,7 +695,7 @@ export function SettingsForm({ business }: { business: any }) {
             </div>
             <div className="flex gap-2">
               <Input
-                placeholder={`Add a review option (e.g. ${getCustomTopicExampleForIndustry(industry).split(",")[0].replace(/"/g, "").trim()})`}
+                placeholder={`Add a review option (e.g. ${getCustomTopicExampleForIndustry(industry, business?.country).split(",")[0].replace(/"/g, "").trim()})`}
                 value={newReviewTopic}
                 onChange={(e) => setNewReviewTopic(e.target.value)}
                 onKeyDown={(e) => {
@@ -790,7 +791,7 @@ export function SettingsForm({ business }: { business: any }) {
       <Card className="p-6">
         <div className="flex items-center gap-2">
           <Palette className="size-5 text-violet-500" />
-          <h2 className="font-medium text-foreground">Branding</h2>
+          <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Branding</h2>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           Customize the branded loading screen your customers see when they scan your QR code.
@@ -915,7 +916,7 @@ export function SettingsForm({ business }: { business: any }) {
         <div className="mt-5 rounded-xl border border-border overflow-hidden">
           <div className="flex items-center gap-2 bg-muted/50 px-4 py-2 border-b border-border">
             <Eye className="size-3.5 text-muted-foreground" />
-            <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Preview</span>
+            <span className="text-xs font-medium text-muted-foreground">Preview</span>
           </div>
           <PreviewBox
             primaryColor={primaryColor}
@@ -938,7 +939,7 @@ export function SettingsForm({ business }: { business: any }) {
       <Card className="border-primary/30 bg-primary/5 p-6">
         <div className="flex items-center gap-2">
           <ShieldCheck className="size-5 text-primary" />
-          <h2 className="font-medium text-foreground">Compliance guardrails</h2>
+          <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Compliance guardrails</h2>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           These protections keep your Google profile safe. They&apos;re locked on by design.
@@ -956,7 +957,7 @@ export function SettingsForm({ business }: { business: any }) {
         <Card className="p-6">
           <div className="flex items-center gap-2">
             <Lock className="size-5 text-amber-500" />
-            <h2 className="font-medium text-foreground">Change password</h2>
+            <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Change password</h2>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             Update your account password. This only applies to email/password logins — Google-linked accounts use Google authentication.
@@ -969,7 +970,7 @@ export function SettingsForm({ business }: { business: any }) {
               <div className="rounded-xl bg-emerald-500/10 p-3.5 text-sm text-emerald-600 shadow-sm">{passwordSuccess}</div>
             )}
             <div className="space-y-1.5">
-              <Label htmlFor="current-password" className="text-xs font-semibold uppercase tracking-wider text-foreground/70">Current password</Label>
+              <Label htmlFor="current-password" className="text-sm font-medium text-foreground">Current password</Label>
               <Input
                 id="current-password"
                 type="password"
@@ -980,7 +981,7 @@ export function SettingsForm({ business }: { business: any }) {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="new-password" className="text-xs font-semibold uppercase tracking-wider text-foreground/70">New password</Label>
+              <Label htmlFor="new-password" className="text-sm font-medium text-foreground">New password</Label>
               <Input
                 id="new-password"
                 type="password"
@@ -991,7 +992,7 @@ export function SettingsForm({ business }: { business: any }) {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="confirm-new-password" className="text-xs font-semibold uppercase tracking-wider text-foreground/70">Confirm new password</Label>
+              <Label htmlFor="confirm-new-password" className="text-sm font-medium text-foreground">Confirm new password</Label>
               <Input
                 id="confirm-new-password"
                 type="password"
@@ -1128,7 +1129,7 @@ export function SettingsForm({ business }: { business: any }) {
       <GoogleAccountSection businessId={business?.id} />
 
       <Card className="p-6">
-        <h2 className="font-medium text-foreground">Private feedback routing</h2>
+        <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Private feedback routing</h2>
         <p className="text-sm text-muted-foreground">
           Where unhappy customers&apos; private notes are emailed. Public reviews are never affected.
           Every note also stays in your{" "}
@@ -1216,7 +1217,7 @@ function GoogleAccountSection({ businessId }: { businessId: string }) {
     <Card className="p-6">
       <div className="flex items-center gap-2">
         <Globe className="size-5 text-blue-500" />
-        <h2 className="font-medium text-foreground">Google Reviews Integration</h2>
+        <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Google Reviews Integration</h2>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
         Connect your verified Google Business Profile to sync and manage real customer reviews directly from your dashboard.

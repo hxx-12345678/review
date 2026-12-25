@@ -1,136 +1,100 @@
 import Link from "next/link"
-import {
-  ArrowRight,
-  BarChart3,
-  CheckCircle2,
-  MessageSquareText,
-  Play,
-  ShieldCheck,
-  Sparkles,
-  Wrench,
-} from "lucide-react"
+import { ArrowRight, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ReviewShowcase } from "@/components/marketing/review-showcase"
+import { HeroMotion } from "@/components/marketing/motion"
+
+const PROOF = ["Every guest gets the same ask", "Guests write and post their own review", "No gating, no fake reviews"]
 
 export function Hero() {
   return (
-    <section className="relative overflow-hidden gradient-bg-animated noise">
-      {/* Grid pattern overlay */}
+    <section className="relative isolate overflow-hidden bg-ink text-white">
+      {/* Light: one soft teal source top-left, a faint grid that fades out */}
       <div
-        className="pointer-events-none absolute inset-0 opacity-[0.04]"
         aria-hidden="true"
-        style={{
-          backgroundImage: `linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)`,
-          backgroundSize: "48px 48px",
-        }}
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_55%_at_18%_8%,oklch(0.55_0.11_182/0.42),transparent_70%),radial-gradient(45%_40%_at_95%_85%,oklch(0.5_0.08_200/0.22),transparent_75%)]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 opacity-[0.07] [background-image:linear-gradient(rgba(255,255,255,0.6)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.6)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(70%_60%_at_40%_30%,black,transparent)]"
       />
 
-      {/* Gradient orbs */}
-      <div className="pointer-events-none absolute top-1/4 -left-32 h-[600px] w-[600px] rounded-full bg-primary/10 blur-[150px]" aria-hidden="true" />
-      <div className="pointer-events-none absolute bottom-1/4 -right-32 h-[400px] w-[400px] rounded-full bg-violet-500/10 blur-[120px]" aria-hidden="true" />
-      <div className="pointer-events-none absolute left-1/2 top-0 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-teal-400/5 blur-[120px]" aria-hidden="true" />
-
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-16 pt-24 sm:px-6 sm:pb-24 sm:pt-36 lg:pb-28 lg:pt-40">
-        <div className="grid items-center gap-12 lg:grid-cols-[1.02fr_0.98fr] lg:gap-10 xl:gap-16">
-          {/* Left: Copy */}
-          <div className="reveal min-w-0">
-            {/* Badge pill */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold tracking-wide text-white/80 backdrop-blur-sm">
-              <ShieldCheck className="size-3.5 text-primary" />
-              Customer feedback → review intelligence → business improvement
-            </div>
-
-            {/* Outcome-driven headline */}
-            <h1 className="speakable mt-7 text-balance text-[2.3rem] font-bold leading-[1.05] tracking-[-0.03em] text-white sm:text-6xl lg:text-[4.15rem]">
-              Understand every customer experience.{" "}
-              <span className="text-gradient">Build a stronger business.</span>
+      <HeroMotion className="hero-motion relative mx-auto w-full max-w-7xl px-5 pb-20 pt-20 sm:px-6 sm:pb-28 sm:pt-28 lg:pb-32 lg:pt-32">
+        <div className="grid items-center gap-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12 xl:gap-20">
+          <div className="min-w-0">
+            <h1
+              data-hero-title
+              className="speakable font-display text-[2.6rem] font-bold leading-[1.02] tracking-[-0.035em] text-white sm:text-[3.6rem] lg:text-[4.35rem]"
+            >
+              More Google reviews from the guests you{" "}
+              <span className="relative inline-block whitespace-nowrap">
+                already serve.
+                <svg
+                  data-hero-underline
+                  aria-hidden="true"
+                  viewBox="0 0 300 18"
+                  preserveAspectRatio="none"
+                  className="absolute -bottom-2 left-0 h-[0.32em] w-full overflow-visible text-mint"
+                >
+                  <path
+                    d="M3 12 C 60 4, 140 3, 297 9"
+                    pathLength={1}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={5}
+                    strokeLinecap="round"
+                    style={{ strokeDasharray: 1, strokeDashoffset: 0 }}
+                  />
+                </svg>
+              </span>
             </h1>
 
-            {/* Positioning subheadline */}
-            <p className="speakable mt-6 w-full max-w-xl text-pretty text-base leading-relaxed text-white/70 sm:text-lg">
-              Collect genuine feedback, identify recurring problems, and make it easier for customers to share
-              their experiences through one simple multilingual platform.
+            <p
+              data-hero-fade
+              className="speakable mt-7 max-w-[34rem] text-pretty text-[1.0625rem] leading-relaxed text-white/72 sm:text-lg"
+            >
+              A code on every table and a text after the visit. Guests describe the visit in their own words and post
+              it themselves, and you see what keeps coming up, so you can fix it.
             </p>
 
-            {/* Three positioning pillars */}
-            <div className="mt-6 grid max-w-xl grid-cols-3 gap-2 sm:gap-2.5">
-              {[
-                { icon: MessageSquareText, title: "Customer feedback", sub: "Guided QR, link & WhatsApp" },
-                { icon: BarChart3, title: "Review intelligence", sub: "Themes, velocity & drop-off" },
-                { icon: Wrench, title: "Business improvement", sub: "Owned tasks & resolution" },
-              ].map((item) => (
-                <div
-                  key={item.title}
-                  className="flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.045] px-2.5 py-2 backdrop-blur-sm sm:gap-2.5 sm:px-3 sm:py-2.5"
-                >
-                  <item.icon className="mt-0.5 size-3.5 shrink-0 text-primary sm:size-4" />
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold leading-tight text-white sm:text-xs">{item.title}</p>
-                    <p className="mt-0.5 text-[9px] leading-tight text-white/45 sm:text-[10px]">{item.sub}</p>
-                  </div>
-                </div>
+            <ul data-hero-fade className="mt-6 grid gap-2 text-[0.9375rem] text-white/80">
+              {PROOF.map((line) => (
+                <li key={line} className="flex items-center gap-2.5">
+                  <span className="flex size-5 items-center justify-center rounded-full bg-mint/15 text-mint">
+                    <Check className="size-3.5" strokeWidth={3} />
+                  </span>
+                  {line}
+                </li>
               ))}
-            </div>
+            </ul>
 
-            {/* Social proof strip */}
-            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white/50">
-              <span className="flex items-center gap-1.5">
-                <Sparkles className="size-3.5 text-primary" />
-                Built for local businesses worldwide
-              </span>
-              <span className="hidden h-3 w-px bg-white/15 sm:block" aria-hidden="true" />
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="size-3.5 text-emerald-400" />
-                Customer owns every word
-              </span>
-            </div>
-
-            {/* CTAs */}
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-              <div className="magnetic-wrap">
-                <Button
-                  render={<Link href="/signup" />}
-                  nativeButton={false}
-                  size="lg"
-                  className="btn-3d magnetic-child group rounded-xl bg-primary px-8 py-4 text-sm font-bold text-primary-foreground squishy"
-                >
-                  Start free — 2-minute setup
-                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
-                </Button>
-              </div>
-
-              <Link
-                href="#how"
-                className="group inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-4 text-sm font-semibold text-white/80 backdrop-blur-sm transition-colors hover:bg-white/10 hover:text-white"
+            <div data-hero-fade className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Button
+                render={<Link href="/signup" />}
+                nativeButton={false}
+                size="lg"
+                className="group h-12 rounded-xl bg-mint px-6 text-[0.9375rem] text-on-mint shadow-[0_8px_24px_-8px_oklch(0.8_0.13_178/0.7),inset_0_1px_0_rgb(255_255_255/0.4)] hover:bg-mint-strong"
               >
-                <span className="flex size-6 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/15">
-                  <Play className="size-2.5 fill-current" />
-                </span>
-                See how it works
+                Start free
+                <ArrowRight className="size-4 transition-transform duration-300 ease-snappy group-hover:translate-x-0.5" />
+              </Button>
+              <Link
+                href="/health-check"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl px-5 text-[0.9375rem] font-semibold text-white/85 ring-1 ring-white/15 transition-colors duration-200 hover:bg-white/[0.06] hover:text-white"
+              >
+                Check my review gap
               </Link>
             </div>
-
-            <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-white/40">
-              <span>Free plan · no credit card</span>
-              <span aria-hidden="true">·</span>
-              <span>UPI &amp; cards via Razorpay</span>
-              <span aria-hidden="true">·</span>
-              <span>Consent-first</span>
+            <p data-hero-fade className="mt-4 text-sm text-white/50">
+              Free plan · No credit card · About 2 minutes to set up
             </p>
           </div>
 
-          {/* Right: 3D review card */}
-          <div className="relative min-w-0">
-            <div className="mb-2 flex items-center justify-center gap-2 lg:justify-end">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/45">
-                <BarChart3 className="size-3 text-primary/80" />
-                What your guests see
-              </span>
-            </div>
+          <div data-hero-visual className="relative min-w-0">
             <ReviewShowcase />
           </div>
         </div>
-      </div>
+      </HeroMotion>
     </section>
   )
 }

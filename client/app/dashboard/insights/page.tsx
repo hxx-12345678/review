@@ -109,7 +109,7 @@ export default function InsightsPage() {
         {businesses.length > 1 && (
           <div className="flex w-full items-center gap-2 sm:w-auto">
             <Building2 className="size-4 shrink-0 text-muted-foreground" />
-            <Select value={currentBusiness?.id} onValueChange={(v) => v && switchBusiness(v)}>
+            <Select items={businesses.map((b) => ({ value: b.id, label: b.name }))} value={currentBusiness?.id} onValueChange={(v) => v && switchBusiness(v)}>
               <SelectTrigger className="w-full min-w-0 sm:w-fit sm:min-w-[180px]">
                 <SelectValue placeholder="Select business" />
               </SelectTrigger>

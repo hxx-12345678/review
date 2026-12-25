@@ -114,7 +114,7 @@ function ResetPasswordForm() {
             )}
 
             <div className="space-y-1.5">
-              <Label htmlFor="password" className="text-xs font-semibold uppercase tracking-wider text-foreground/70">New password</Label>
+              <Label htmlFor="password" className="text-sm font-medium text-foreground">New password</Label>
               <div className="relative">
                 <Input
                   id="password"
@@ -138,7 +138,7 @@ function ResetPasswordForm() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="confirm" className="text-xs font-semibold uppercase tracking-wider text-foreground/70">Confirm password</Label>
+              <Label htmlFor="confirm" className="text-sm font-medium text-foreground">Confirm password</Label>
               <Input
                 id="confirm"
                 type="password"

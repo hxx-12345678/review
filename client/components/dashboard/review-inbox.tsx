@@ -89,7 +89,7 @@ export function ReviewInbox({ feedback, googleReviews, businessName, businessId 
     if (item.privateNote && item.status === "PRIVATE_FEEDBACK") return item.privateNote
     const parts: string[] = []
     if (item.purchaseInfo) parts.push(`Visited for: ${item.purchaseInfo}`)
-    if (item.liked) parts.push(`Liked: ${item.liked}`)
+    if (item.liked) parts.push(`${item.rating >= 4 ? "Liked" : item.rating === 3 ? "Just okay" : "Went wrong"}: ${item.liked}`)
     if (item.improvement) parts.push(`Improvement suggestion: ${item.improvement}`)
     return parts.join(". ") || ""
   }
@@ -250,7 +250,7 @@ export function ReviewInbox({ feedback, googleReviews, businessName, businessId 
                   {/* Customer summary (Highlights, topics, private message) */}
                   {(item.liked || item.privateNote || item.purchaseInfo || item.improvement || item.touchpoint) && (
                     <div className="rounded-lg border border-dashed border-border/80 bg-card p-3 space-y-1.5 text-xs sm:text-sm">
-                      <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Customer Input Details</div>
+                      <div className="text-xs font-bold text-muted-foreground">What the guest told you</div>
                       {item.touchpoint && (
                         <p><span className="font-semibold text-muted-foreground">Touchpoint:</span> {TOUCHPOINT_LABELS[item.touchpoint] || item.touchpoint}</p>
                       )}
@@ -272,7 +272,7 @@ export function ReviewInbox({ feedback, googleReviews, businessName, businessId 
                   {/* Suggestion / Draft that user copied */}
                   {item.reviewText && (
                     <div className="rounded-lg border border-border/50 bg-muted/20 p-3 text-xs sm:text-sm text-foreground">
-                      <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-1">Copied Draft Suggestion</div>
+                      <div className="text-xs font-bold text-muted-foreground mb-1">Draft the guest copied</div>
                       <p className="whitespace-pre-wrap leading-relaxed">{item.reviewText}</p>
                     </div>
                   )}

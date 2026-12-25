@@ -35,22 +35,50 @@ export const aiBurstLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-// Talking points: 10 requests per minute per IP
-// Cheaper endpoint, so slightly more generous
+// ── The public guest flow (talking points + review draft) ──
+// Guests at one restaurant often share ONE address: the venue's Wi-Fi, or a mobile carrier's
+// CGNAT. Measured (Dec 2026): with 3 per 10 s and 5 drafts per minute, 5 of 6 guests finishing
+// together got the offline fallback instead of a real draft. A draft costs about $0.0001, so
+// these limits are sized for a dinner rush, not a single phone. Requests that arrive through
+// the Cloudflare front end carry the guest's own address in CF-Connecting-IP; without it,
+// every guest of every business would share the proxy's address.
+const guestKey = (req: Request) => String(req.headers["cf-connecting-ip"] || req.ip || "unknown");
+
+export const guestBurstLimiter = rateLimit({
+  windowMs: 10 * 1000,
+  max: 12,
+  keyGenerator: guestKey,
+  message: { error: "Too many AI requests in quick succession. Please slow down." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Talking points: one per guest visit
 export const talkingPointsLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 10,
+  max: 30,
+  keyGenerator: guestKey,
   message: { error: "Talking points request limit reached. Please wait a minute." },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
-// Generate review: 5 requests per minute per IP
-// Most expensive AI endpoint — strictest limit
+// Generate review: a draft plus the odd "try different wording" per guest
 export const generateReviewLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 5,
+  max: 30,
+  keyGenerator: guestKey,
   message: { error: "Review generation limit reached. Please wait a minute." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// A busy venue on one Wi-Fi can pass 200 guest drafts in a day; owner routes keep aiDailyLimiter
+export const guestDailyLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  max: 1500,
+  keyGenerator: guestKey,
+  message: { error: "Daily AI request limit reached. Please try again tomorrow." },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -114,6 +142,16 @@ export const whatsAppEventLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 300,
   message: { error: "Too many event requests. Please retry shortly." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Inbound SMS (Twilio). Carrier retries are bursty and must not be throttled,
+// but the endpoint is public and each STOP writes a row, so cap a flood only.
+export const smsWebhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  message: { error: "Too many inbound messages. Please retry shortly." },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -202,5 +240,5 @@ if (!cleanupInitialized) {
     } catch (err) {
       console.error("AiRequestLog cleanup error:", err);
     }
-  }, 10 * 60 * 1000);
+  }, 10 * 60 * 1000).unref(); // the HTTP server keeps the process alive; scripts/tests that import this must still exit
 }

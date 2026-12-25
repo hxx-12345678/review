@@ -59,7 +59,7 @@ function pct(value: number | null) {
 function Metric({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
     <div className="rounded-xl border bg-card px-3.5 py-3 shadow-xs">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="text-xs font-semibold text-muted-foreground">
         {label}
       </p>
       <p className="mt-1 text-xl font-bold text-foreground">{value}</p>
@@ -91,7 +91,7 @@ function GroupTable({
         ) : (
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full text-left text-xs">
-              <thead className="bg-muted/50 border-b text-muted-foreground uppercase tracking-wider text-[10px]">
+              <thead className="bg-muted/50 border-b text-muted-foreground text-xs">
                 <tr>
                   <th className="py-2.5 px-3">{title.includes("Campaign") ? "Campaign" : "Automation"}</th>
                   <th className="py-2.5 px-3">Submitted</th>

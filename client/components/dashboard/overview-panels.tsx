@@ -6,7 +6,7 @@ import { timeAgo } from "@/lib/format"
 import { ActivityReviewDialog } from "./activity-review-dialog"
 
 const STATUS_LABEL: Record<string, { label: string; className: string }> = {
-  REDIRECTED_TO_GOOGLE: { label: "Posted to Google", className: "bg-primary/10 text-primary" },
+  REDIRECTED_TO_GOOGLE: { label: "Opened Google", className: "bg-primary/10 text-primary" },
   PRIVATE_FEEDBACK: { label: "Private feedback", className: "bg-accent text-accent-foreground" },
   ABANDONED: { label: "Did not finish", className: "bg-muted text-muted-foreground" },
 }
@@ -22,19 +22,19 @@ export function RatingBreakdown({ reviews }: { reviews: { rating: number; count:
 
   return (
     <Card className="p-4 sm:p-5">
-      <h2 className="font-medium text-foreground">Rating breakdown</h2>
-      <p className="text-sm text-muted-foreground">Across collected feedback</p>
+      <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Rating breakdown</h2>
+      <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">Across collected feedback</p>
       <div className="mt-4 space-y-2.5">
         {counts.map(({ star, count }) => (
           <div key={star} className="flex items-center gap-3">
-            <span className="w-3 text-sm text-muted-foreground">{star}</span>
+            <span className="w-3 text-sm font-medium tabular-nums text-muted-foreground">{star}</span>
             <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full rounded-full bg-primary"
                 style={{ width: `${(count / total) * 100}%` }}
               />
             </div>
-            <span className="w-6 text-right text-sm text-muted-foreground">{count}</span>
+            <span className="w-8 text-right text-sm tabular-nums text-muted-foreground">{count}</span>
           </div>
         ))}
       </div>
@@ -77,9 +77,11 @@ export function RecentActivity({ feedback, googleReviews }: { feedback: any[]; g
 
   return (
     <Card className="p-5">
-      <h2 className="font-medium text-foreground">Recent customer activity</h2>
-      <p className="text-sm text-muted-foreground">Latest feedback and Google reviews</p>
-      <div className="mt-4 max-h-[400px] overflow-y-auto pr-1 [&::-w-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted [&::-webkit-scrollbar-track]:bg-transparent">
+      <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Recent guest activity</h2>
+      <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
+        Latest feedback and Google reviews. &ldquo;Opened Google&rdquo; means the guest tapped through, not that a review was posted.
+      </p>
+      <div className="mt-4 max-h-[400px] overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted [&::-webkit-scrollbar-track]:bg-transparent">
         <ul className="divide-y divide-border">
           {allItems.length === 0 && (
             <li className="py-8 text-center text-sm text-muted-foreground">
@@ -152,16 +154,16 @@ export function RecentActivity({ feedback, googleReviews }: { feedback: any[]; g
 
 export function ComplianceCard() {
   return (
-    <Card className="border-primary/30 bg-primary/5 p-4 sm:p-5">
+    <Card className="bg-primary/[0.04] p-4 ring-primary/20 sm:p-5">
       <div className="flex items-start gap-3">
         <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary sm:size-9">
           <ShieldCheck className="size-4 sm:size-5" />
         </div>
         <div>
-          <h2 className="font-medium text-foreground">Your reviews stay compliant</h2>
+          <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Compliant by design</h2>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            BEYONDVYU never writes or pre-fills reviews, and never hides unhappy customers. That keeps your Google
-            profile safe from filtering and FTC penalties.
+            BeyondVyu never writes or pre-fills reviews and never hides the Google option from unhappy guests. It&apos;s
+            built to follow Google&apos;s review policy and the FTC rule on fake reviews.
           </p>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <Tag icon={MessageSquareReply} label="Reminders, not reviews" />
@@ -175,7 +177,7 @@ export function ComplianceCard() {
 
 function Tag({ icon: Icon, label }: { icon: typeof ShieldCheck; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-card px-2 py-1 text-muted-foreground">
+    <span className="inline-flex items-center gap-1 rounded-full bg-card px-2 py-1 font-medium text-muted-foreground ring-1 ring-border">
       <Icon className="size-3.5 text-primary" />
       {label}
     </span>

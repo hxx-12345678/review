@@ -15,10 +15,22 @@ import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { useBusiness } from "@/lib/business-context"
 import { getDefaultCategoryIds, getCustomTopicExampleForIndustry, INDUSTRY_OPTIONS } from "@/lib/industry-categories"
+import { guessBrowserCountry } from "@/lib/locale-examples"
 
 const INDUSTRIES: { value: string; label: string; topics: string[] }[] = INDUSTRY_OPTIONS
 
 const STEPS = ["Business", "Google link", "Topics", "Done"]
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api"
+
+// Same verdict the dashboard shows: the server compares against nearby
+// businesses of the same type, not against the owner's own name search.
+type GapCheck = {
+  placeId: string
+  gap: string
+  gapDeficit: number | null
+  competitors: { placeId?: string; name: string; rating: number | null; totalRatings: number | null }[]
+  competitorBasis?: string
+}
 
 type SearchResult = {
   placeId: string
@@ -48,6 +60,9 @@ export function OnboardingWizard({ embedded, onComplete }: {
   const [name, setName] = useState("")
   const [location, setLocation] = useState("")
   const [industry, setIndustry] = useState<string>("")
+  // Read after mount so the server render and the first client render match.
+  const [browserCountry, setBrowserCountry] = useState<string>("")
+  useEffect(() => { setBrowserCountry(guessBrowserCountry()) }, [])
   const [industryInference, setIndustryInference] = useState<BusinessTypeInference | null>(null)
   const [classifying, setClassifying] = useState(false)
   const [enabledCategories, setEnabledCategories] = useState<string[]>([])
@@ -61,6 +76,21 @@ export function OnboardingWizard({ embedded, onComplete }: {
   const [selectedPlace, setSelectedPlace] = useState<SearchResult | null>(null)
   const [showManualInput, setShowManualInput] = useState(false)
   const searchAttempted = useRef(false)
+  const [gapCheck, setGapCheck] = useState<GapCheck | null>(null)
+  useEffect(() => {
+    const id = selectedPlace?.placeId
+    if (!id) return
+    let cancelled = false
+    const unknown: GapCheck = { placeId: id, gap: "Unknown", gapDeficit: null, competitors: [] }
+    fetch(`${API_URL}/google-places/health-check?placeId=${encodeURIComponent(id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled) return
+        setGapCheck(d ? { placeId: id, gap: d.gap || "Unknown", gapDeficit: d.gapDeficit ?? null, competitors: d.competitors || [], competitorBasis: d.competitorBasis } : unknown)
+      })
+      .catch(() => { if (!cancelled) setGapCheck(unknown) })
+    return () => { cancelled = true }
+  }, [selectedPlace?.placeId])
 
   // The business is created only when the owner reaches the final step, so the
   // "all set" screen can show the real, working link and QR code instead of
@@ -461,19 +491,20 @@ export function OnboardingWizard({ embedded, onComplete }: {
                 </p>
                 {/* ── Google Review Gap preview — pain visualization at signup ── */}
                 {(() => {
-                  const rivals = searchResults.filter((r) => r.placeId !== selectedPlace.placeId).sort((a, b) => (b.totalRatings || 0) - (a.totalRatings || 0)).slice(0, 3);
-                  const avgTotal = rivals.length ? Math.round(rivals.reduce((s, r) => s + (r.totalRatings || 0), 0) / rivals.length) : null;
-                  const deficit = avgTotal != null && selectedPlace.totalRatings != null ? Math.max(0, avgTotal - selectedPlace.totalRatings) : null;
-                  const gap = deficit == null ? "Unknown" : deficit > 200 ? "High" : deficit > 50 ? "Medium" : "Low";
+                  const check = gapCheck && gapCheck.placeId === selectedPlace.placeId ? gapCheck : null;
+                  const rivals = check ? check.competitors.slice(0, 3) : [];
+                  const deficit = check ? check.gapDeficit : null;
+                  const gap = check ? check.gap : "checking…";
+                  const gapClass = gap === "High" ? "text-red-600" : gap === "Medium" ? "text-amber-600" : gap === "Low" ? "text-emerald-600" : "text-muted-foreground";
                   return (
                     <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm">
-                      <p className="font-semibold">Your Google Review Gap: <span className={gap === "High" ? "text-red-600" : gap === "Medium" ? "text-amber-600" : "text-emerald-600"}>{gap}</span></p>
+                      <p className="font-semibold">Your Google Review Gap: <span className={gapClass}>{gap === "Unknown" ? "shown on your dashboard" : gap}</span></p>
                       <p className="mt-1 text-xs text-muted-foreground">Your rating: <strong className="text-foreground">{selectedPlace.rating ?? "—"}</strong> · Your reviews: <strong className="text-foreground">{selectedPlace.totalRatings?.toLocaleString() ?? "—"}</strong></p>
                       {rivals.length > 0 && (
                         <div className="mt-2 space-y-1">
-                          <p className="text-xs font-medium">Similar nearby listings (same search):</p>
+                          <p className="text-xs font-medium">Nearby {check?.competitorBasis || "competitors"}:</p>
                           {rivals.map((r) => (
-                            <p key={r.placeId} className="text-xs text-muted-foreground">{r.name} — <strong className="text-foreground">{r.rating}</strong> / {r.totalRatings?.toLocaleString()} reviews</p>
+                            <p key={r.placeId || r.name} className="text-xs text-muted-foreground">{r.name} — <strong className="text-foreground">{r.rating}</strong> / {r.totalRatings?.toLocaleString()} reviews</p>
                           ))}
                         </div>
                       )}
@@ -687,7 +718,7 @@ export function OnboardingWizard({ embedded, onComplete }: {
               </div>
               <div className="mt-3 flex gap-2">
                 <Input
-                  placeholder={`Add a topic (e.g. ${getCustomTopicExampleForIndustry(industry).split(",")[0].replace(/"/g, "").trim()})`}
+                  placeholder={`Add a topic (e.g. ${getCustomTopicExampleForIndustry(industry, browserCountry || "US").split(",")[0].replace(/"/g, "").trim()})`}
                   value={newTopic}
                   onChange={(e) => setNewTopic(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addTopic())}

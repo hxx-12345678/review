@@ -215,10 +215,10 @@ router.get("/plans", authOptional, async (req: AuthRequest, res: Response) => {
         targetCurrency = userBiz.currency || billingCurrency(userBiz.country);
       }
     } else {
-      // Unauthenticated visitor (e.g. public pricing page):
-      const countryHeader = (req.headers["cf-ipcountry"] || req.headers["x-country-code"] || "") as string;
-      const isUsVisitor = countryHeader.toUpperCase() === "US" || (countryHeader && countryHeader.toUpperCase() !== "IN");
-      targetCurrency = isUsVisitor ? "USD" : "INR";
+      // Unauthenticated visitor (e.g. public pricing page): price in the
+      // visitor's own market. No country header keeps the INR default.
+      const countryHeader = String(req.headers["cf-ipcountry"] || req.headers["x-country-code"] || "").trim();
+      if (countryHeader) targetCurrency = billingCurrency(countryHeader);
     }
 
     const allPlans = (
@@ -453,6 +453,17 @@ router.post("/create-subscription", authRequired, async (req: AuthRequest, res: 
   } catch (err) {
     if (err instanceof z.ZodError) {
       return res.status(400).json({ error: "Invalid input", details: err.errors });
+    }
+    // Razorpay rejects USD (and other non-INR) plans until international
+    // payments are switched on for the merchant account. Tell the owner
+    // plainly instead of a bare 500, and leave a clear line for the operator.
+    const rpDesc = String((err as any)?.error?.description || (err as any)?.message || "");
+    if (/currency.*not supported|international.*not (enabled|allowed)/i.test(rpDesc)) {
+      console.error("Create subscription: Razorpay account cannot charge this currency. Enable international payments on Razorpay.", rpDesc);
+      return res.status(503).json({
+        error: "Card payments in your currency are not switched on yet. Email support and we will set up your plan by hand.",
+        code: "CURRENCY_NOT_ENABLED",
+      });
     }
     console.error("Create subscription error:", err);
     res.status(500).json({ error: "Internal server error" });

@@ -9,6 +9,7 @@ import { ComplianceSection } from "@/components/marketing/compliance-section"
 import { CtaSection } from "@/components/marketing/cta-section"
 import { ClientEffects } from "@/components/marketing/client-effects"
 import { JsonLd } from "@/components/json-ld"
+import { pricingFaqAnswer, schemaAggregateOffer } from "@/lib/regional-pricing"
 
 export default function Page() {
   return (
@@ -94,50 +95,7 @@ export default function Page() {
             "Customer feedback, review intelligence and business improvement for local businesses. Guided multilingual feedback, review journey analytics, recurring issue tracking, feedback-to-task resolution and multi-location dashboards. Customers write and approve their own Google review; BEYONDVYU never posts on their behalf.",
           url: "https://beyondvyu.com",
           dateModified: "2026-12-04",
-          offers: {
-            "@type": "AggregateOffer",
-            priceCurrency: "USD",
-            lowPrice: "0",
-            highPrice: "249",
-            offerCount: "5",
-            offers: [
-              {
-                "@type": "Offer",
-                name: "Free Plan",
-                price: "0",
-                priceCurrency: "USD",
-                description: "1 location, 30 AI credits/month, QR and direct review link, basic feedback analytics",
-              },
-              {
-                "@type": "Offer",
-                name: "Starter Plan",
-                price: "29",
-                priceCurrency: "USD",
-                description: "1 location, 300 AI credits/month, AI reply drafting, review insights",
-              },
-              {
-                "@type": "Offer",
-                name: "Growth Plan",
-                price: "59",
-                priceCurrency: "USD",
-                description: "Up to 3 locations, 1,500 AI credits/month, Google Business Profile sync, task and resolution workflow",
-              },
-              {
-                "@type": "Offer",
-                name: "Pro Plan",
-                price: "99",
-                priceCurrency: "USD",
-                description: "Up to 10 locations, 5,000 AI credits/month, multi-location dashboard, feedback-to-resolution workflow",
-              },
-              {
-                "@type": "Offer",
-                name: "Restaurant Group Plan",
-                price: "249",
-                priceCurrency: "USD",
-                description: "Up to 5 restaurant locations, 15,000 AI credits/month, task workflow, touchpoint analytics",
-              },
-            ],
-          },
+          offers: schemaAggregateOffer("USD"),
           featureList: [
             "Guided QR, link, SMS, email and WhatsApp feedback journeys",
             "Multi-industry feedback flows: dental, auto repair, salon, cafe, restaurant, healthcare and retail",
@@ -197,7 +155,7 @@ export default function Page() {
               name: "How much does BEYONDVYU cost?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "There is a Free plan for one location with 30 AI credits/month. Paid US plans are $29/month Starter, $59/month Growth, $99/month Pro and $249/month Restaurant Group (up to 5 locations), with two months free on annual billing. India pricing is shown in INR at checkout. Plans are priced per location, not per seat. See /pricing for current limits.",
+                text: pricingFaqAnswer(),
               },
             },
             {
@@ -234,10 +192,10 @@ export default function Page() {
             },
             {
               "@type": "Question",
-              name: "Is the AI visibility check a live query of ChatGPT, Perplexity or Google AI?",
+              name: "Does the AI visibility check ask ChatGPT, Perplexity and Gemini for real?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "No. It is a modeled estimate: one configured AI model simulates how each engine might answer common customer questions, using the business profile, feedback and synced reviews. Results vary by model and prompt and are not a live query of each AI engine.",
+                text: "Yes. We ask ChatGPT (OpenAI), Perplexity and Gemini the questions your customers ask, through their APIs with web search on, and read the real answers: whether you are named, who is named instead, and which sites the answers use. Each question is asked more than once because AI answers vary. The consumer apps can answer differently from the APIs, so treat the result as a direction and re-check monthly.",
               },
             },
           ],

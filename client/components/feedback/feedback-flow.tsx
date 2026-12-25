@@ -19,6 +19,8 @@ import { handleAiError } from "@/lib/ai-error-handler"
 import { AI_REVIEW_DRAFTS_ENABLED } from "@/lib/feature-flags"
 import { deriveTalkingPoints as deriveClientTalkingPoints } from "@/lib/ai-fallback"
 import { groundedFallbackDraft, looksLikeRawDictation, tidyTranscriptBasic } from "@/lib/review-help"
+import { guestCountry, guestDefaultLanguage, guestLanguageOptions } from "@/lib/guest-language"
+import { phonePlaceholder } from "@/lib/locale-examples"
 import { getMCQCategories, getSignatureItems, getSignatureItemsLabel, getSpecialMentionPlaceholder } from "@/lib/industry-categories"
 import { localizeOptionLabel, localizeSignatureItemsLabel, localizeSpecialMentionPlaceholder, mcqText } from "@/lib/review-localization"
 import { useVoiceInput } from "@/lib/use-voice-input"
@@ -267,7 +269,12 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
   // Brand colors are injected via useEffect above
   // Loading is handled by BrandedLoading component with onReady callback
 
-  const STEP_ORDER: Step[] = ["rate", "language", "mcq", "review"]
+  // Outside India a guest has at most two languages to choose from, so ask nobody to
+  // pick: take it from the phone's language, and the details step shows a small switch.
+  const country = guestCountry(business)
+  const skipLanguage = country !== "IN"
+  const STEP_ORDER: Step[] = skipLanguage ? ["rate", "mcq", "review"] : ["rate", "language", "mcq", "review"]
+  const STEP_LABELS: Partial<Record<Step, string>> = { rate: "Rate", language: "Language", mcq: "Details", review: "Review" }
   const stepIndex = STEP_ORDER.indexOf(step)
   const showProgress = stepIndex >= 0
   const progressPct = showProgress ? ((stepIndex + 1) / STEP_ORDER.length) * 100 : 0
@@ -279,9 +286,9 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
           <Logo />
           {showProgress && (
             <div className="w-full space-y-1">
-              <div className="flex justify-between text-[11px] font-medium text-muted-foreground uppercase tracking-wider px-0.5">
+              <div className="flex justify-between text-xs font-medium text-muted-foreground px-0.5">
                 <span>Step {stepIndex + 1} of {STEP_ORDER.length}</span>
-                <span>{["Rate", "Language", "Details", "Review"][stepIndex]}</span>
+                <span>{STEP_LABELS[step]}</span>
               </div>
               <div className="h-1 w-full rounded-full bg-border overflow-hidden">
                 <div
@@ -305,7 +312,14 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
             minDuration={1500}
           />
         )}
-        {step === "rate" && <RateStep business={business} onRate={(v) => { setRating(v); setStep("language") }} />}
+        {step === "rate" && <RateStep business={business} onRate={(v) => {
+          setRating(v)
+          if (skipLanguage) {
+            const nav = typeof navigator !== "undefined" ? navigator.language || "" : ""
+            setLanguage(guestDefaultLanguage(guestLanguageOptions(country, nav), nav))
+            setStep("mcq")
+          } else setStep("language")
+        }} />}
         {step === "language" && (
           <LanguageStep
             business={business}
@@ -328,7 +342,7 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
             specialMention={specialMention}
             onSpecialMentionChange={setSpecialMention}
             onContinue={handleMCQContinue}
-            onBack={() => setStep("language")}
+            onBack={() => setStep(skipLanguage ? "rate" : "language")}
             submitting={submitting}
           />
         )}
@@ -339,6 +353,7 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
             loadingPoints={loadingPoints}
             combinedInput={combinedInput}
             rawHighlights={highlights}
+            guestWords={specialMention.trim()}
             selectedTopics={selectedTopics}
             authenticity={authenticity}
             submitting={submitting}
@@ -406,6 +421,7 @@ export function FeedbackFlow({ business, slug, demo: isDemo = false, table, staf
             </span>
             {mcqText(language, "footerRest") || ". Edit freely, regenerate, or write from scratch. Your review, your voice."}
           </p>
+          {country !== "IN" && <SenderLine business={business} language={language} />}
           {business.showPoweredBy !== false && (
             <p className="mt-2 text-[11px] text-muted-foreground/40 select-none">
               powered by <span className="font-extrabold text-foreground/50 tracking-tight">BEYONDVYU</span>
@@ -476,7 +492,7 @@ function WelcomeStep({ business, onStart }: { business: any; onStart: () => void
         </div>
         <div className="space-y-2">
           <h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">{business.name}</h1>
-          {business.location && <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">{business.location}</p>}
+          {business.location && <p className="text-xs font-semibold text-muted-foreground">{business.location}</p>}
         </div>
         <p className="max-w-xs text-muted-foreground text-sm leading-relaxed px-4">{brand.tagline}</p>
       </div>
@@ -532,7 +548,7 @@ export function detectTypedLanguage(text: string): string | null {
 }
 
 const LANGUAGE_LABELS: Record<string, string> = {
-  english: "English", spanish: "Español", hinglish: "Hinglish", hindi: "हिंदी", marathi: "मराठी",
+  english: "English", spanish: "Español", french: "Français", hinglish: "Hinglish", hindi: "हिंदी", marathi: "मराठी",
   gujarati: "ગુજરાતી", gujlish: "Gujlish", tamil: "தமிழ்", telugu: "తెలుగు",
   bengali: "বাংলা", kannada: "ಕನ್ನಡ",
 }
@@ -564,10 +580,37 @@ const MOOD_TAGS: Record<string, { icon: React.ReactNode; label: string; positive
   },
 }
 
-function LanguageStep({ business, language, setLanguage, onContinue, onBack }: { business: any; language: string; setLanguage: (v: string) => void; onContinue: () => void; onBack: () => void }) {
-  const isUsBusiness = business?.country === "US" || /\b(USA|United States)\b/i.test(business?.location || "") || /,\s*(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b/i.test(business?.location || "");
+function isUsBusiness(business: any): boolean {
+  return guestCountry(business) === "US"
+}
 
-  const options = isUsBusiness
+/**
+ * Who sent the review request, where they are, how to reach them, and how to stop texts.
+ * Review texts link here, so this is the identification page CASL allows when an SMS has
+ * no room for a mailing address; it is also what a UK or US guest needs to recognise the sender.
+ */
+function SenderLine({ business, language }: { business: any; language: string }) {
+  const contact = business.phoneNumber || (business.website ? String(business.website).replace(/^https?:\/\//, "").replace(/\/$/, "") : "")
+  const fr = language === "french"
+  const es = language === "spanish"
+  const parts = [business.name, business.location].filter(Boolean).join(", ")
+  return (
+    <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground/70">
+      {fr ? "Envoyé par " : es ? "Enviado por " : "Sent by "}
+      {parts}
+      {contact ? ` · ${contact}` : ""}
+      {" · "}
+      {fr
+        ? "Pour ne plus recevoir de textos, répondez STOP."
+        : es
+          ? "Para no recibir más mensajes, responde STOP."
+          : "To stop texts, reply STOP."}
+    </p>
+  )
+}
+
+function LanguageStep({ business, language, setLanguage, onContinue, onBack }: { business: any; language: string; setLanguage: (v: string) => void; onContinue: () => void; onBack: () => void }) {
+  const options = isUsBusiness(business)
     ? [
         { value: "english", label: "English", code: "EN", sub: "Standard English" },
         { value: "spanish", label: "Español", code: "ES", sub: "Spanish" },
@@ -647,7 +690,15 @@ function MCQStep({
   const showLangHint = !!typedLang && typedLang !== language && specialMention.trim().length >= 8
   const t = (key: string, fallback: string) => mcqText(language, key) || fallback
 
-  const isUsBusiness = business?.country === "US" || /\b(USA|United States)\b/i.test(business?.location || "") || /,\s*(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b/i.test(business?.location || "");
+  const guestCountryCode = guestCountry(business)
+  const isUsBusiness = guestCountryCode === "US"
+  // Outside India the language step is skipped, so offer the switch here instead.
+  const langOptions = useMemo(() => {
+    if (guestCountryCode === "IN") return [] as string[]
+    const nav = typeof navigator !== "undefined" ? navigator.language || "" : ""
+    const opts = guestLanguageOptions(guestCountryCode, nav)
+    return opts.includes(language) ? opts : [...opts, language]
+  }, [guestCountryCode, language])
 
   const { isListening, toggleListening, isSupported: voiceSupported } = useVoiceInput({
     language,
@@ -691,6 +742,24 @@ function MCQStep({
               ? t("whatOkay", "What was just okay?")
               : t("whatWrong", "What went wrong?")}
         </div>
+        {langOptions.length > 1 && (
+          <div role="group" aria-label="Language" className="mt-2 flex justify-center gap-1 text-xs">
+            {langOptions.map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => onLanguageChange(l)}
+                aria-pressed={language === l}
+                className={cn(
+                  "rounded-full border px-3 py-1 font-medium transition-colors",
+                  language === l ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {LANGUAGE_LABELS[l] || l}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {allSubLabels.length > 0 && (
@@ -801,7 +870,7 @@ function MCQStep({
             <span className="text-sm font-semibold text-foreground">
               {t("anythingElse", "Anything else to mention?")}
             </span>
-            <Badge variant="secondary" className="text-[9px] px-1.5 py-0 h-4 font-normal uppercase tracking-wider border">
+            <Badge variant="secondary" className="text-xs px-1.5 py-0 h-4 font-normal border">
               {t("optional", "Optional")}
             </Badge>
           </div>
@@ -907,13 +976,15 @@ function MCQStep({
 }
 
 function ReviewStep({
-  config, talkingPoints, loadingPoints, combinedInput, rawHighlights, selectedTopics, authenticity, submitting, onPostToGoogle, onBack, businessName, promptTopics: _promptTopics, language, rating, customerReview, onReviewChange, businessSlug, industry, country, onSendPrivately,
+  config, talkingPoints, loadingPoints, combinedInput, rawHighlights, guestWords = "", selectedTopics, authenticity, submitting, onPostToGoogle, onBack, businessName, promptTopics: _promptTopics, language, rating, customerReview, onReviewChange, businessSlug, industry, country, onSendPrivately,
 }: {
   config: ReturnType<typeof getReviewStepConfig>
   talkingPoints: string[]
   loadingPoints: boolean
   combinedInput: string
   rawHighlights: string
+  /** Only what the guest typed or said: no chip labels mixed in. */
+  guestWords?: string
   selectedTopics: string[]
   authenticity: AuthenticityResult | null
   submitting: boolean
@@ -1035,7 +1106,10 @@ function ReviewStep({
       if (err?.code !== "NEED_CUSTOMER_INPUT" && err?.code !== "REVIEW_DRAFTS_DISABLED") handleAiError(err)
       // Never leave a blank box — but only ever use the customer's own words and ticks.
       if (!userEditedRef.current) {
-        const fallback = groundedFallbackDraft(customerWords, selectedTopics)
+        // combinedInput starts with the chip labels, so it would come back as a
+        // bare list ("Taste & Flavor, Freshness. ..."). Give the fallback only
+        // the guest's own words and let it turn the chips into a sentence.
+        const fallback = groundedFallbackDraft(rawHighlights || guestWords, selectedTopics, rating, language)
         if (fallback) {
           onReviewChange(fallback)
           setReviewGenerated(true)
@@ -1150,7 +1224,7 @@ function ReviewStep({
       {/* MAIN REVIEW TEXTAREA */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between px-0.5">
-          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
+          <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 whitespace-nowrap">
             <Sparkles className={cn("size-3.5", reviewGenerated && "text-primary")} />
             {t("reviewYourReview", "Your Review")}
           </label>
@@ -1345,7 +1419,7 @@ function ReviewStep({
           <button
             type="button"
             onClick={() => setTalkingPointsExpanded(!talkingPointsExpanded)}
-            className="flex w-full items-center justify-between px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider hover:text-foreground transition-colors"
+            className="flex w-full items-center justify-between px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
           >
             <div className="flex items-center gap-2">
               <MessageSquareHeart className="size-3.5 text-primary shrink-0" />
@@ -1728,7 +1802,7 @@ function DoneStep({
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
-                    placeholder="+91 98765 43210"
+                    placeholder={phonePlaceholder(business?.country, true)}
                     value={waPhone}
                     onChange={(e) => setWaPhone(e.target.value)}
                     className="h-9 text-sm"

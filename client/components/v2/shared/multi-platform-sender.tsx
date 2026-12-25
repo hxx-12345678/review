@@ -1,22 +1,16 @@
 "use client"
 
 import { useState } from "react"
-import {
-  Send,
-  Smartphone,
-  Mail,
-  Clock,
-  Loader2,
-  Check,
-  ChevronDown,
-} from "lucide-react"
+import { Send, Smartphone, Mail, Loader2, Check, MessageCircle } from "lucide-react"
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon"
 import { api } from "@/lib/api"
+import { useBusiness } from "@/lib/business-context"
+import { phonePlaceholder, samplePersonName } from "@/lib/locale-examples"
+import { ownPhoneReviewText, smsComposeHref } from "@/lib/own-phone-text"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { Badge } from "@/components/ui/badge"
 import { toast } from "sonner"
 
 interface Props {
@@ -24,89 +18,101 @@ interface Props {
   businessName: string
 }
 
-const channelMeta = {
-  sms: { label: "SMS", icon: Smartphone, color: "bg-purple-500/10 text-purple-600" },
-  whatsapp: { label: "WhatsApp", icon: WhatsAppIcon, color: "bg-green-500/10 text-green-600" },
-  email: { label: "Email", icon: Mail, color: "bg-orange-500/10 text-orange-600" },
+type Channel = "sms" | "whatsapp" | "email"
+
+const channelMeta: Record<Channel, { label: string; icon: any }> = {
+  sms: { label: "Text", icon: Smartphone },
+  whatsapp: { label: "WhatsApp", icon: WhatsAppIcon },
+  email: { label: "Email", icon: Mail },
 }
 
+/**
+ * One review request, on one channel, to one customer who agreed to be
+ * contacted. Asking the same person by text, WhatsApp and email (at once
+ * or in a sequence) is what gets numbers reported as spam, so this screen
+ * no longer offers it.
+ */
 export function MultiPlatformSender({ businessId, businessName }: Props) {
+  const { currentBusiness } = useBusiness()
+  const country = currentBusiness?.country
+  const [channel, setChannel] = useState<Channel>("sms")
   const [phoneNumber, setPhoneNumber] = useState("")
   const [email, setEmail] = useState("")
   const [customerName, setCustomerName] = useState("")
   const [customMessage, setCustomMessage] = useState("")
-  const [selectedChannels, setSelectedChannels] = useState<string[]>(["sms"])
-  const [mode, setMode] = useState<"parallel" | "sequential">("parallel")
+  const [consent, setConsent] = useState(false)
   const [sending, setSending] = useState(false)
+  const [notice, setNotice] = useState("")
 
-  function toggleChannel(channel: string) {
-    setSelectedChannels((prev) =>
-      prev.includes(channel) ? prev.filter((c) => c !== channel) : [...prev, channel],
-    )
+  const needsPhone = channel !== "email"
+  const contact = needsPhone ? phoneNumber.trim() : email.trim()
+
+  function reviewUrl() {
+    const origin = typeof window !== "undefined" ? window.location.origin : ""
+    return `${origin}/r/${currentBusiness?.slug || ""}?touchpoint=sms`
   }
 
   async function send() {
-    if (selectedChannels.length === 0) {
-      toast.error("Select at least one channel")
+    setNotice("")
+    if (!contact) {
+      toast.error(needsPhone ? "Add the customer's phone number" : "Add the customer's email")
+      return
+    }
+    if (!consent) {
+      toast.error("Confirm the customer agreed to be contacted first")
       return
     }
     setSending(true)
     try {
-      if (mode === "parallel") {
-        const res = await api.v2.multiPlatform.send({
-          businessId,
-          channels: selectedChannels,
-          phoneNumber: phoneNumber.trim() || undefined,
-          email: email.trim() || undefined,
-          customerName: customerName.trim() || undefined,
-          customMessage: customMessage.trim() || undefined,
-        })
-        toast.success(`Sent via ${res.channelsSent} channel(s)`)
+      const res = await api.v2.multiPlatform.send({
+        businessId,
+        channels: [channel],
+        phoneNumber: needsPhone ? contact : undefined,
+        email: needsPhone ? undefined : contact,
+        customerName: customerName.trim() || undefined,
+        customMessage: customMessage.trim() || undefined,
+        consentConfirmed: true,
+      })
+      const r = res.results?.[channel]
+      if (r?.success) {
+        if (r.warning) toast.warning("Sent, but carrier registration is incomplete", { description: r.warning, duration: 12000 })
+        else toast.success(`Review request sent by ${channelMeta[channel].label.toLowerCase()}`)
+        setPhoneNumber("")
+        setEmail("")
+        setCustomerName("")
+        setConsent(false)
       } else {
-        const res = await api.v2.multiPlatform.sendSequential({
-          businessId,
-          phoneNumber: phoneNumber.trim() || undefined,
-          email: email.trim() || undefined,
-          customerName: customerName.trim() || undefined,
-          delayMinutes: 1440,
-        })
-        toast.success(res.message)
+        // Cooldown, STOP and "texting not switched on" are explained, not hidden.
+        setNotice(r?.error || "The request was not sent.")
       }
-    } catch {
-      toast.error("Failed to send review request")
+    } catch (err: any) {
+      setNotice(err?.message || "Failed to send review request")
     } finally {
       setSending(false)
     }
   }
 
+  const ownPhoneHref = smsComposeHref(
+    phoneNumber,
+    ownPhoneReviewText({ businessName, reviewUrl: reviewUrl(), customerName }),
+  )
+
   return (
     <div className="space-y-4">
-      {/* Mode toggle */}
-      <div className="flex gap-1 rounded-lg bg-muted p-1 w-fit">
-        {(["parallel", "sequential"] as const).map((m) => (
-          <button
-            key={m}
-            onClick={() => setMode(m)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              mode === m ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {m === "parallel" ? "Send all at once" : "Sequential (SMS → WhatsApp → Email)"}
-          </button>
-        ))}
-      </div>
-
       <Card className="p-5 space-y-4">
-        {/* Channels */}
         <div>
-          <p className="text-xs font-medium text-muted-foreground mb-2">Channels</p>
-          <div className="flex gap-2">
-            {Object.entries(channelMeta).map(([key, meta]) => {
-              const active = selectedChannels.includes(key)
+          <p className="text-xs font-medium text-muted-foreground mb-2">Send by</p>
+          <div className="flex gap-2" role="radiogroup" aria-label="Channel">
+            {(Object.keys(channelMeta) as Channel[]).map((key) => {
+              const meta = channelMeta[key]
+              const active = channel === key
               return (
                 <button
                   key={key}
-                  onClick={() => toggleChannel(key)}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setChannel(key)}
                   className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                     active
                       ? "border-primary bg-primary/5 text-primary"
@@ -120,59 +126,71 @@ export function MultiPlatformSender({ businessId, businessName }: Props) {
               )
             })}
           </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            One request per customer. We never send follow-ups, so your number stays out of spam filters.
+          </p>
         </div>
 
-        {/* Contact details */}
         <div className="grid gap-3 sm:grid-cols-2">
+          {needsPhone ? (
+            <div>
+              <label htmlFor="mp-phone" className="text-xs text-muted-foreground mb-1 block">Phone number</label>
+              <Input id="mp-phone" type="tel" inputMode="tel" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder={phonePlaceholder(country, true)} />
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="mp-email" className="text-xs text-muted-foreground mb-1 block">Email</label>
+              <Input id="mp-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="customer@example.com" />
+            </div>
+          )}
           <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Phone number</label>
-            <Input
-              value={phoneNumber}
-              onChange={(e) => setPhoneNumber(e.target.value)}
-              placeholder="+91 98200 12345"
-            />
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Email</label>
-            <Input
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="customer@example.com"
-            />
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Customer name (optional)</label>
-            <Input
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Rohan Mehta"
-            />
+            <label htmlFor="mp-name" className="text-xs text-muted-foreground mb-1 block">Customer first name (optional)</label>
+            <Input id="mp-name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder={samplePersonName(country)} />
           </div>
         </div>
 
-        {/* Custom message */}
-        <div>
-          <label className="text-xs text-muted-foreground mb-1 block">
-            Custom message (optional — uses template if empty)
-          </label>
-          <Textarea
-            value={customMessage}
-            onChange={(e) => setCustomMessage(e.target.value)}
-            placeholder={`Hi {{customer_name}}, how was your experience at ${businessName}? Share your feedback: {{review_url}}`}
-            rows={2}
-          />
-        </div>
+        {channel !== "whatsapp" && (
+          <div>
+            <label htmlFor="mp-msg" className="text-xs text-muted-foreground mb-1 block">
+              Your own wording (optional, otherwise your saved template)
+            </label>
+            <Textarea
+              id="mp-msg"
+              value={customMessage}
+              onChange={(e) => setCustomMessage(e.target.value)}
+              placeholder={`Thanks for visiting ${businessName}! Would you share how it went? {{review_url}}`}
+              rows={2}
+            />
+          </div>
+        )}
 
-        <Button onClick={send} disabled={sending || selectedChannels.length === 0} className="w-full">
+        <label className="flex items-start gap-2 text-xs text-muted-foreground">
+          <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+          <span>This customer agreed to be contacted by {channelMeta[channel].label.toLowerCase()}.</span>
+        </label>
+
+        {notice && (
+          <p className="rounded-lg border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+            {notice}
+          </p>
+        )}
+
+        <Button onClick={send} disabled={sending} className="w-full">
           {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-          {mode === "parallel" ? "Send review request" : "Start sequential flow"}
+          Send review request
         </Button>
 
-        {mode === "sequential" && (
-          <p className="text-xs text-muted-foreground flex items-center gap-1">
-            <Clock className="size-3" />
-            SMS now → WhatsApp in 24h → Email in 48h
-          </p>
+        {channel === "sms" && (
+          <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground space-y-2">
+            <p>
+              <span className="font-medium text-foreground">On your phone?</span> Text it yourself instead. It opens your
+              Messages app with the request written, arrives as an iMessage on iPhones, and needs no setup.
+            </p>
+            <Button variant="outline" size="sm" className="gap-1.5" render={<a href={ownPhoneHref} />} nativeButton={false}>
+              <MessageCircle className="size-3.5" />
+              Text from my phone
+            </Button>
+          </div>
         )}
       </Card>
     </div>

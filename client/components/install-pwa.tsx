@@ -161,7 +161,7 @@ export function InstallPWA({ variant = "default", onInstall, onOpenChange }: Ins
                 "border border-zinc-700 text-zinc-300 hover:bg-white/10 hover:text-white",
               )
             : variant === "cta"
-              ? "magnetic-child group inline-flex items-center gap-2.5 rounded-xl border border-white/20 bg-white/10 px-8 py-4 text-sm font-bold text-white transition-all duration-200 hover:bg-white/15 squishy disabled:opacity-50"
+              ? "group inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-200 hover:bg-white/[0.12] active:scale-[0.98] disabled:opacity-50 sm:w-auto"
               : variant === "mobile-menu"
                 ? cn(
                     "flex w-full items-center justify-center gap-2.5 rounded-xl px-4 py-3 text-sm font-bold text-white transition-all duration-200",
@@ -174,5 +174,5 @@ export function InstallPWA({ variant = "default", onInstall, onOpenChange }: Ins
     </button>
   )
 
-  return variant === "hero" || variant === "cta" ? <div className="magnetic-wrap">{btn}</div> : btn
+  return variant === "hero" ? <div className="magnetic-wrap">{btn}</div> : btn
 }

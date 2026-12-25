@@ -1,5 +1,7 @@
 import { getEnv } from "../config/env";
 import { normalizePhoneNumber } from "../utils/phone";
+import { isSmsSuppressed } from "./sms-optout";
+import { TWILIO_OPTED_OUT_ERROR } from "../utils/review-request-compliance";
 import type { CountryCode } from "../utils/regions";
 
 interface SmsResult {
@@ -8,6 +10,8 @@ interface SmsResult {
   error?: string;
   /** Provider error code, e.g. Twilio 21610 when the recipient replied STOP. */
   errorCode?: number;
+  /** Non-fatal compliance or deliverability notice shown to the owner. */
+  warning?: string;
 }
 
 export async function sendSms(
@@ -23,6 +27,18 @@ export async function sendSms(
 
   const env = getEnv();
 
+  // Hard stop: a recipient who replied STOP must never be messaged again until
+  // they reply START. Enforced here (not only in the route) so no future caller
+  // can bypass it, and returned as Twilio's own 21610 so existing handling and
+  // owner messaging stay consistent.
+  if (await isSmsSuppressed(normalized.e164, defaultCountry as string)) {
+    return {
+      success: false,
+      error: "This number replied STOP and has opted out of texts. Ask them to reply START before sending again.",
+      errorCode: TWILIO_OPTED_OUT_ERROR,
+    };
+  }
+
   // Every destination outside India -> Twilio (US/CA need A2P 10DLC registration;
   // UK/AU/UAE use Twilio's international routes and sender rules).
   if (normalized.country !== "IN") {
@@ -32,6 +48,21 @@ export async function sendSms(
         success: false,
         error: "Twilio SMS not configured for numbers outside India (TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN required in server/.env)",
       };
+    }
+
+    // A2P 10DLC: US carriers require a registered Brand + Campaign for traffic
+    // sent from a 10DLC number. Unregistered traffic still goes out but is more
+    // heavily filtered and billed extra carrier fees, so warn instead of failing
+    // silently or pretending the send is fully compliant.
+    const nanp = normalized.country === "US" || normalized.country === "CA";
+    const a2pApproved = String(env.TWILIO_A2P_10DLC_STATUS || "").toLowerCase() === "approved";
+    // Shown to the owner, so plain words; the operator detail goes to the log.
+    const a2pWarning =
+      nanp && !a2pApproved
+        ? "US and Canadian carriers may filter texts until carrier registration for your business is finished. QR codes and email are not affected."
+        : undefined;
+    if (a2pWarning) {
+      console.warn("[SMS] A2P 10DLC not approved: register Brand + Campaign in Twilio, then set TWILIO_A2P_10DLC_STATUS=approved.");
     }
 
     try {
@@ -46,7 +77,8 @@ export async function sendSms(
         bodyParams.append("From", env.TWILIO_PHONE_NUMBER);
       }
 
-      const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Messages.json`, {
+      const base = (env.TWILIO_API_BASE || "https://api.twilio.com").replace(/\/$/, "");
+      const res = await fetch(`${base}/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Messages.json`, {
         method: "POST",
         headers: {
           Authorization: `Basic ${auth}`,
@@ -58,12 +90,13 @@ export async function sendSms(
 
       const data: any = await res.json();
       if (res.ok && data.sid) {
-        return { success: true, messageId: data.sid };
+        return { success: true, messageId: data.sid, warning: a2pWarning };
       }
       return {
         success: false,
         error: data.message || "Twilio SMS send failed",
         errorCode: typeof data.code === "number" ? data.code : undefined,
+        warning: a2pWarning,
       };
     } catch (err: any) {
       console.error("Twilio SMS send error:", err);

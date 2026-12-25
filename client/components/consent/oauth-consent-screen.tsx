@@ -46,7 +46,7 @@ export function OAuthConsentScreen({
 
         <div className="glass-light rounded-2xl p-8">
           <div className="mb-5 rounded-xl bg-muted/50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="text-xs font-semibold text-muted-foreground">
               Signed in as
             </p>
             <p className="mt-1 text-sm font-medium text-foreground">{name || email}</p>

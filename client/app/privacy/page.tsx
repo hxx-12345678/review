@@ -24,7 +24,9 @@ export default function PrivacyPage() {
 
         <div className="mb-8 rounded-2xl border border-amber-500/30 bg-amber-500/[0.06] p-4 text-sm leading-relaxed text-muted-foreground">
           <strong className="text-foreground">Review status:</strong> this policy describes our current
-          practices. We are reviewing our DPDP Act and international data-protection disclosures with a
+          practices. The Digital Personal Data Protection Rules, 2025 were notified on 13 November 2025
+          and come into force in phases, with most obligations on data fiduciaries applying by 13 May
+          2027. We are completing our notice, consent and retention review against those rules with a
           privacy professional. This page is not a legal compliance certification, and it does not
           replace advice for your own business.
         </div>
@@ -146,7 +148,7 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-1 pl-6 text-sm">
             <li>To create, secure and manage your account.</li>
             <li>To provide feedback collection, QR/link flows, review handoff, reply drafting and dashboards.</li>
-            <li>To generate AI-assisted talking points, drafts, replies, themes and the modeled AI visibility estimate.</li>
+            <li>To generate AI-assisted talking points, drafts, replies, themes, and to run the AI visibility check.</li>
             <li>To send service messages (new feedback, task reminders, owner digests) and, with separate consent, marketing messages.</li>
             <li>To produce aggregated analytics and business reports.</li>
             <li>To detect abuse, prevent fraud and maintain platform security.</li>
@@ -175,7 +177,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong>AI providers</strong> — depending on configuration, language and failover:
-              Google Gemini, OpenRouter-routed DeepSeek, Groq, Sarvam AI and Anthropic. They receive
+              Google Gemini, OpenRouter-routed DeepSeek, Groq, Sarvam AI and Anthropic; for the AI
+              visibility check, OpenRouter-routed OpenAI, Perplexity and Google models. They receive
               the text needed for the requested output. Provider retention and training terms vary by
               plan; we do not claim that every provider is zero-retention or never trains on data.
             </li>
@@ -187,8 +190,8 @@ export default function PrivacyPage() {
             <li>
               <strong>SMS providers</strong> — Twilio for US numbers and our Indian DLT gateway for
               India. Phone numbers and message text are shared to deliver messages you explicitly
-              send. US A2P 10DLC registration, STOP suppression and Indian DLT requirements are
-              handled separately from this policy.
+              send. US A2P 10DLC registration and Indian DLT registration are handled with the carrier;
+              STOP/START replies are suppressed in-app.
             </li>
             <li>
               <strong>Email provider</strong> — our configured SMTP provider processes email addresses
@@ -310,10 +313,10 @@ export default function PrivacyPage() {
         </section>
 
         <section className="mb-8 space-y-4">
-          <h2 className="text-xl font-semibold">12. AI features and the modeled visibility estimate</h2>
+          <h2 className="text-xl font-semibold">12. AI features and the AI visibility check</h2>
           <p>
-            AI features generate reminder talking points, review drafts, owner replies, themes and a
-            modeled AI visibility estimate. The customer or owner reviews and approves any content
+            AI features generate reminder talking points, review drafts, owner replies, themes, and runs the
+            AI visibility check. The customer or owner reviews and approves any content
             before it is posted. AI never posts to Google or another platform on anyone&apos;s behalf.
           </p>
           <p>
@@ -323,9 +326,10 @@ export default function PrivacyPage() {
             we do not claim that every provider is zero-retention or never trains on data.
           </p>
           <p>
-            The AI visibility check is a modeled estimate, not a live query of ChatGPT, Perplexity or
-            Google AI. Results vary by model, prompt and the profile data available. AI output can be
-            wrong; verify it before acting.
+            The AI visibility check sends only the customer-style questions (for example &ldquo;best
+            plumber in Austin&rdquo;) through OpenRouter to OpenAI, Perplexity and Google. It does not
+            send the business name, customer data or feedback. Answers vary between runs and apps;
+            AI output can be wrong, so verify it before acting.
           </p>
           <p>
             Read the{" "}

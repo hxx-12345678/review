@@ -40,6 +40,16 @@ const envSchema = z.object({
   TWILIO_AUTH_TOKEN: z.string().optional().default(""),
   TWILIO_PHONE_NUMBER: z.string().optional().default(""),
   TWILIO_MESSAGING_SERVICE_SID: z.string().optional().default(""),
+  // Only for tests: point at a local stand-in for api.twilio.com. Leave unset in production.
+  TWILIO_API_BASE: z.string().optional().default("https://api.twilio.com"),
+  // A2P 10DLC registration state for the Twilio project. US carriers require a
+  // registered Brand + Campaign for 10DLC traffic; anything other than "approved"
+  // makes sendSms return a warning so the owner knows filtering/fees may apply.
+  TWILIO_A2P_10DLC_STATUS: z.enum(["approved", "pending", "unregistered"]).optional().default("unregistered"),
+  // Shared secret for the inbound SMS webhook (STOP/START). When set, the webhook
+  // requires it. Signature verification is enabled once the public base URL is set.
+  TWILIO_WEBHOOK_TOKEN: z.string().optional().default(""),
+  TWILIO_WEBHOOK_BASE_URL: z.string().optional().default(""),
   GEMINI_API_KEY_1: z.string().optional().default(""),
   GEMINI_API_KEY_2: z.string().optional().default(""),
   GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional().default(""),

@@ -682,7 +682,7 @@ export function WhatsAppAutomationsManager({
           <div className="rounded-xl border bg-card overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-muted/50 border-b text-muted-foreground uppercase tracking-wider text-[10px]">
+                <thead className="bg-muted/50 border-b text-muted-foreground text-xs">
                   <tr>
                     <th className="py-2.5 px-4">Recipient</th>
                     <th className="py-2.5 px-4">Template</th>
@@ -783,7 +783,7 @@ export function WhatsAppAutomationsManager({
           <h4 className="text-sm font-bold text-foreground">Active Automation Rules ({rules.length})</h4>
           <div className="rounded-xl border bg-card overflow-hidden shadow-xs">
             <table className="w-full text-left text-xs">
-              <thead className="bg-muted/50 border-b text-muted-foreground uppercase tracking-wider text-[10px]">
+              <thead className="bg-muted/50 border-b text-muted-foreground text-xs">
                 <tr>
                   <th className="py-2.5 px-4">Rule Name</th>
                   <th className="py-2.5 px-4">Trigger</th>

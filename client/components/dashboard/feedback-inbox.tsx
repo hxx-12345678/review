@@ -292,8 +292,17 @@ export function FeedbackInbox({ businessId }: { businessId: string }) {
 
                 <div className="mt-3 space-y-1.5 text-sm">
                   {item.liked && (
+                    // `liked` holds the topics the guest tapped; the question they answered
+                    // depends on the stars ("What did you love?" / "just okay?" / "went wrong?").
                     <p className="text-foreground">
-                      <span className="font-medium text-emerald-700 dark:text-emerald-400">Liked:</span> {item.liked}
+                      {item.rating >= 4 ? (
+                        <span className="font-medium text-emerald-700 dark:text-emerald-400">Liked:</span>
+                      ) : item.rating === 3 ? (
+                        <span className="font-medium text-amber-700 dark:text-amber-400">Just okay:</span>
+                      ) : (
+                        <span className="font-medium text-red-700 dark:text-red-400">Went wrong:</span>
+                      )}{" "}
+                      {item.liked}
                     </p>
                   )}
                   {item.improvement && (

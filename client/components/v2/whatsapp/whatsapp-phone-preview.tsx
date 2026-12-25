@@ -85,7 +85,7 @@ export function WhatsAppPhonePreview({
       >
         {/* Date pill */}
         <div className="self-center mb-3">
-          <span className="bg-white/80 dark:bg-slate-800/80 text-[10px] text-slate-600 dark:text-slate-300 px-2.5 py-0.5 rounded-full shadow-xs uppercase font-medium tracking-wide">
+          <span className="bg-white/80 dark:bg-slate-800/80 text-xs text-slate-600 dark:text-slate-300 px-2.5 py-0.5 rounded-full shadow-xs font-medium">
             Today
           </span>
         </div>

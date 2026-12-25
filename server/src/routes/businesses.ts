@@ -9,7 +9,7 @@ import {
   sanitizeCustomReviewTopics,
   sanitizeEnabledCategories,
 } from "../utils/review-options";
-import { COUNTRY_CODES, billingCurrency, inferCountryFromLocation, toCountryCode, type BillingCurrency, type CountryCode } from "../utils/regions";
+import { BILLING_CURRENCIES, COUNTRY_CODES, billingCurrency, inferCountryFromLocation, toCountryCode, type BillingCurrency, type CountryCode } from "../utils/regions";
 
 const router = Router();
 
@@ -33,7 +33,7 @@ const createBusinessSchema = z.object({
   googlePlaceId: z.string().max(200).optional().or(z.literal("")),
   location: z.string().max(500).optional().or(z.literal("")),
   country: z.enum(COUNTRY_CODES).optional(),
-  currency: z.enum(["INR", "USD"]).optional(),
+  currency: z.enum(BILLING_CURRENCIES).optional(),
   phoneNumber: z.string().max(20).optional().or(z.literal("")),
   website: z.string().url().optional().or(z.literal("")),
   promptTopics: z.array(z.string().max(80)).max(30).optional(),
@@ -48,7 +48,7 @@ const updateBusinessSchema = z.object({
   googlePlaceId: z.string().max(200).optional().or(z.literal("")),
   location: z.string().max(500).optional().or(z.literal("")),
   country: z.enum(COUNTRY_CODES).optional(),
-  currency: z.enum(["INR", "USD"]).optional(),
+  currency: z.enum(BILLING_CURRENCIES).optional(),
   phoneNumber: z.string().max(20).optional().or(z.literal("")),
   website: z.string().url().optional().or(z.literal("")),
   promptTopics: z.array(z.string().max(80)).max(30).optional(),

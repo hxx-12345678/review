@@ -18,7 +18,7 @@ export default function V2MultiPlatformPage() {
           Multi-Platform Review Automation
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Send review requests via SMS, WhatsApp, and Email — individually or in sequence.
+          Ask one customer for a review by text, WhatsApp or email. One request each, never repeated.
         </p>
       </div>
       <MultiPlatformSender businessId={currentBusiness.id} businessName={currentBusiness.name} />

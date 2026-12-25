@@ -25,6 +25,11 @@ function setCache(key: string, value: any, ttlMs = 5 * 60 * 1000) {
   }
 }
 
+// How long a Review Gap payload stays valid. Google listing stats and a business's
+// own review counts do not meaningfully move inside ten minutes, while every
+// recompute spends project-wide Places quota that the app also needs elsewhere.
+const REVIEW_GAP_TTL_MS = 10 * 60 * 1000;
+
 interface PlaceResult {
   placeId: string;
   name: string;
@@ -56,9 +61,36 @@ async function fetchPlaceDetails(placeId: string, fieldMask: string): Promise<an
   });
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`Places details failed: ${res.status} — ${body.slice(0, 200)}`);
+    const err: any = new Error(`Places details failed: ${res.status} — ${body.slice(0, 200)}`);
+    err.status = res.status;
+    // Daily quota ceiling, not a broken request. Google's message for this is
+    // "Quota exceeded for quota metric 'GetPlaceRequest' ... RESOURCE_EXHAUSTED".
+    err.quotaExhausted = res.status === 429 || /RESOURCE_EXHAUSTED|quota exceeded/i.test(body);
+    throw err;
   }
   return res.json();
+}
+
+// Place Details and Text Search are metered by separate daily quotas
+// (GetPlaceRequest vs SearchTextRequest). When Details is exhausted, building
+// "your listing" from a Text Search match keeps the page working on live Google
+// data instead of failing, and the response labels which source won.
+async function placeFromTextSearch(name: string, location: string, placeId?: string): Promise<any | null> {
+  const q = `${name || ""} ${location || ""}`.trim();
+  if (!q) return null;
+  const results = await textSearch(q, 10);
+  const byId = placeId ? results.find((r) => r.placeId === placeId) : undefined;
+  const byName = name ? results.find((r) => r.name && r.name.toLowerCase().trim() === name.toLowerCase().trim()) : undefined;
+  const match = byId || byName;
+  if (!match) return null;
+  return {
+    id: match.placeId,
+    displayName: { text: match.name },
+    formattedAddress: match.address,
+    rating: match.rating ?? null,
+    userRatingCount: match.totalRatings ?? null,
+    reviews: [],
+  };
 }
 
 // Place Details intermittently omits rating/userRatingCount for live listings
@@ -195,6 +227,12 @@ router.get("/health-check", publicPlacesLimiter, async (req: Request, res: Respo
     } catch (e: any) {
       const msg = e.message || "";
       if (msg.includes("API key not configured")) return res.status(500).json({ error: "Health check unavailable right now" });
+      if (e.quotaExhausted) {
+        return res.status(429).json({
+          error: "Google Places daily limit reached for listing details (100 per day per project, resets at midnight Pacific).",
+          code: "PLACES_DETAILS_QUOTA",
+        });
+      }
       return res.status(502).json({ error: "Could not find that Google listing" });
     }
     const sample: any[] = selfData.reviews || [];
@@ -377,6 +415,12 @@ router.get("/details", authRequired, async (req: Request, res: Response) => {
       const msg = e.message || "";
       if (msg.includes("API key not configured")) return res.status(500).json({ error: "Google Places API key not configured" });
       console.error("Places details error:", msg);
+      if (e.quotaExhausted) {
+        return res.status(429).json({
+          error: "Google Places daily limit reached for listing details (100 per day per project, resets at midnight Pacific).",
+          code: "PLACES_DETAILS_QUOTA",
+        });
+      }
       return res.status(502).json({ error: "Places details failed" });
     }
     const reviews: any[] = data.reviews || [];
@@ -468,6 +512,21 @@ router.get("/review-gap", authRequired, async (req: AuthRequest, res: Response) 
     if (!business) return res.status(404).json({ error: "Business not found" });
     if (!business.googlePlaceId) return res.status(400).json({ error: "No Google Place ID — select your Google listing in onboarding or settings first", code: "NO_PLACE_ID" });
 
+    // Switching tabs, opening another page and coming back must not re-run this.
+    // Each uncached call costs 1 Place Details + up to 3 Text Searches, and the
+    // Details quota is only 100/day for the whole project, so a cached payload is
+    // served for REVIEW_GAP_TTL_MS unless the client explicitly asks to refresh.
+    const cacheKey = `review-gap:${businessId}`;
+    const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+    if (!forceRefresh) {
+      const cached = getCache(cacheKey);
+      if (cached) {
+        res.set("X-Cache", "HIT");
+        return res.json({ ...cached, cached: true });
+      }
+    }
+    res.set("X-Cache", "MISS");
+
     // 1. Self details (live) — with search fallback when Details omits rating
     let selfData: any;
     let selfRatingSource = "google_places_details";
@@ -481,7 +540,25 @@ router.get("/review-gap", authRequired, async (req: AuthRequest, res: Response) 
     } catch (e: any) {
       const msg = e.message || "";
       if (msg.includes("API key not configured")) return res.status(500).json({ error: "Google Places API key not configured" });
-      return res.status(502).json({ error: "Failed to fetch your Google listing" });
+      if (!e.quotaExhausted) return res.status(502).json({ error: "Failed to fetch your Google listing" });
+      // Place Details is out of its daily quota. Text Search is metered by a
+      // separate quota, so rebuild the listing from a name + city match instead
+      // of failing the whole page. Everything downstream still refuses to invent
+      // numbers: recency falls back to the DB, gap maths to live search values.
+      let fallback: any = null;
+      try {
+        fallback = await placeFromTextSearch(business.name, business.location || "", business.googlePlaceId);
+      } catch (fe: any) {
+        console.error("Review-gap text-search fallback failed:", fe.message || fe);
+      }
+      if (!fallback) {
+        return res.status(429).json({
+          error: "Google Places daily limit reached for listing details (100 per day per project, resets at midnight Pacific). Try again after the reset.",
+          code: "PLACES_DETAILS_QUOTA",
+        });
+      }
+      selfData = fallback;
+      selfRatingSource = "google_places_search_fallback";
     }
     const selfReviews: any[] = selfData.reviews || [];
     let lastReviewAt: string | null = null;
@@ -618,9 +695,9 @@ router.get("/review-gap", authRequired, async (req: AuthRequest, res: Response) 
       };
     }
 
-    res.json({
+    const payload = {
       business: { id: business.id, name: business.name, industry: business.industry, location: business.location, placeId: business.googlePlaceId },
-      you: { rating: yourRating, totalRatings: yourTotal, lastReviewAt, daysSinceLastReview: daysSinceLast, lastReviewSource, ratingSource: selfRatingSource, source: "google_places_details" },
+      you: { rating: yourRating, totalRatings: yourTotal, lastReviewAt, daysSinceLastReview: daysSinceLast, lastReviewSource, ratingSource: selfRatingSource, source: selfRatingSource === "google_places_search_fallback" ? "google_places_search" : "google_places_details" },
       googleListing: { name: googleName, address: googleAddress, nameMismatch, note: nameMismatch ? `Name check: your Google listing is "${googleName}" but your business is "${business.name}" — often just a spelling variant. Confirm this address is your outlet: ${googleAddress || "address unavailable"}. If it's the wrong place, re-select in Settings.` : null },
       competitors,
       competitorAverages: { avgRating: compAvgRating != null ? Math.round(compAvgRating * 10) / 10 : null, avgTotal: compAvgTotal, maxTotal: compMaxTotal },
@@ -637,7 +714,9 @@ router.get("/review-gap", authRequired, async (req: AuthRequest, res: Response) 
       sentiment,
       velocity,
       fetchedAt: new Date().toISOString(),
-    });
+    };
+    setCache(cacheKey, payload, REVIEW_GAP_TTL_MS);
+    res.json(payload);
   } catch (err: any) {
     console.error("Review gap error:", err);
     res.status(500).json({ error: "Internal server error" });

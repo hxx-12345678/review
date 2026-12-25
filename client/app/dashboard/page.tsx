@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Building2, QrCode, AlertTriangle, RefreshCw } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { StatCards } from "@/components/dashboard/stat-cards";
 import { AiCreditsBar } from "@/components/dashboard/ai-credits-bar";
@@ -109,14 +110,16 @@ if (!biz) {
 
   if (authLoading || bizLoading || loading) {
     return (
-      <div className="p-4 sm:p-6 lg:p-8">
-        <div className="h-8 w-48 animate-pulse rounded bg-muted" />
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+      <div className="px-4 pt-6 sm:px-6 sm:pt-9 lg:px-8" aria-busy="true" aria-label="Loading your dashboard">
+        <Skeleton className="h-8 w-44" />
+        <Skeleton className="mt-2.5 h-4 w-72 max-w-full" />
+        <Skeleton className="mt-8 h-[13.5rem] rounded-2xl" />
+        <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-lg bg-muted" />
+            <Skeleton key={i} className="h-28 rounded-none" />
           ))}
         </div>
-        <div className="mt-6 h-[260px] animate-pulse rounded-lg bg-muted" />
+        <Skeleton className="mt-6 h-[260px] rounded-2xl" />
       </div>
     );
   }
@@ -205,7 +208,7 @@ if (!biz) {
         {businesses.length > 1 && (
           <div className="flex w-full items-center gap-2 sm:w-auto">
             <Building2 className="size-4 shrink-0 text-muted-foreground" />
-            <Select value={currentBusiness?.id} onValueChange={(v) => v && switchBusiness(v)}>
+            <Select items={businesses.map((b) => ({ value: b.id, label: b.name }))} value={currentBusiness?.id} onValueChange={(v) => v && switchBusiness(v)}>
               <SelectTrigger className="w-full min-w-0 sm:w-fit sm:min-w-[180px]">
                 <SelectValue placeholder="Select business" />
               </SelectTrigger>
@@ -226,7 +229,7 @@ if (!biz) {
         </Button>
       </PageHeader>
 
-      <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+      <div className="space-y-6 px-4 pb-8 pt-1 sm:px-6 lg:px-8">
         {currentBusiness?.id && <GoogleReviewGap businessId={currentBusiness.id} compact />}
         <StatCards
           rating={avgRating}
@@ -236,25 +239,28 @@ if (!biz) {
           conversionRate={stats?.conversionRate || 0}
         />
 
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 transition hover:border-emerald-500/30">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+        <div className="flex flex-col items-start justify-between gap-4 rounded-2xl bg-card p-4 shadow-xs ring-1 ring-border sm:flex-row sm:items-center sm:p-5">
+          <div className="flex items-start gap-3 sm:items-center">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#25D366]/10 text-[#128C7E]">
               <WhatsAppIcon className="size-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <p className="text-sm font-semibold text-foreground">WhatsApp automation</p>
-                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  Core product
-                </span>
+                {/* Only India treats WhatsApp as the default channel; US guests mostly text (SMS). */}
+                {currentBusiness?.country === "IN" && (
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    Core product
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Your own WABA for approved template campaigns, review requests, payment reminders,
+              <p className="mt-0.5 max-w-2xl text-[0.8125rem] leading-relaxed text-muted-foreground">
+                Your own WhatsApp Business account for approved template campaigns, review requests, payment reminders,
                 offers and two-way replies. Appointment or order triggers need an integration.
               </p>
             </div>
           </div>
-          <Button render={<Link href="/dashboard/whatsapp" />} nativeButton={false} size="sm" className="gap-1.5 shrink-0 bg-emerald-600 text-white hover:bg-emerald-700">
+          <Button render={<Link href="/dashboard/whatsapp" />} nativeButton={false} size="sm" variant="outline" className="shrink-0">
             <WhatsAppIcon className="size-3.5" />
             Open WhatsApp
           </Button>

@@ -1,156 +1,162 @@
-import { BarChart3, MessageSquareText, Timer, Wrench, ArrowRight } from "lucide-react"
 import Link from "next/link"
+import { ArrowRight, MessageSquareText, BarChart3, Wrench } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { SectionMotion } from "@/components/marketing/motion"
 
-const PAIN_POINTS = [
+const PROBLEMS = [
   {
-    icon: Timer,
-    title: "Most customers never get asked",
-    body: "Happy customers walk out silent. Unhappy ones post publicly. Without a point-of-experience system, you only hear the loudest moments — not the full picture.",
-    stat: "Every visit",
-    statLabel: "is a chance to learn something",
-    statColor: "text-amber-400",
-    gradient: "from-amber-500/10 via-amber-500/[0.02] to-transparent",
-    borderColor: "border-l-amber-500",
+    title: "Most guests are never asked",
+    body: "Unhappy guests post on their own. Happy ones rarely do unless someone asks, so your profile hears mostly the loudest nights.",
   },
   {
-    icon: BarChart3,
-    title: "A star rating hides the reason",
-    body: "A 4.2 does not tell you whether the problem is wait time, cleanliness, staff or stock. You need recurring themes, not just a score.",
-    stat: "Themes",
-    statLabel: "not just stars",
-    statColor: "text-emerald-400",
-    gradient: "from-emerald-500/10 via-emerald-500/[0.02] to-transparent",
-    borderColor: "border-l-emerald-500",
+    title: "A rating hides the reason",
+    body: "A 4.2 doesn't say whether the problem is the wait, the noise, the check or the food. You need the themes that repeat, not just the score.",
   },
   {
-    icon: Wrench,
     title: "Complaints repeat when no one owns them",
-    body: "Without an owner, due date and resolution note, the same issue shows up in next month's reviews — and the next month's.",
-    stat: "Closed loop",
-    statLabel: "from complaint to resolution",
-    statColor: "text-blue-400",
-    gradient: "from-blue-500/10 via-blue-500/[0.02] to-transparent",
-    borderColor: "border-l-blue-500",
+    body: "Without an owner, a due date and a note on what was done, the same issue shows up again in next month's reviews.",
   },
 ]
 
-const SOLUTIONS = [
+const LOOP = [
   {
     icon: MessageSquareText,
-    title: "Customer feedback: a guided journey, not a blank box",
-    body: "QR, link and WhatsApp journeys in the customer's language. Every customer gets the same Google review path — no gating, no incentives, no staff-name prompts. The customer writes and approves every word.",
-    gradient: "from-primary/10 via-primary/[0.02] to-transparent",
+    title: "Feedback from every guest",
+    body: "QR or text, in English or Spanish. Every guest sees the same Google review option, whatever they rate.",
   },
   {
     icon: BarChart3,
-    title: "Review intelligence: see the whole journey",
-    body: "Track visits, feedback starts, submissions, Google review taps, synced Google reviews when your profile is connected, recurring themes and differences between locations. A tap is not a posted review — we keep those numbers separate.",
-    gradient: "from-violet-500/10 via-violet-500/[0.02] to-transparent",
+    title: "Numbers that don't flatter you",
+    body: "Scans, feedback, Google review taps and synced reviews, kept apart. A tap is not a posted review.",
   },
   {
     icon: Wrench,
-    title: "Business improvement: turn feedback into owned work",
-    body: "Recurring complaints become tasks with priority, due date, escalation and resolution notes. See resolution rate, overdue items and whether the same issue came back after it was marked resolved.",
-    gradient: "from-sky-500/10 via-sky-500/[0.02] to-transparent",
+    title: "Fixes you can check",
+    body: "A repeat complaint becomes a task with an owner and a due date. You see if it came back.",
   },
+]
+
+// Illustrative only: clearly labelled in the UI as example numbers.
+const EXAMPLE_FUNNEL = [
+  { label: "QR scans and text opens", value: 412 },
+  { label: "Feedback started", value: 268 },
+  { label: "Feedback sent", value: 231 },
+  { label: "Google review taps", value: 164 },
 ]
 
 export function ValueProposition() {
+  const max = EXAMPLE_FUNNEL[0].value
   return (
-    <section className="relative overflow-hidden bg-gradient-to-b from-background via-muted/10 to-background">
-      {/* Section header */}
-      <div className="mx-auto w-full max-w-7xl px-4 pt-28 sm:px-6">
-        <div className="mx-auto max-w-3xl text-center reveal">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">From feedback to a stronger business</p>
-          <div className="mx-auto mt-3 h-px w-16 bg-primary/40" />
-          <h2 className="mt-6 text-balance text-4xl font-bold tracking-[-0.025em] text-foreground sm:text-5xl">
-            Every experience is a signal.{" "}
-            <span className="text-gradient">Most businesses never capture it.</span>
-          </h2>
-          <p className="mt-4 text-pretty text-lg leading-relaxed text-muted-foreground max-w-2xl mx-auto">
-            Reviews decide whether customers choose you or someone else. BEYONDVYU connects the customer&apos;s
-            experience to the review they share — and to the work you do next.
-          </p>
-        </div>
-
-        {/* Pain points grid (bento style) */}
-        <div className="mt-16 grid gap-6 md:grid-cols-3">
-          {PAIN_POINTS.map((item) => (
-            <div
-              key={item.title}
-              className={`group relative rounded-2xl border border-border/60 bg-card p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg border-l-[3px] ${item.borderColor} overflow-hidden`}
-            >
-              <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${item.gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-500`} aria-hidden="true" />
-              <div className="relative z-10">
-                <div className="flex size-11 items-center justify-center rounded-xl bg-muted/50 text-foreground/70 mb-4">
-                  <item.icon className="size-5" />
-                </div>
-                <h3 className="text-lg font-bold text-foreground">{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
-                <div className="mt-4 flex items-baseline gap-1.5 border-t border-border/40 pt-4">
-                  <span className={`text-2xl font-bold ${item.statColor}`}>{item.stat}</span>
-                  <span className="text-xs text-muted-foreground">{item.statLabel}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Solutions grid */}
-      <div className="mx-auto w-full max-w-7xl px-4 pt-20 pb-28 sm:px-6">
-        <div className="mx-auto max-w-3xl text-center reveal">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">The platform</p>
-          <div className="mx-auto mt-3 h-px w-16 bg-primary/40" />
-          <h2 className="mt-6 text-balance text-3xl font-bold tracking-[-0.025em] text-foreground sm:text-4xl">
-            One multilingual platform for the full loop:{" "}
-            <span className="text-gradient">feedback, review intelligence and improvement.</span>
-          </h2>
-        </div>
-
-        {/* 3-card bento row */}
-        <div className="mt-14 grid gap-6 md:grid-cols-3">
-          {SOLUTIONS.map((item) => (
-            <div
-              key={item.title}
-              className="group relative rounded-2xl border border-border/60 bg-card p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg overflow-hidden"
-            >
-              <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${item.gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-500`} aria-hidden="true" />
-              <div className="relative z-10">
-                <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary mb-4">
-                  <item.icon className="size-5" />
-                </div>
-                <h3 className="text-lg font-bold text-foreground">{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Bottom CTA */}
-        <div className="mt-14 text-center reveal">
-          <div className="magnetic-wrap inline-block">
-            <Button
-              render={<Link href="/signup" />}
-              nativeButton={false}
-              size="lg"
-              className="btn-3d magnetic-child group rounded-xl bg-primary px-10 py-4 text-sm font-bold text-primary-foreground squishy"
-            >
-              Start free — 2-minute setup
-              <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
-            </Button>
+    <section className="relative bg-background">
+      <SectionMotion className="mx-auto w-full max-w-7xl px-5 pb-10 pt-24 sm:px-6 lg:pt-32">
+        <div className="grid gap-12 lg:grid-cols-[1fr_1fr] lg:gap-20">
+          <div data-rise>
+            <h2 className="font-display text-[2.4rem] font-bold leading-[1.04] tracking-[-0.03em] text-foreground sm:text-5xl">
+              Your happiest guests leave without saying a word.
+            </h2>
+            <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted-foreground">
+              Reviews decide whether people pick you or the place next door. BeyondVyu connects the visit, the review
+              the guest chooses to write, and what you fix next.
+            </p>
           </div>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Start free · Set up in 2 minutes · No credit card
-          </p>
-          <p className="mx-auto mt-3 max-w-2xl text-[11px] leading-relaxed text-muted-foreground/70">
-            Product performance varies by location, volume and execution. Your dashboard reports your own visits,
-            feedback starts, submissions, Google review taps and resolution trend per location. A Google review tap
-            is not proof of a posted review; synced Google reviews require a connected Google Business Profile.
-          </p>
+
+          <ul className="divide-y divide-border border-y border-border">
+            {PROBLEMS.map((p) => (
+              <li key={p.title} data-rise className="py-6 first:pt-6">
+                <h3 className="text-lg font-semibold tracking-[-0.015em] text-foreground">{p.title}</h3>
+                <p className="mt-1.5 max-w-xl text-[0.9375rem] leading-relaxed text-muted-foreground">{p.body}</p>
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
+      </SectionMotion>
+
+      <SectionMotion className="mx-auto w-full max-w-7xl px-5 pb-24 pt-10 sm:px-6 lg:pb-32">
+        <div
+          data-rise
+          className="relative overflow-hidden rounded-[1.75rem] bg-ink text-white shadow-xl ring-1 ring-white/5"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-32 -top-40 size-[34rem] rounded-full bg-[radial-gradient(closest-side,oklch(0.62_0.12_182/0.28),transparent)]"
+          />
+          <div className="relative grid gap-10 p-7 sm:p-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:p-14">
+            <div>
+              <h2 className="font-display text-3xl font-bold leading-[1.08] tracking-[-0.025em] sm:text-4xl">
+                One loop: ask, listen, fix.
+              </h2>
+              <p className="mt-4 max-w-md leading-relaxed text-white/65">
+                Feedback, review numbers and follow-up work live in the same place, so you can see what changed after
+                you fixed something.
+              </p>
+
+              <ul className="mt-9 grid gap-6">
+                {LOOP.map((item) => (
+                  <li key={item.title} className="flex gap-4">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.07] text-mint ring-1 ring-white/10">
+                      <item.icon className="size-[1.125rem]" />
+                    </span>
+                    <div>
+                      <h3 className="font-semibold tracking-[-0.01em]">{item.title}</h3>
+                      <p className="mt-1 text-sm leading-relaxed text-white/60">{item.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center">
+                <Button
+                  render={<Link href="/signup" />}
+                  nativeButton={false}
+                  size="lg"
+                  className="group bg-mint text-on-mint hover:bg-mint-strong"
+                >
+                  Start free
+                  <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+                </Button>
+                <p className="text-sm text-white/50">Free plan · No credit card</p>
+              </div>
+            </div>
+
+            <figure className="self-center rounded-2xl bg-white p-5 text-foreground shadow-lg sm:p-6">
+              <div className="flex items-baseline justify-between gap-3">
+                <figcaption className="text-sm font-semibold">This week, Main St.</figcaption>
+                <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                  Example numbers
+                </span>
+              </div>
+              <ol className="mt-5 grid gap-3.5">
+                {EXAMPLE_FUNNEL.map((row) => (
+                  <li key={row.label}>
+                    <div className="flex items-baseline justify-between text-sm">
+                      <span className="text-muted-foreground">{row.label}</span>
+                      <span className="font-semibold tabular-nums" data-count={row.value}>
+                        {row.value}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-primary"
+                        style={{ width: `${Math.round((row.value / max) * 100)}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <div className="mt-5 rounded-xl bg-muted/70 p-3.5 text-[0.8125rem] leading-relaxed text-muted-foreground">
+                <span className="font-semibold text-foreground">Synced Google reviews</span> are counted separately once
+                your Google Business Profile is connected. A tap is not proof a review was posted.
+              </div>
+              <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
+                <span className="text-muted-foreground">Repeat complaint: slow refills</span>
+                <span className="rounded-full bg-[oklch(0.95_0.05_160)] px-2.5 py-0.5 text-xs font-semibold text-[oklch(0.38_0.09_160)]">
+                  Resolved
+                </span>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </SectionMotion>
     </section>
   )
 }

@@ -80,7 +80,7 @@ export default function AdminEngagementPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-zinc-800 text-left text-xs uppercase tracking-wide text-zinc-500">
+              <tr className="border-b border-zinc-800 text-left text-xs text-zinc-500">
                 <th className="py-2 pr-4">Action</th>
                 <th className="py-2 pr-4">Users</th>
                 <th className="py-2">Adoption %</th>

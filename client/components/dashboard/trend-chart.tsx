@@ -36,7 +36,7 @@ export function TrendChart({ data }: { data?: { day: string; requests: number; r
     <Card className="p-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="font-medium text-foreground">Review activity</h2>
+          <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-foreground">Review activity</h2>
           <p className="text-sm text-muted-foreground">
             <span className="tabular-nums">{totalRequests}</span> requests sent,{" "}
             <span className="tabular-nums">{totalReviews}</span> posted

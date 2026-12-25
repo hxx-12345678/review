@@ -15,6 +15,7 @@ import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { MarketingFooter } from "@/components/marketing/marketing-footer";
 import { Button } from "@/components/ui/button";
 import { JsonLd } from "@/components/json-ld";
+import { pricingFaqAnswer } from "@/lib/regional-pricing"
 
 export const metadata: Metadata = {
   title: "Google's Free Review QR vs BeyondVyu — Customer Journey Comparison",
@@ -88,9 +89,10 @@ const MEASURED = [
 const NOT_CLAIMED = [
   "A Google review tap is not proof that a review was posted.",
   "We do not attribute a posted Google review to a specific feedback record unless it is synced back through your connected Google Business Profile.",
-  "The AI visibility check is a modeled estimate — not a live query of ChatGPT, Perplexity or Google AI.",
+  "The AI visibility check reads real ChatGPT, Perplexity and Gemini API answers; the consumer apps can answer differently, so it is a direction, not a ranking guarantee.",
   "Team roles and per-user permissions are not available in the current version.",
-  "US SMS A2P 10DLC registration, STOP suppression and US sales-tax handling are not fully implemented in-app.",
+  "US SMS A2P 10DLC Brand + Campaign registration happens in your Twilio account, not in-app; STOP/START suppression is handled in-app.",
+  "US sales tax is not calculated or collected in-app.",
   "Dynamic per-customer PDFs (for example bills or prescriptions) need an order/EHR integration.",
   "WhatsApp carousel templates need per-card media upload and are not available yet.",
 ];
@@ -101,7 +103,7 @@ export default function Page() {
       <MarketingHeader />
       <main className="flex-1 min-w-0 pt-16">
         <section className="mx-auto w-full max-w-5xl px-4 py-16 sm:px-6 sm:py-24">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
+          <p className="text-xs font-bold text-primary">
             The question every owner asks
           </p>
           <h1 className="speakable mt-4 text-balance text-3xl font-bold tracking-tight sm:text-5xl">
@@ -199,7 +201,7 @@ export default function Page() {
           <div className="mt-6 grid gap-3 sm:grid-cols-5">
             {["Customer visits", "Feedback starts", "Submissions", "Google review taps", "Synced Google reviews"].map((s, i) => (
               <div key={s} className="rounded-xl border border-border/60 bg-card p-4 text-center">
-                <div className="text-xs font-bold uppercase tracking-wider text-primary">Step {i + 1}</div>
+                <div className="text-xs font-bold text-primary">Step {i + 1}</div>
                 <div className="mt-1 text-sm font-semibold">{s}</div>
               </div>
             ))}
@@ -246,7 +248,7 @@ export default function Page() {
           <p className="mt-3 max-w-2xl text-muted-foreground">
             Traditional reputation suites often require quote-based sales, annual contracts and
             complex training. BeyondVyu is built for independent local businesses: transparent
-            monthly self-serve plans from $29 to $249/month, QR and link collection, multilingual
+            monthly self-serve plans from $79 to $449/month in the US (billed in CAD in Canada and GBP in the UK), QR and link collection, multilingual
             guidance, and no review gating.
           </p>
 
@@ -262,7 +264,7 @@ export default function Page() {
               <tbody>
                 <tr className="border-b border-border/40">
                   <td className="px-4 py-3 font-medium">Pricing</td>
-                  <td className="px-4 py-3 text-primary font-semibold">Free to $249/mo, no contract</td>
+                  <td className="px-4 py-3 text-primary font-semibold">Free to $449/mo, no contract</td>
                   <td className="px-4 py-3 text-muted-foreground">Quote-based / custom contracts, often annual lock-in</td>
                 </tr>
                 <tr className="border-b border-border/40">
@@ -299,8 +301,8 @@ export default function Page() {
               AI, data and trust
             </h2>
             <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-              AI is used to draft reminder talking points, reply suggestions, themes and the modeled
-              visibility estimate. The customer still owns the review. We do not send card data to AI
+              AI is used to draft reminder talking points, reply suggestions, themes and the AI
+              visibility check. The customer still owns the review. We do not send card data to AI
               providers, and we redact email addresses and phone numbers before AI requests by default.
             </p>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -443,10 +445,10 @@ export default function Page() {
             },
             {
               "@type": "Question",
-              name: "Is the AI visibility check a live query of ChatGPT, Perplexity or Google AI?",
+              name: "Does the AI visibility check ask ChatGPT, Perplexity and Gemini for real?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "No. It is a modeled estimate: one configured AI model simulates how each engine might answer common customer questions, using your business profile, feedback and synced reviews. Results vary by model and prompt and are not a live query of each AI engine.",
+                text: "Yes. We ask ChatGPT (OpenAI), Perplexity and Gemini the questions your customers ask, through their APIs with web search on, and read the real answers: whether you are named, who is named instead, and which sites the answers use. Each question is asked more than once because AI answers vary. The consumer apps can answer differently from the APIs, so treat the result as a direction and re-check monthly.",
               },
             },
             {
@@ -462,7 +464,7 @@ export default function Page() {
               name: "How much does BeyondVyu cost?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "There is a Free plan for one location. Paid US plans are $29/month Starter, $59/month Growth, $99/month Pro and $249/month Restaurant Group (up to 5 locations). India pricing is shown in INR at checkout. Plans are priced per location, not per seat.",
+                text: pricingFaqAnswer(),
               },
             },
           ],

@@ -67,7 +67,8 @@ export function SubscribeConfirmDialog({
 
   const activePlan = billing === "yearly" && yearlyPlan ? yearlyPlan : monthlyPlan;
   const currency = activePlan.currency || monthlyPlan.currency || "INR";
-  const isUSD = (currency || "").toUpperCase() === "USD";
+  // USD, CAD and GBP all go through international card checkout; INR shows GST.
+  const isIntl = (currency || "").toUpperCase() !== "INR";
   const activePaise = activePlan.price;
 
   const monthlyPaise = monthlyPlan.price;
@@ -91,7 +92,7 @@ export function SubscribeConfirmDialog({
         <div className="shrink-0 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-4 sm:px-6 pt-3 sm:pt-4 pb-2 sm:pb-3">
           <DialogHeader className="p-0">
             <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-              {isUSD ? (
+              {isIntl ? (
                 <CreditCard className="size-4 sm:size-5 text-primary" />
               ) : (
                 <IndianRupee className="size-4 sm:size-5 text-primary" />
@@ -185,7 +186,7 @@ export function SubscribeConfirmDialog({
                 )}
 
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  {isUSD ? <CreditCard className="size-3" /> : <IndianRupee className="size-3" />}
+                  {isIntl ? <CreditCard className="size-3" /> : <IndianRupee className="size-3" />}
                   Less than ~{formatPriceShort(perDay, currency)}/day
                 </div>
 
@@ -258,8 +259,8 @@ export function SubscribeConfirmDialog({
             Cancel from billing
           </span>
           <span className="flex items-center gap-1">
-            {isUSD ? <CreditCard className="size-2.5 sm:size-3" /> : <IndianRupee className="size-2.5 sm:size-3" />}
-            {isUSD ? "Secure checkout" : "Price incl. GST"}
+            {isIntl ? <CreditCard className="size-2.5 sm:size-3" /> : <IndianRupee className="size-2.5 sm:size-3" />}
+            {isIntl ? "Secure checkout" : "Price incl. GST"}
           </span>
           <span className="flex items-center gap-1">
             <svg className="size-2.5 sm:size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -288,7 +289,7 @@ export function SubscribeConfirmDialog({
             >
               {loading ? (
                 <Loader2 className="size-4 animate-spin" />
-              ) : isUSD ? (
+              ) : isIntl ? (
                 <CreditCard className="size-4" />
               ) : (
                 <IndianRupee className="size-4" />
