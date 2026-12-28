@@ -26,9 +26,9 @@ export function Hero() {
               data-hero-title
               className="speakable font-display text-[2.6rem] font-bold leading-[1.02] tracking-[-0.035em] text-white sm:text-[3.6rem] lg:text-[4.35rem]"
             >
-              More Google reviews from the guests you{" "}
+              See why guests are unhappy. Prove what you&apos;ve{" "}
               <span className="relative inline-block whitespace-nowrap">
-                already serve.
+                fixed.
                 <svg
                   data-hero-underline
                   aria-hidden="true"
@@ -53,8 +53,9 @@ export function Hero() {
               data-hero-fade
               className="speakable mt-7 max-w-[34rem] text-pretty text-[1.0625rem] leading-relaxed text-white/72 sm:text-lg"
             >
-              A code on every table and a text after the visit. Guests describe the visit in their own words and post
-              it themselves, and you see what keeps coming up, so you can fix it.
+              Collect feedback from every guest, identify recurring customer-experience problems, assign improvements
+              and track whether the same issues keep happening. Make it easier for guests to leave genuine public
+              reviews&mdash;without review gating.
             </p>
 
             <ul data-hero-fade className="mt-6 grid gap-2 text-[0.9375rem] text-white/80">

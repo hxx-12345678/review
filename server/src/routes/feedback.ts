@@ -14,6 +14,7 @@ import {
   triggerWhatsAppAutomations,
   upsertContactWithConsent,
 } from "../features/whatsapp/whatsapp.service";
+import { businessAccessWhere } from "../utils/business-access";
 
 const router = Router();
 
@@ -415,7 +416,7 @@ router.get("/business/:businessId", authRequired, async (req: AuthRequest, res: 
   try {
     const businessId = req.params.businessId as string;
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
     });
 
     if (!business) {

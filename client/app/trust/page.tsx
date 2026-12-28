@@ -366,7 +366,7 @@ export default function TrustPage() {
               "We do not claim that a Google review tap proves a review was posted.",
               "We do not claim that AI visibility results match what every person sees in the ChatGPT, Perplexity or Gemini apps, or that any action guarantees a recommendation.",
               "We do not claim India-only hosting; the current production database is in the United States.",
-              "We do not claim team roles or per-user permissions in the current version.",
+              "We do not claim custom roles, SSO or user-level audit exports: staff access is two fixed roles (manager and read-only viewer) per location, and billing, deletion, data export and connections stay with the owner.",
             ].map((item) => (
               <li key={item} className="flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />

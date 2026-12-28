@@ -290,3 +290,34 @@ export async function sendOwnerDigestEmail(
   }
   return { success: true };
 }
+
+export async function sendTeamInviteEmail(params: {
+  toEmail: string;
+  businessName: string;
+  role: "manager" | "viewer";
+  inviterName: string | null;
+  acceptUrl: string;
+}): Promise<SendEmailResult> {
+  const roleLine =
+    params.role === "manager"
+      ? "As a manager you can work on guest feedback, tasks, replies and review requests for this location."
+      : "As a viewer you can see this location's feedback, reviews and reports.";
+  const html = `
+    <div style="font-family: sans-serif; max-width: 560px;">
+      <h2>You're invited to ${escapeHtml(params.businessName)} on BEYONDVYU</h2>
+      <p>${escapeHtml(params.inviterName || "The location owner")} invited you to join <strong>${escapeHtml(params.businessName)}</strong> as a ${params.role}.</p>
+      <p>${roleLine}</p>
+      <a href="${escapeHtml(params.acceptUrl)}" style="display: inline-block; padding: 12px 24px; background: #0d9488; color: white; text-decoration: none; border-radius: 6px; font-weight: bold;">Accept invite</a>
+      <p style="margin-top: 24px; color: #666; font-size: 13px;">Sign in or create a free account with this email address to accept. The link expires in 7 days.</p>
+      <p style="color: #9ca3af; font-size: 12px;">If you weren't expecting this, you can ignore this email.</p>
+    </div>
+  `;
+  const result = await deliverEmail({
+    to: params.toEmail,
+    subject: `Join ${params.businessName} on BEYONDVYU`,
+    html,
+    tags: ["account", "team-invite"],
+  });
+  logDeliveryFailure("Team invite", result);
+  return result;
+}

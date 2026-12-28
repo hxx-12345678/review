@@ -18,16 +18,31 @@ The audit's central point is right. QR codes and AI drafting are commodities. Be
 - the resolution record;
 - per-location comparison.
 
-The hero subhead already says this ("you see what keeps coming up, so you can fix it"), but the headline still leads with "More Google reviews". Suggested test: keep the headline for SEO and add a second proof line, e.g. "See why guests are unhappy, and prove you fixed it." This needs an owner decision before going live.
+The hero subhead already says this ("you see what keeps coming up, so you can fix it"), but the headline still leads with "More Google reviews". Owner decision (28 Dec 2026): the hero headline is now "See why guests are unhappy. Prove what you've fixed." and the supporting copy uses the wording from the audit response. No retention or revenue numbers are claimed.
 
 ## 3. Still open (roadmap)
 
-**1. Team roles (location manager with access to only their locations).** This is the main blocker for restaurant groups. It needs:
-- a `BusinessMember` model (user, business, role: owner / manager / viewer);
-- invites;
-- every route that is currently owner-scoped checking membership.
-
-Effort: medium–large. Do it before selling Restaurant Group hard.
+**1. Team roles: built (second change, 28 Dec 2026).**
+- `BusinessMember` and `BusinessInvite` models; migration `20261228100000_business_team_roles`.
+- Roles per location:
+  - **owner**: everything.
+  - **manager**: feedback, tasks, replies, review requests, review-form settings and branding.
+  - **viewer**: read-only.
+- Owner-only:
+  - billing;
+  - creating or deleting a location;
+  - data export;
+  - Google, WhatsApp and SMS connections;
+  - the team itself;
+  - the business name, Google listing, location, country, contact details and alert email.
+- One helper (`server/src/utils/business-access.ts`) now scopes every business lookup, about 65 call sites. A member of location A cannot reach location B.
+- Staff AI use is billed to the owner's plan, not the staff member's own account.
+- Seats come from `SubscriptionPlan.teamSeats`, owner included: Free 1, Starter 2, Growth 5, Pro 15, Restaurant Group 20. They are counted per person across the owner's locations.
+- Invites:
+  - emailed, 7-day link with the token in the URL fragment;
+  - only the invited email address can accept.
+- Settings → Profile shows a Team card for owners and a "Your access" card for staff.
+- Not yet: custom roles, SSO, one invite covering several locations at once, a "leave location" button for staff, and opening WhatsApp to managers.
 
 **2. Other review platforms.** Each platform's rules decide whether we may ask:
 - **Yelp: do not add.** Yelp's guidelines tell businesses not to ask anyone for reviews, and Yelp can penalize businesses that do ([Search Engine Land](https://searchengineland.com/yelp-increasingly-cracking-review-solicitation-across-internet-286290), [BrightLocal platform guidelines](https://www.brightlocal.com/learn/review-management/dos-and-donts/review-platform-guidelines/)).
@@ -37,6 +52,8 @@ Effort: medium–large. Do it before selling Restaurant Group hard.
 - **Why it matters:** BrightLocal's 2026 survey reports consumers use an average of six review sites, and Google's share fell from 83% to 71% ([BrightLocal 2026](https://www.brightlocal.com/research/local-consumer-review-survey/), [PinMeTo summary](https://www.pinmeto.com/news/brightlocal-local-consumer-review-survey-2026/)).
 
 **3. Integrations for automatic after-visit texts.** POS and booking triggers need integrations. Until they exist, sell QR plus manual or CSV sends, and say so plainly. (The site already discloses this.)
+
+**Yelp check (P0): done.** No review request, button, template or automation points to Yelp. The word appears only where the AI-visibility check reads cited sources. The test `server/src/utils/no-solicited-yelp.test.ts` now fails the build if a Yelp mention appears anywhere else.
 
 **4. Messaging setup.** US SMS needs the customer's own provider plus A2P 10DLC registration; WhatsApp needs their own WABA and approved templates. Add a guided checklist in onboarding. The `sms-readiness` endpoint already exists and can drive it.
 

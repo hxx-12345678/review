@@ -4,8 +4,13 @@ import { createContext, useContext, useEffect, useState, useCallback } from "rea
 import { api, fetchWithRetry } from "./api";
 import { useAuth } from "./auth-context";
 
+export type BusinessRole = "owner" | "manager" | "viewer";
+
 interface Business {
   id: string;
+  /** The signed-in user's role on this location (owner, or invited staff). */
+  role?: BusinessRole;
+  userId?: string;
   name: string;
   slug: string;
   industry: string;
@@ -27,6 +32,10 @@ interface BusinessContextType {
   currentBusiness: Business | null;
   isLoading: boolean;
   businessLimit: number;
+  /** Locations this user owns (staff locations don't count against the plan). */
+  ownedCount: number;
+  /** The signed-in user's role on the current location. */
+  currentRole: BusinessRole;
   switchBusiness: (id: string) => void;
   refreshBusinesses: () => Promise<void>;
   canAddBusiness: boolean;
@@ -166,7 +175,9 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isLoading, businesses, currentBusiness]);
 
-  const canAddBusiness = businesses.length < businessLimit;
+  const ownedCount = businesses.filter((b) => (b.role ?? "owner") === "owner").length;
+  const canAddBusiness = ownedCount < businessLimit;
+  const currentRole: BusinessRole = currentBusiness?.role ?? "owner";
 
   return (
       <BusinessContext.Provider
@@ -175,6 +186,8 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
           currentBusiness,
           isLoading,
           businessLimit,
+          ownedCount,
+          currentRole,
           switchBusiness,
           refreshBusinesses,
           canAddBusiness,

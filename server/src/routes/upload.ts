@@ -6,6 +6,7 @@ import fs from "fs";
 import crypto from "crypto";
 import { authRequired, AuthRequest } from "../middleware/auth";
 import { prisma } from "../config/database";
+import { businessAccessWhere } from "../utils/business-access";
 
 const router = Router();
 
@@ -118,7 +119,7 @@ router.post(
       }
 
       const business = await prisma.business.findFirst({
-        where: { id: businessId as string, userId: req.userId! },
+        where: { id: businessId as string, ...businessAccessWhere(req.userId, "manager") },
         select: { id: true, logoUrl: true },
       });
       if (!business) {

@@ -4,6 +4,7 @@ import { prisma } from "../../config/database";
 import { getEnv } from "../../config/env";
 import { authRequired, AuthRequest } from "../../middleware/auth";
 import { parseStoredLocation, getDecryptedToken } from "../../services/google-business-api";
+import { businessAccessWhere } from "../../utils/business-access";
 
 const router = Router();
 
@@ -38,7 +39,7 @@ router.get("/reviews/:businessId", authRequired, async (req: AuthRequest, res: R
     const sort = qs(req.query.sort) || "newest";
 
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -71,7 +72,7 @@ router.post("/reviews/reply", authRequired, async (req: AuthRequest, res: Respon
     if (!review) return res.status(404).json({ error: "Review not found" });
 
     const business = await prisma.business.findFirst({
-      where: { id: review.businessId, userId: req.userId },
+      where: { id: review.businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -171,7 +172,7 @@ router.post("/reviews/bulk-reply", authRequired, async (req: AuthRequest, res: R
     }
 
     const business = await prisma.business.findFirst({
-      where: { id: reviews[0].businessId, userId: req.userId },
+      where: { id: reviews[0].businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -211,7 +212,7 @@ router.delete("/reviews/:reviewId", authRequired, async (req: AuthRequest, res: 
     if (!review) return res.status(404).json({ error: "Review not found" });
 
     const business = await prisma.business.findFirst({
-      where: { id: review.businessId, userId: req.userId },
+      where: { id: review.businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -254,7 +255,7 @@ router.post("/sync/:businessId", authRequired, async (req: AuthRequest, res: Res
     const businessId = req.params.businessId as string;
 
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -281,7 +282,7 @@ router.get("/stats/:businessId", authRequired, async (req: AuthRequest, res: Res
     const businessId = req.params.businessId as string;
 
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 

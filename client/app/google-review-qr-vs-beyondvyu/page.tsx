@@ -90,7 +90,7 @@ const NOT_CLAIMED = [
   "A Google review tap is not proof that a review was posted.",
   "We do not attribute a posted Google review to a specific feedback record unless it is synced back through your connected Google Business Profile.",
   "The AI visibility check reads real ChatGPT, Perplexity and Gemini API answers; the consumer apps can answer differently, so it is a direction, not a ranking guarantee.",
-  "Team roles and per-user permissions are not available in the current version.",
+  "Staff access is two fixed roles per location (manager and read-only viewer); there are no custom roles or SSO.",
   "US SMS A2P 10DLC Brand + Campaign registration happens in your Twilio account, not in-app; STOP/START suppression is handled in-app.",
   "US sales tax is not calculated or collected in-app.",
   "Dynamic per-customer PDFs (for example bills or prescriptions) need an order/EHR integration.",
@@ -456,7 +456,7 @@ export default function Page() {
               name: "Does BeyondVyu support team roles and permissions?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Not in the current version. One account manages its business locations. Team roles and per-user permissions are not implemented and are not sold as a current feature.",
+                text: "Yes, per location. The owner can invite a location manager or a read-only viewer to a specific location. Staff see only the locations they are invited to; billing, deletion and Google or WhatsApp connections stay with the owner. Team seats, owner included: Free 1, Starter 2, Growth 5, Pro 15 and Restaurant Group 20. There are no custom roles or SSO.",
               },
             },
             {

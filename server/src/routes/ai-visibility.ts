@@ -16,6 +16,7 @@ import {
   runLiveCheck,
   summarizeLive,
 } from "../integrations/ai-visibility/live";
+import { businessAccessWhere } from "../utils/business-access";
 
 const router = Router();
 
@@ -52,7 +53,7 @@ router.post("/visibility-check", authRequired, requireSubscription, aiBurstLimit
       questions: z.array(QuestionSchema).min(1).max(LIVE_MAX_QUESTIONS).optional(),
     });
     const body = schema.parse(req.body);
-    const business = await prisma.business.findFirst({ where: { id: body.businessId, userId: req.userId } });
+    const business = await prisma.business.findFirst({ where: { id: body.businessId, ...businessAccessWhere(req.userId, "manager") } });
     if (!business) return res.status(404).json({ error: "Business not found" });
     const businessId = business.id;
 
@@ -208,7 +209,7 @@ async function finishLiveCheck(input: {
 
 router.get("/visibility-check/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
   const businessId = req.params.businessId as string;
-  const business = await prisma.business.findFirst({ where: { id: businessId, userId: req.userId } });
+  const business = await prisma.business.findFirst({ where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") } });
   if (!business) return res.status(404).json({ error: "Business not found" });
   await markStale(businessId);
   const checks = await prisma.aiVisibilityCheck.findMany({ where: { businessId }, orderBy: { createdAt: "desc" }, take: 10 });
@@ -250,7 +251,7 @@ router.post("/visibility-check/:id/fix", authRequired, requireSubscription, aiBu
     const { fixIndex } = z.object({ fixIndex: z.number().min(0).max(10) }).parse(req.body);
     const check = await prisma.aiVisibilityCheck.findUnique({ where: { id } });
     if (!check) return res.status(404).json({ error: "Check not found" });
-    const business = await prisma.business.findFirst({ where: { id: check.businessId, userId: req.userId } });
+    const business = await prisma.business.findFirst({ where: { id: check.businessId, ...businessAccessWhere(req.userId, "manager") } });
     if (!business) return res.status(403).json({ error: "Unauthorized" });
     const cc = checkCreditLimit(req.subscription!, 1);
     if (!cc.allowed) return res.status(403).json({ error: "Insufficient credits", code: "INSUFFICIENT_CREDITS" });

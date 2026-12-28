@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch"
 import { Separator } from "@/components/ui/separator"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
+import { useBusiness } from "@/lib/business-context"
 import { useAuth } from "@/lib/auth-context"
 import {
   getCategoriesForIndustry,
@@ -1162,6 +1163,8 @@ export function SettingsForm({ business }: { business: any }) {
 }
 
 function GoogleAccountSection({ businessId }: { businessId: string }) {
+  const { currentRole } = useBusiness();
+  const isOwner = currentRole === "owner";
   const [status, setStatus] = useState<{ connected: boolean; googleAccountId: string | null; reviewCount: number; gbpReviewCount?: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -1246,17 +1249,21 @@ function GoogleAccountSection({ businessId }: { businessId: string }) {
                   <RefreshCw className={`size-4 ${syncing ? "animate-spin" : ""}`} />
                   {syncing ? "Syncing..." : "Sync Reviews"}
                 </Button>
-                <Button variant="destructive" size="sm" onClick={handleDisconnect} disabled={disconnecting}>
-                  <Trash2 className="size-4" />
-                  {disconnecting ? "Disconnecting..." : "Disconnect"}
-                </Button>
+                {isOwner && (
+                  <Button variant="destructive" size="sm" onClick={handleDisconnect} disabled={disconnecting}>
+                    <Trash2 className="size-4" />
+                    {disconnecting ? "Disconnecting..." : "Disconnect"}
+                  </Button>
+                )}
               </div>
             </div>
-          ) : (
+          ) : isOwner ? (
             <Button onClick={handleConnect} size="sm">
               <Globe className="size-4" />
               Connect Google Account
             </Button>
+          ) : (
+            <p className="text-xs text-muted-foreground">Only the location owner can connect a Google account.</p>
           )}
         </div>
       </div>

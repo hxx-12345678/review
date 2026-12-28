@@ -4,6 +4,7 @@ import { authRequired, AuthRequest } from "../middleware/auth";
 import { publicPlacesLimiter } from "../middleware/rate-limit";
 import { prisma } from "../config/database";
 import { inferBusinessType } from "../utils/business-type-inference";
+import { businessAccessWhere } from "../utils/business-access";
 
 const router = Router();
 
@@ -508,7 +509,7 @@ router.get("/review-gap", authRequired, async (req: AuthRequest, res: Response) 
   try {
     const businessId = (req.query.businessId as string) || "";
     if (!businessId) return res.status(400).json({ error: "businessId required" });
-    const business = await prisma.business.findFirst({ where: { id: businessId, userId: req.userId } });
+    const business = await prisma.business.findFirst({ where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") } });
     if (!business) return res.status(404).json({ error: "Business not found" });
     if (!business.googlePlaceId) return res.status(400).json({ error: "No Google Place ID — select your Google listing in onboarding or settings first", code: "NO_PLACE_ID" });
 

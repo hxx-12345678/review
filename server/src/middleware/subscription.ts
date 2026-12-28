@@ -5,6 +5,7 @@ import { getEnv } from "../config/env";
 import { priceForCredits } from "../utils/billing";
 import { ensureFreeSubscription, loadEntitledSubscription, resetMonthlyCreditsIfDue } from "../services/subscriptions";
 import { sendTopUpLinkEmail } from "../services/email";
+import { businessAccessWhere } from "../utils/business-access";
 
 export interface SubscriptionInfo {
   id: string;
@@ -27,6 +28,30 @@ declare module "express" {
   }
 }
 
+function requestBusinessId(req: AuthRequest): string | null {
+  const candidates = [req.params?.businessId, req.body?.businessId, req.query?.businessId];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.length > 0 && c.length <= 64) return c;
+  }
+  return null;
+}
+
+/**
+ * The account whose subscription pays for this request: the owner of the
+ * business named in the request when the caller is staff on it, otherwise the
+ * caller. A business the caller cannot see never changes who pays.
+ */
+export async function billingUserIdFor(req: AuthRequest): Promise<string> {
+  const userId = req.userId!;
+  const businessId = requestBusinessId(req);
+  if (!businessId) return userId;
+  const business = await prisma.business.findFirst({
+    where: { id: businessId, ...businessAccessWhere(userId, "viewer") },
+    select: { userId: true },
+  });
+  return business?.userId ?? userId;
+}
+
 /**
  * Load the subscription that currently grants entitlements. Only statuses in
  * ENTITLED_STATUSES count — a `created` row (checkout started, not paid) must
@@ -34,8 +59,10 @@ declare module "express" {
  */
 export async function requireSubscription(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const userId = req.userId;
-    if (!userId) return res.status(401).json({ error: "Authentication required" });
+    if (!req.userId) return res.status(401).json({ error: "Authentication required" });
+    // Staff work on the owner's plan: credits for a location are always the
+    // owner's, never the invited manager's own (usually Free) account.
+    const userId = await billingUserIdFor(req);
 
     let sub = await loadEntitledSubscription(userId);
 

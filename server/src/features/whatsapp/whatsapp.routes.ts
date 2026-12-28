@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "../../config/database";
 import { getEnv } from "../../config/env";
 import { authRequired, AuthRequest } from "../../middleware/auth";
+import { businessAccessWhere } from "../../utils/business-access";
 import { generateReplyLimiter, publicWhatsAppLimiter, whatsAppImportLimiter } from "../../middleware/rate-limit";
 import { checkCreditLimit, consumeCredits, requireSubscription } from "../../middleware/subscription";
 import { MetaApiError, getWhatsAppPlatformConfig } from "./whatsapp.meta";
@@ -365,6 +366,14 @@ async function assertBusiness(businessId: string, userId?: string) {
     select: { id: true, name: true, country: true },
   });
   if (!business) {
+    // WhatsApp holds provider credentials and consent records, so it stays
+    // owner-only. Tell invited staff why instead of a bare 404.
+    const staff = await prisma.business.count({
+      where: { id: businessId, ...businessAccessWhere(userId, "viewer") },
+    });
+    if (staff) {
+      throw new WhatsAppServiceError("WhatsApp is managed by the location owner.", 403, "OWNER_ONLY");
+    }
     throw new WhatsAppServiceError("Business not found.", 404, "BUSINESS_NOT_FOUND");
   }
   return business;

@@ -67,6 +67,7 @@ model User {
   activityLogs  ActivityLog[]
   subscriptions Subscription[]
   consents      Consent[]
+  memberships   BusinessMember[]
 }
 
 model Consent {
@@ -164,6 +165,49 @@ model Business {
   instagramMentions       InstagramMention[]
   crossPlatformMessages   CrossPlatformMessage[]
   aiVisibilityChecks      AiVisibilityCheck[]
+  members                 BusinessMember[]
+  invites                 BusinessInvite[]
+}
+
+/// Staff access to one location. The Business.userId owner is never a member
+/// row: ownership (billing, deletion, connections, team) stays with that user.
+enum BusinessMemberRole {
+  MANAGER // runs the location: feedback, tasks, replies, review requests, review-form settings
+  VIEWER // read-only: dashboards, feedback, reviews, reports
+}
+
+model BusinessMember {
+  id          String             @id @default(cuid())
+  businessId  String
+  userId      String
+  role        BusinessMemberRole @default(VIEWER)
+  invitedById String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+  @@index([userId])
+}
+
+model BusinessInvite {
+  id          String             @id @default(cuid())
+  businessId  String
+  email       String
+  role        BusinessMemberRole @default(VIEWER)
+  tokenHash   String             @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime           @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@index([email])
 }
 
 model QrCode {

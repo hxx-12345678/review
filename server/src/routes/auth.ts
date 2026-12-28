@@ -8,6 +8,7 @@ import { prisma } from "../config/database";
 import { getEnv } from "../config/env";
 import { authRequired, AuthRequest } from "../middleware/auth";
 import { authLimiter } from "../middleware/rate-limit";
+import { businessAccessWhere, resolveRole } from "../utils/business-access";
 import { sendPasswordResetEmail, sendWelcomeEmail } from "../services/email";
 
 const signToken = (payload: object, secret: string, expiresIn: string): string => {
@@ -529,10 +530,14 @@ router.get("/me", authRequired, async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: "User not found" });
     }
 
-    const businesses = await prisma.business.findMany({
-      where: { userId: req.userId },
-      select: { id: true, name: true, slug: true, industry: true },
+    const rows = await prisma.business.findMany({
+      where: businessAccessWhere(req.userId, "viewer"),
+      select: {
+        id: true, name: true, slug: true, industry: true, userId: true,
+        members: { where: { userId: req.userId }, select: { userId: true, role: true } },
+      },
     });
+    const businesses = rows.map(({ userId, members, ...b }) => ({ ...b, role: resolveRole(req.userId, { userId, members }) }));
 
     res.json({ user, businesses });
   } catch (err) {

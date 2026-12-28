@@ -41,7 +41,7 @@ const FAQS = [
   },
   {
     q: "Does it work for multiple locations?",
-    a: "Yes, within your plan limit: Growth covers up to 3 locations, Pro up to 10, and Restaurant Group up to 15 locations with 3x Pro's AI credits. Each location has its own QR, dashboard and digest, and you can switch between them. Team roles and per-user permissions are not available in the current version — one account manages its locations.",
+    a: "Yes, within your plan limit: Growth covers up to 3 locations, Pro up to 10, and Restaurant Group up to 15 locations with 3x Pro's AI credits. Each location has its own QR, dashboard and digest, and you can switch between them. The owner can invite a location manager or a read-only viewer to a specific location. Staff see only the locations they are invited to; billing, deletion and Google or WhatsApp connections stay with the owner.",
   },
 ]
 

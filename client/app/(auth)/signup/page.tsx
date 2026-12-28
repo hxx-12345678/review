@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
+import { hasPendingInvite } from "@/lib/pending-invite";
 import { Logo } from "@/components/logo";
 import { DataConsentCheckboxes } from "@/components/consent/data-consent-checkboxes";
 import { saveConsentsToServer } from "@/lib/consent";
@@ -67,7 +68,7 @@ export default function SignupPage() {
           { type: "marketing", granted: consentState.marketing, context: "signup" },
         ]);
       }
-      router.push("/onboarding");
+      router.push(hasPendingInvite() ? "/team/accept" : "/onboarding");
     } catch (err: any) {
       setError(err.message || "Signup failed");
     } finally {

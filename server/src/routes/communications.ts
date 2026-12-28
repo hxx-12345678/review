@@ -12,6 +12,7 @@ import {
 } from "../features/whatsapp/whatsapp.service";
 import { toCountryCode } from "../utils/regions";
 import { countSmsOptOuts } from "../services/sms-optout";
+import { businessAccessWhere } from "../utils/business-access";
 
 const whatsappReportSchema = z.object({
   businessId: z.string().min(1),
@@ -93,7 +94,7 @@ router.post("/send-email", authRequired, async (req: AuthRequest, res: Response)
     const data = sendEmailSchema.parse(req.body);
 
     const business = await prisma.business.findFirst({
-      where: { id: data.businessId, userId: req.userId },
+      where: { id: data.businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
@@ -117,7 +118,7 @@ router.post("/send-sms", authRequired, async (req: AuthRequest, res: Response) =
     const data = sendSmsSchema.parse(req.body);
 
     const business = await prisma.business.findFirst({
-      where: { id: data.businessId, userId: req.userId },
+      where: { id: data.businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
@@ -146,7 +147,7 @@ router.get("/sms-readiness", authRequired, async (req: AuthRequest, res: Respons
   try {
     const businessId = String(req.query.businessId ?? "");
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
       select: { country: true },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
@@ -178,7 +179,7 @@ router.get("/sms-readiness", authRequired, async (req: AuthRequest, res: Respons
 router.get("/whatsapp-report/:businessId", authRequired, async (req: AuthRequest, res: Response) => {
   try {
     const businessId = req.params.businessId as string;
-    const business = await prisma.business.findFirst({ where: { id: businessId, userId: req.userId } });
+    const business = await prisma.business.findFirst({ where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") } });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
     const last = await prisma.activityLog.findFirst({
@@ -211,7 +212,7 @@ router.post("/whatsapp-report", authRequired, async (req: AuthRequest, res: Resp
     const data = whatsappReportSchema.parse(req.body);
 
     const business = await prisma.business.findFirst({
-      where: { id: data.businessId, userId: req.userId },
+      where: { id: data.businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });

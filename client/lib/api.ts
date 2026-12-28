@@ -284,6 +284,39 @@ export const api = {
       return request<{ matches: { business: any; matchType: string; confidence: number; isOwnBusiness: boolean }[] }>(`/businesses/check-duplicate?${qs.toString()}`);
     },
   },
+  team: {
+    get: (businessId: string) =>
+      request<{
+        business: { id: string; name: string };
+        owner: { id: string; email: string; name: string | null } | null;
+        members: { id: string; role: "manager" | "viewer"; user: { id: string; email: string; name: string | null }; createdAt: string }[];
+        invites: { id: string; email: string; role: "manager" | "viewer"; expiresAt: string; createdAt: string }[];
+        seats: { total: number; used: number; available: number };
+      }>(`/team/${businessId}`),
+    invite: (businessId: string, data: { email: string; role: "manager" | "viewer" }) =>
+      request<{ invite: { id: string; email: string; role: string }; emailed: boolean; acceptUrl: string }>(`/team/${businessId}/invites`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    revokeInvite: (businessId: string, inviteId: string) =>
+      request<{ ok: boolean }>(`/team/${businessId}/invites/${inviteId}`, { method: "DELETE" }),
+    setRole: (businessId: string, memberId: string, role: "manager" | "viewer") =>
+      request<{ ok: boolean }>(`/team/${businessId}/members/${memberId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      }),
+    removeMember: (businessId: string, memberId: string) =>
+      request<{ ok: boolean }>(`/team/${businessId}/members/${memberId}`, { method: "DELETE" }),
+    previewInvite: (token: string) =>
+      request<{ status: "pending" | "accepted" | "revoked" | "expired" | "invalid"; businessName: string; role: "manager" | "viewer"; email: string }>(
+        `/team/invites/preview?token=${encodeURIComponent(token)}`,
+      ),
+    acceptInvite: (token: string) =>
+      request<{ ok: boolean; business: { id: string; name: string }; role: string }>("/team/invites/accept", {
+        method: "POST",
+        body: JSON.stringify({ token }),
+      }),
+  },
   feedback: {
     submit: (data: {
       businessSlug: string;

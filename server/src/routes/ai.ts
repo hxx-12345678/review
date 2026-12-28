@@ -40,6 +40,7 @@ import {
 import { REVIEW_INDUSTRY_LABELS } from "../utils/business-type-inference";
 import type { ReviewInput } from "../utils/gemini";
 import { loadEntitledSubscription, resetMonthlyCreditsIfDue } from "../services/subscriptions";
+import { businessAccessWhere } from "../utils/business-access";
 
 const router = Router();
 
@@ -113,7 +114,7 @@ router.post("/generate-reply", authRequired, requireSubscription, aiBurstLimiter
     }
 
     const business = await prisma.business.findFirst({
-      where: { id: data.businessId, userId: req.userId },
+      where: { id: data.businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
@@ -251,7 +252,7 @@ router.post(
       }
 
       const business = await prisma.business.findFirst({
-        where: { id: data.businessId, userId: req.userId },
+        where: { id: data.businessId, ...businessAccessWhere(req.userId, "manager") },
       });
       if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -657,7 +658,7 @@ router.get("/insights/:businessId", authRequired, requireSubscription, aiBurstLi
     }
 
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId },
+      where: { id: businessId, ...businessAccessWhere(userId, "viewer") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
@@ -780,12 +781,12 @@ router.patch("/:replyId", authRequired, async (req: AuthRequest, res: Response) 
       return res.status(404).json({ error: "Reply not found" });
     }
 
-    const business = await prisma.business.findUnique({
-      where: { id: reply.businessId },
+    const business = await prisma.business.findFirst({
+      where: { id: reply.businessId, ...businessAccessWhere(req.userId, "manager") },
       select: { userId: true },
     });
 
-    if (!business || business.userId !== req.userId) {
+    if (!business) {
       return res.status(403).json({ error: "Unauthorized" });
     }
 

@@ -14,7 +14,7 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 
 export function BusinessSwitcher() {
-  const { businesses, currentBusiness, switchBusiness, canAddBusiness, businessLimit } = useBusiness()
+  const { businesses, currentBusiness, switchBusiness, canAddBusiness, businessLimit, ownedCount } = useBusiness()
   const router = useRouter()
   const [addDialogOpen, setAddDialogOpen] = useState(false)
 
@@ -31,6 +31,9 @@ export function BusinessSwitcher() {
             <DropdownMenuItem key={biz.id} onSelect={() => switchBusiness(biz.id)}>
               <Building2 className="size-4 mr-2 text-muted-foreground" />
               <span className="flex-1 truncate">{biz.name}</span>
+              {biz.role && biz.role !== "owner" && (
+                <span className="mr-1 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">{biz.role}</span>
+              )}
               {biz.id === currentBusiness?.id && (
                 <Check className="size-4 text-primary" />
               )}
@@ -45,7 +48,7 @@ export function BusinessSwitcher() {
             }
           }}>
             <Plus className="size-4 mr-2 text-muted-foreground" />
-            {canAddBusiness ? "Add business" : `Upgrade (${businesses.length}/${businessLimit} used)`}
+            {canAddBusiness ? "Add business" : `Upgrade (${ownedCount}/${businessLimit} used)`}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

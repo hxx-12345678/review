@@ -187,7 +187,7 @@ export default function Page() {
               name: "Does BEYONDVYU support multiple business locations?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes, within the plan limit: Growth covers up to 3 locations, Pro up to 10, and Restaurant Group up to 15 locations with 3x Pro's AI credits. Each location has its own QR, dashboard and digest. Team roles and per-user permissions are not available in the current version — one account manages its locations.",
+                text: "Yes, within the plan limit: Growth covers up to 3 locations, Pro up to 10, and Restaurant Group up to 15 locations with 3x Pro's AI credits. Each location has its own QR, dashboard and digest. The owner can invite a location manager or a read-only viewer to a specific location. Staff see only the locations they are invited to; billing, deletion and Google or WhatsApp connections stay with the owner.",
               },
             },
             {

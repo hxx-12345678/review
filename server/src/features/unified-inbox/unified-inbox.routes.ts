@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import { z } from "zod";
 import { prisma } from "../../config/database";
 import { authRequired, AuthRequest } from "../../middleware/auth";
+import { businessAccessWhere } from "../../utils/business-access";
 
 const router = Router();
 
@@ -17,7 +18,7 @@ router.get("/messages/:businessId", authRequired, async (req: AuthRequest, res: 
     const status = req.query.status as string | undefined;
 
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
@@ -45,7 +46,7 @@ router.get("/conversations/:businessId", authRequired, async (req: AuthRequest, 
     const businessId = req.params.businessId as string;
 
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
@@ -102,7 +103,7 @@ router.post("/reply", authRequired, async (req: AuthRequest, res: Response) => {
     }
 
     const business = await prisma.business.findFirst({
-      where: { id: message.businessId, userId: req.userId },
+      where: { id: message.businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
@@ -158,7 +159,7 @@ router.get("/stats/:businessId", authRequired, async (req: AuthRequest, res: Res
   try {
     const businessId = req.params.businessId as string;
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 

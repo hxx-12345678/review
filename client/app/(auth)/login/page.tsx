@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
+import { hasPendingInvite } from "@/lib/pending-invite";
 import { Logo } from "@/components/logo";
 
 export default function LoginPage() {
@@ -43,7 +44,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(email, password);
-      router.push("/dashboard");
+      router.push(hasPendingInvite() ? "/team/accept" : "/dashboard");
     } catch (err: any) {
       setError(err.message || "Login failed");
     } finally {

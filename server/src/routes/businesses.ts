@@ -10,6 +10,7 @@ import {
   sanitizeEnabledCategories,
 } from "../utils/review-options";
 import { BILLING_CURRENCIES, COUNTRY_CODES, billingCurrency, inferCountryFromLocation, toCountryCode, type BillingCurrency, type CountryCode } from "../utils/regions";
+import { businessAccessWhere, ownerOnlyFieldsIn, resolveRole } from "../utils/business-access";
 
 const router = Router();
 
@@ -108,15 +109,19 @@ function extractImageUrl(url: string): string | null {
 
 router.get("/", authRequired, async (req: AuthRequest, res: Response) => {
   try {
-    const businesses = await prisma.business.findMany({
-      where: { userId: req.userId },
+    // Owned locations plus the ones this user was invited to as staff. Each
+    // row carries the caller's role so the dashboard can hide owner-only UI.
+    const rows = await prisma.business.findMany({
+      where: businessAccessWhere(req.userId, "viewer"),
       include: {
         _count: {
           select: { feedback: true, qrCodes: true, reviewClicks: true },
         },
+        members: { where: { userId: req.userId }, select: { userId: true, role: true } },
       },
       orderBy: { createdAt: "desc" },
     });
+    const businesses = rows.map(({ members, ...b }) => ({ ...b, role: resolveRole(req.userId, { userId: b.userId, members }) }));
     res.json({ businesses });
   } catch (err) {
     console.error("Get businesses error:", err);
@@ -180,7 +185,7 @@ router.get("/:id/export", authRequired, async (req: AuthRequest, res: Response) 
   try {
     const businessId = req.params.id as string;
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "owner") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
@@ -237,11 +242,12 @@ router.get("/:id", authRequired, async (req: AuthRequest, res: Response) => {
   try {
     const businessId = req.params.id as string;
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
       include: {
         _count: {
           select: { feedback: true, qrCodes: true, reviewClicks: true },
         },
+        members: { where: { userId: req.userId }, select: { userId: true, role: true } },
       },
     });
 
@@ -249,7 +255,8 @@ router.get("/:id", authRequired, async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: "Business not found" });
     }
 
-    res.json({ business });
+    const { members, ...rest } = business;
+    res.json({ business: { ...rest, role: resolveRole(req.userId, { userId: business.userId, members }) } });
   } catch (err) {
     console.error("Get business error:", err);
     res.status(500).json({ error: "Internal server error" });
@@ -396,11 +403,24 @@ router.patch("/:id", authRequired, async (req: AuthRequest, res: Response) => {
     }
 
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "manager") },
     });
 
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
+    }
+
+    // Managers may tune the review form, templates and branding, but not
+    // repoint the listing, country, contact details or owner alerts.
+    if (business.userId !== req.userId) {
+      const blocked = ownerOnlyFieldsIn(cleaned, business as unknown as Record<string, unknown>);
+      if (blocked.length > 0) {
+        return res.status(403).json({
+          error: "Only the location owner can change these settings.",
+          code: "OWNER_ONLY_FIELDS",
+          fields: blocked,
+        });
+      }
     }
 
     // Review-option config is industry-scoped: drop IDs from another industry,
@@ -466,7 +486,7 @@ router.delete("/:id", authRequired, async (req: AuthRequest, res: Response) => {
   try {
     const businessId = req.params.id as string;
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "owner") },
     });
 
     if (!business) {

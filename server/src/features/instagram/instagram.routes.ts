@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../../config/database";
 import { getEnv } from "../../config/env";
 import { authRequired, AuthRequest } from "../../middleware/auth";
+import { businessAccessWhere } from "../../utils/business-access";
 
 const router = Router();
 
@@ -84,7 +85,7 @@ router.get("/sync/:businessId", authRequired, async (req: AuthRequest, res: Resp
     const businessId = req.params.businessId as string;
 
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -148,7 +149,7 @@ router.get("/mentions/:businessId", authRequired, async (req: AuthRequest, res: 
     const replied = qs(req.query.replied);
 
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -179,7 +180,7 @@ router.post("/reply", authRequired, async (req: AuthRequest, res: Response) => {
     if (!mention) return res.status(404).json({ error: "Mention not found" });
 
     const business = await prisma.business.findFirst({
-      where: { id: mention.businessId, userId: req.userId },
+      where: { id: mention.businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -217,7 +218,7 @@ router.get("/stats/:businessId", authRequired, async (req: AuthRequest, res: Res
   try {
     const businessId = req.params.businessId as string;
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 

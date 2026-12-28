@@ -5,6 +5,7 @@ import { getEnv } from "../../config/env";
 import { authRequired, AuthRequest } from "../../middleware/auth";
 import { sendReviewRequestByEmail, sendReviewRequestText } from "../../services/review-request-send";
 import { sendWhatsAppReviewFlow } from "../whatsapp-flows/whatsapp-flows.service";
+import { businessAccessWhere } from "../../utils/business-access";
 
 const router = Router();
 
@@ -37,7 +38,7 @@ router.post("/send", authRequired, async (req: AuthRequest, res: Response) => {
     const data = sendMultiSchema.parse(req.body);
 
     const business = await prisma.business.findFirst({
-      where: { id: data.businessId, userId: req.userId },
+      where: { id: data.businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -140,7 +141,7 @@ router.post("/send-sequential", authRequired, async (req: AuthRequest, res: Resp
     const data = sendSequentialSchema.parse(req.body);
 
     const business = await prisma.business.findFirst({
-      where: { id: data.businessId, userId: req.userId },
+      where: { id: data.businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 
@@ -175,7 +176,7 @@ router.get("/logs/:businessId", authRequired, async (req: AuthRequest, res: Resp
   try {
     const businessId = req.params.businessId as string;
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });
 

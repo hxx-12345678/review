@@ -9,6 +9,7 @@ import {
   summarizeRatings,
   type ReviewRequestRow,
 } from "../features/reputation/reputation-metrics";
+import { businessAccessWhere } from "../utils/business-access";
 
 const router = Router();
 
@@ -42,7 +43,7 @@ router.get("/overview/:businessId", authRequired, async (req: AuthRequest, res: 
     const windowStart = new Date(now.getTime() - windowDays * 86400000);
 
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
       select: { id: true, name: true, slug: true, location: true, industry: true, website: true },
     });
     if (!business) return res.status(404).json({ error: "Business not found" });

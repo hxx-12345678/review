@@ -7,6 +7,7 @@ import { ShieldCheck, ExternalLink, LogOut, Building2, Plus, Trash2, Pencil, Arr
 import { SettingsForm } from "@/components/dashboard/settings-form"
 import { PrivacyConsentCard } from "@/components/dashboard/privacy-consent-card"
 import { WhatsAppReportCard } from "@/components/dashboard/whatsapp-report-card"
+import { TeamCard } from "@/components/dashboard/team-card"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -25,7 +26,7 @@ import { toast } from "sonner"
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
-  const { currentBusiness, businesses, businessLimit, refreshBusinesses, isLoading } = useBusiness();
+  const { currentBusiness, businesses, businessLimit, ownedCount, currentRole, refreshBusinesses, isLoading } = useBusiness();
   const router = useRouter();
 
   const [tab, setTab] = useState("profile");
@@ -157,31 +158,32 @@ export default function SettingsPage() {
             {currentBusiness && <SettingsForm business={currentBusiness} />}
             {currentBusiness && <WhatsAppReportCard businessId={currentBusiness.id} />}
             <PrivacyConsentCard />
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <ShieldCheck className="size-4" />
-                  Account access
-                </CardTitle>
-                <CardDescription>Who can sign in to this account today.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm text-muted-foreground">
-                <p>
-                  <span className="font-medium text-foreground">One owner login</span> covers every location on this
-                  account{user?.email ? <> ({user.email})</> : null}. There are no separate manager or staff logins and
-                  no per-user permissions yet, so anyone who needs the dashboard has to use this account.
-                </p>
-                <p>
-                  If a location manager only needs the review link or the QR code, share those instead of the login —
-                  the customer flow and the printed QR never expose your dashboard.
-                </p>
-              </CardContent>
-            </Card>
+{currentBusiness && currentRole === "owner" ? (
+              <TeamCard businessId={currentBusiness.id} businessName={currentBusiness.name} />
+            ) : currentBusiness ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <ShieldCheck className="size-4" />
+                    Your access
+                  </CardTitle>
+                  <CardDescription>
+                    You are a <span className="font-medium capitalize text-foreground">{currentRole}</span> on {currentBusiness.name}.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="text-sm text-muted-foreground">
+                  {currentRole === "manager"
+                    ? "You can work on feedback, tasks, replies, review requests and the review form. The owner controls the business name, Google listing, location, contact details, billing and connections."
+                    : "You have read-only access to this location. Ask the owner if you need to make changes."}
+                </CardContent>
+              </Card>
+            ) : null}
           </TabsContent>
 
           <TabsContent value="businesses" className="mt-6">
             <BusinessList
               businesses={businesses}
+              ownedCount={ownedCount}
               businessLimit={businessLimit}
               currentBusinessId={currentBusiness?.id}
               onDelete={(biz) => setDeleteDialog(biz)}
@@ -189,7 +191,7 @@ export default function SettingsPage() {
               onExport={handleExport}
               exportingId={exportingId}
               onAdd={() => {
-                if (businesses.length < businessLimit) {
+                if (ownedCount < businessLimit) {
                   setAddDialogOpen(true);
                 } else {
                   router.push("/dashboard/billing");
@@ -202,7 +204,7 @@ export default function SettingsPage() {
             <BillingSummary
               subscription={subscription}
               businessLimit={businessLimit}
-              businessesCount={businesses.length}
+              businessesCount={ownedCount}
               onViewBilling={() => router.push("/dashboard/billing")}
             />
           </TabsContent>
@@ -247,6 +249,7 @@ export default function SettingsPage() {
 
 function BusinessList({
   businesses,
+  ownedCount,
   businessLimit,
   currentBusinessId,
   onDelete,
@@ -256,6 +259,7 @@ function BusinessList({
   exportingId,
 }: {
   businesses: any[];
+  ownedCount: number;
   businessLimit: number;
   currentBusinessId?: string;
   onDelete: (biz: any) => void;
@@ -270,10 +274,10 @@ function BusinessList({
         <div>
           <h3 className="text-lg font-semibold">My Businesses</h3>
           <p className="text-sm text-muted-foreground">
-            {businesses.length} of {businessLimit} businesses used
+            {ownedCount} of {businessLimit} businesses used
           </p>
         </div>
-        {businesses.length >= businessLimit ? (
+        {ownedCount >= businessLimit ? (
           <Button onClick={onAdd} size="sm" variant="outline">
             <ArrowUpCircle className="size-4 mr-1.5" />
             Upgrade to add more
@@ -290,7 +294,7 @@ function BusinessList({
       <div className="h-2 w-full rounded-full bg-secondary">
         <div
           className="h-2 rounded-full bg-primary transition-all"
-          style={{ width: `${Math.min((businesses.length / businessLimit) * 100, 100)}%` }}
+          style={{ width: `${Math.min((ownedCount / businessLimit) * 100, 100)}%` }}
         />
       </div>
 
@@ -313,6 +317,9 @@ function BusinessList({
                     {biz.id === currentBusinessId && (
                       <span className="text-[10px] font-medium text-primary bg-primary/10 px-1.5 py-0.5 rounded">Active</span>
                     )}
+                    {biz.role && biz.role !== "owner" && (
+                      <span className="text-[10px] font-medium capitalize text-muted-foreground bg-muted px-1.5 py-0.5 rounded">{biz.role}</span>
+                    )}
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {getIndustryLabel(biz.industry)} {biz.location ? `· ${biz.location}` : ""}
@@ -323,7 +330,7 @@ function BusinessList({
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-1">
+                {(biz.role ?? "owner") === "owner" && <div className="flex items-center gap-1">
                   <Button
                     variant="ghost"
                     size="icon-xs"
@@ -341,13 +348,13 @@ function BusinessList({
                     variant="ghost"
                     size="icon-xs"
                     onClick={() => onDelete(biz)}
-                    disabled={businesses.length <= 1}
+                    disabled={ownedCount <= 1}
                     aria-label="Delete business"
                     className="text-destructive hover:text-destructive"
                   >
                     <Trash2 className="size-4" />
                   </Button>
-                </div>
+                </div>}
               </div>
             </Card>
           ))}

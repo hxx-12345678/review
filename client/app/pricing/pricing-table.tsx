@@ -635,7 +635,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
           {[
             {
               q: "Do I pay per user?",
-              a: "No. Plans are priced by business location and included AI credits, never per user. Team roles and per-user permissions are not available yet: one owner account manages all of its locations.",
+              a: "No. Plans are priced by business location and included AI credits, never per user. Team seats, owner included: Free 1, Starter 2, Growth 5, Pro 15 and Restaurant Group 20. Each person is a manager or a read-only viewer on the locations you choose.",
             },
             {
               q: "What happens when my AI credits run out?",

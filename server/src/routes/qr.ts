@@ -5,6 +5,7 @@ import { prisma } from "../config/database";
 import { authRequired, AuthRequest } from "../middleware/auth";
 import { getEnv } from "../config/env";
 import { normalizeTouchpoint, touchpointLabel } from "../utils/review-touchpoints";
+import { businessAccessWhere } from "../utils/business-access";
 
 const router = Router();
 
@@ -19,7 +20,7 @@ router.get("/:businessId", authRequired, async (req: AuthRequest, res: Response)
   try {
     const businessId = req.params.businessId as string;
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "viewer") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
@@ -41,7 +42,7 @@ router.post("/generate/:businessId", authRequired, async (req: AuthRequest, res:
   try {
     const businessId = req.params.businessId as string;
     const business = await prisma.business.findFirst({
-      where: { id: businessId, userId: req.userId },
+      where: { id: businessId, ...businessAccessWhere(req.userId, "manager") },
     });
     if (!business) {
       return res.status(404).json({ error: "Business not found" });
