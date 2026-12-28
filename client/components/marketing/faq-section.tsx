@@ -25,7 +25,7 @@ const FAQS = [
   },
   {
     q: "Which languages does the customer flow support?",
-    a: "US businesses offer English and Spanish. India offers 11 language options: English, Spanish, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada. AI drafts follow the selected language. Native-language UI and keyword analytics coverage vary by language, so test the exact language journeys you plan to use before a sales demo.",
+    a: "US businesses offer English and Spanish; Canadian businesses offer English and French. India offers 11 language options: English, Spanish, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada. AI drafts follow the selected language. Native-language UI and keyword analytics coverage vary by language, so test the exact language journeys you plan to use before a sales demo.",
   },
   {
     q: "How does the weekly review intelligence digest work?",
@@ -41,7 +41,7 @@ const FAQS = [
   },
   {
     q: "Does it work for multiple locations?",
-    a: "Yes, within your plan limit: Growth covers up to 3 locations, Pro up to 10, and Restaurant Group up to 5 restaurant locations. Each location has its own QR, dashboard and digest, and you can switch between them. Team roles and per-user permissions are not available in the current version — one account manages its locations.",
+    a: "Yes, within your plan limit: Growth covers up to 3 locations, Pro up to 10, and Restaurant Group up to 15 locations with 3x Pro's AI credits. Each location has its own QR, dashboard and digest, and you can switch between them. Team roles and per-user permissions are not available in the current version — one account manages its locations.",
   },
 ]
 

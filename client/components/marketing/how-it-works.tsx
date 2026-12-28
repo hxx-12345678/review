@@ -10,7 +10,7 @@ const STEPS = [
   {
     icon: MessageSquareText,
     title: "Guide them in their language",
-    body: "English and Spanish in the US; 11 options in India. Every guest sees the same path, whatever their rating. No gating.",
+    body: "English and Spanish in the US, English and French in Canada, 11 options in India. Every guest sees the same path, whatever their rating. No gating.",
   },
   {
     icon: Star,

@@ -13,7 +13,7 @@ The reputation workspace helps a business collect genuine customer feedback, und
 Current capabilities:
 - QR, link and WhatsApp feedback journeys.
 - Industry-specific question sets for dental, automotive, salon/spa, healthcare, hospitality, cafe, restaurant, retail, electronics repair and home services.
-- Customer-selected language. US businesses offer English and Spanish. India offers 11 language options: English, Spanish, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada. Native-language UI and keyword coverage vary, so the exact journey should be tested.
+- Customer-selected language. US businesses offer English and Spanish; Canadian businesses offer English and French. India offers 11 language options: English, Spanish, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada. Native-language UI and keyword coverage vary, so the exact journey should be tested.
 - Same direct Google review path for every customer. No review gating, no selective routing, no incentives, no staff-name prompts.
 - Feedback inbox with ratings, comments, customer context and status.
 - Journey analytics across QR, link, SMS, email and WhatsApp where connected.
@@ -56,7 +56,7 @@ The US price list is the anchor. Canada and the UK pay the US price converted at
 - Starter: $29/month — 1 location, 300 AI credits/month.
 - Growth: $59/month — up to 3 locations, 1,500 AI credits/month.
 - Pro: $99/month — up to 10 locations, 5,000 AI credits/month.
-- Restaurant Group: $249/month — up to 5 restaurant locations, 15,000 AI credits/month.
+- Restaurant Group: $249/month — up to 15 locations, 15,000 AI credits/month (3x Pro), custom onboarding.
 
 ### CAD (Canada)
 - Free: C$0/month. Starter C$39/month, Growth C$79/month, Pro C$129/month, Restaurant Group C$339/month. Same limits as USD. Prices exclude GST/HST.

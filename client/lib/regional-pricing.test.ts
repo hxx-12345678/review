@@ -52,7 +52,7 @@ test("slugs match the server catalogue naming", () => {
 
 test("FAQ copy and structured data carry the current prices", () => {
   const faq = pricingFaqAnswer();
-  assert.match(faq, /\$29\/month Starter, \$59\/month Growth, \$99\/month Pro and \$249\/month Restaurant Group \(up to 5 locations\)/);
+  assert.match(faq, /\$29\/month Starter, \$59\/month Growth, \$99\/month Pro and \$249\/month Restaurant Group \(up to 15 locations\)/);
   assert.match(faq, /CAD \(C\$39–C\$339\/month\)/);
   assert.match(faq, /GBP \(£19–£189\/month\)/);
   assert.equal(priceRange("GBP"), "£19–£189/month");

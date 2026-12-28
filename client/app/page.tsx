@@ -99,7 +99,7 @@ export default function Page() {
           featureList: [
             "Guided QR, link, SMS, email and WhatsApp feedback journeys",
             "Multi-industry feedback flows: dental, auto repair, salon, cafe, restaurant, healthcare and retail",
-            "US: English and Spanish. India: 11 language options",
+            "US: English and Spanish. Canada: English and French. India: 11 language options",
             "Same Google review path for every customer (zero review gating)",
             "Journey analytics: visits → feedback starts → submissions → Google review taps",
             "Synced Google reviews when Google Business Profile is connected",
@@ -163,7 +163,7 @@ export default function Page() {
               name: "Which languages does the customer flow support?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "US businesses offer English and Spanish. India offers 11 language options: English, Spanish, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada. AI drafts follow the selected language. Native-language UI and keyword analytics coverage vary by language, so test the exact journeys you plan to use.",
+                text: "US businesses offer English and Spanish; Canadian businesses offer English and French. India offers 11 language options: English, Spanish, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada. AI drafts follow the selected language. Native-language UI and keyword analytics coverage vary by language, so test the exact journeys you plan to use.",
               },
             },
             {
@@ -187,7 +187,7 @@ export default function Page() {
               name: "Does BEYONDVYU support multiple business locations?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes, within the plan limit: Growth covers up to 3 locations, Pro up to 10, and Restaurant Group up to 5 restaurant locations. Each location has its own QR, dashboard and digest. Team roles and per-user permissions are not available in the current version — one account manages its locations.",
+                text: "Yes, within the plan limit: Growth covers up to 3 locations, Pro up to 10, and Restaurant Group up to 15 locations with 3x Pro's AI credits. Each location has its own QR, dashboard and digest. Team roles and per-user permissions are not available in the current version — one account manages its locations.",
               },
             },
             {
@@ -222,7 +222,7 @@ export default function Page() {
               "@type": "HowToStep",
               position: 2,
               name: "Guide the customer in their language",
-              text: "US businesses offer English and Spanish. India offers 11 language options. Every customer gets the same path — no gating.",
+              text: "US businesses offer English and Spanish; Canadian businesses offer English and French. India offers 11 language options. Every customer gets the same path — no gating.",
             },
             {
               "@type": "HowToStep",

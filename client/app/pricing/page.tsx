@@ -30,8 +30,8 @@ export default async function PricingPage() {
             Simple pricing per location, not per seat
           </h1>
           <p className="speakable mt-4 text-lg text-muted-foreground">
-            Start free and upgrade when volume grows. You pay for locations and included AI credits, not
-            team seats. Every plan includes the same Google review path for every customer, a multilingual
+            Start free and upgrade when volume grows. You pay for locations and included AI credits, never
+            per user. Every plan includes the same Google review path for every customer, a multilingual
             feedback journey, and feedback intelligence you can act on.
           </p>
           <p className="mt-3 text-sm text-muted-foreground">

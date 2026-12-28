@@ -22,7 +22,7 @@ const LOOP = [
   {
     icon: MessageSquareText,
     title: "Feedback from every guest",
-    body: "QR or text, in English or Spanish. Every guest sees the same Google review option, whatever they rate.",
+    body: "QR or text, in the guest's own language. Every guest sees the same Google review option, whatever they rate.",
   },
   {
     icon: BarChart3,

@@ -74,10 +74,10 @@ export const INTL_TIER_SPEC: Record<IntlTier, TierSpec> = {
   "restaurant-group": {
     name: "Restaurant Group",
     creditsLimit: 15000,
-    businessLimit: 5,
+    businessLimit: 15,
     teamSeats: 20,
-    description: "For 2–5 unit restaurant groups.",
-    features: ["Up to 5 restaurant locations", "15,000 AI credits / month", "Task workflow with 24h/48h follow-up targets", "Touchpoint attribution analytics", "Per-location review inbox", "Priority support"],
+    description: "For restaurant groups with 11–15 locations or high guest volume.",
+    features: ["Up to 15 locations", "15,000 AI credits / month", "Task workflow with 24h/48h follow-up targets", "Touchpoint attribution analytics", "Per-location review inbox", "Priority support"],
   },
 };
 

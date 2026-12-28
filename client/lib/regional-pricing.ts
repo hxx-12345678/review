@@ -55,7 +55,7 @@ export const CREDITS: Record<BillingCurrency, Record<PaidTier, number | null>> =
 export const LOCATIONS: Record<PaidTier, number> = {
   starter: 1,
   growth: 3,
-  "restaurant-group": 5,
+  "restaurant-group": 15,
   pro: 10,
 };
 
@@ -146,6 +146,6 @@ export function priceSentence(currency: BillingCurrency): string {
   if (p.starter != null) parts.push(`${formatPrice(p.starter, currency)}/month Starter`);
   if (p.growth != null) parts.push(`${formatPrice(p.growth, currency)}/month Growth`);
   if (p.pro != null) parts.push(`${formatPrice(p.pro, currency)}/month Pro`);
-  if (p["restaurant-group"] != null) parts.push(`${formatPrice(p["restaurant-group"], currency)}/month Restaurant Group (up to 5 locations)`);
+  if (p["restaurant-group"] != null) parts.push(`${formatPrice(p["restaurant-group"], currency)}/month Restaurant Group (up to 15 locations)`);
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts.join("");
 }

@@ -374,7 +374,7 @@ export default function Page() {
               Language coverage, precisely
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              US businesses currently offer English and Spanish. India offers 11 options: English,
+              US businesses currently offer English and Spanish; Canadian businesses offer English and French. India offers 11 options: English,
               Spanish, Hinglish, Hindi, Marathi, Gujarati, Gujlish, Tamil, Telugu, Bengali and Kannada.
               The language selector and AI drafts are implemented; native-language UI strings and
               keyword analytics coverage vary. Test the exact journeys you plan to sell before a demo.

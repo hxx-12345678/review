@@ -45,8 +45,8 @@ interface PlanItem {
   features: string[];
 }
 
-// Ordered by price. Restaurant Group is the high-volume plan: fewer locations
-// than Pro but 3x the AI credits, more seats and custom onboarding.
+// Ordered by price. Restaurant Group is the step after Pro: more locations
+// (15 vs 10), 3x the AI credits and custom onboarding.
 const PLANS: PlanItem[] = [
   {
     name: "Free",
@@ -104,10 +104,11 @@ const PLANS: PlanItem[] = [
   {
     name: "Restaurant Group",
     tier: "restaurant-group",
-    tagline: "For 2–5 unit restaurant groups that need location-level follow-up and high AI volume.",
+    tagline: "For groups that outgrow Pro: more locations, 3x the AI credits and hands-on onboarding.",
     cta: "Choose Group",
     features: [
-      "Up to 5 restaurant locations",
+      "Everything in Pro",
+      "Up to 15 locations",
       "15,000 AI credits / month (3x Pro)",
       "Task workflow with 24h/48h follow-up targets",
       "Touchpoint attribution analytics",
@@ -305,7 +306,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
           {
             icon: Building2,
             title: "Locations, not seats",
-            body: "Add locations as you grow. There is no per-user fee for your team.",
+            body: "Add locations as you grow. You are never charged per user.",
           },
           {
             icon: Sparkles,
@@ -634,7 +635,7 @@ export function PricingTable({ defaultCurrency = "USD" }: { defaultCurrency?: Cu
           {[
             {
               q: "Do I pay per user?",
-              a: "No. Plans are priced by business location and included AI credits. Adding a team member does not change the subscription price.",
+              a: "No. Plans are priced by business location and included AI credits, never per user. Team roles and per-user permissions are not available yet: one owner account manages all of its locations.",
             },
             {
               q: "What happens when my AI credits run out?",

@@ -37,6 +37,8 @@ test("catalogue: price, credits and seats rise along the display order", () => {
       assert.ok(INTL_MONTHLY_PRICE[currency][hi] > INTL_MONTHLY_PRICE[currency][lo], `${currency} price ${lo} < ${hi}`);
       assert.ok(INTL_TIER_SPEC[hi].creditsLimit > INTL_TIER_SPEC[lo].creditsLimit, `credits ${lo} < ${hi}`);
       assert.ok(INTL_TIER_SPEC[hi].teamSeats > INTL_TIER_SPEC[lo].teamSeats, `seats ${lo} < ${hi}`);
+      // A dearer plan must never cover fewer locations than a cheaper one.
+      assert.ok(INTL_TIER_SPEC[hi].businessLimit > INTL_TIER_SPEC[lo].businessLimit, `locations ${lo} < ${hi}`);
     }
   }
 });
